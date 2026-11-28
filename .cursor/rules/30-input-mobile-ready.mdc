@@ -1,0 +1,47 @@
+---
+description: Input must go through a per-operator intent so keyboard, duo, link guest and future twin-stick touch all feed the same path. Applies when editing input, movement, aiming, firing or touch code.
+globs: game.js, net.js
+alwaysApply: false
+---
+
+# Input goes through intents
+
+Every binding for every device and both keyboard players is in `docs/CONTROLS.md`. Add a row there, with all columns filled, in the same change that adds an action.
+
+Every operator reads one intent object per frame:
+```
+{ move:{x,y}, aim:{x,y}|null, fire:bool, reload:bool, dodge:bool, barrel:bool, throw:bool, cycle:bool }
+```
+- `move` is normalized to length 0..1. `aim` is a unit vector or `null` (null means auto-target, which is the current default).
+- Keyboard (slot 0), keyboard partner (slot 1), link guest (`guestInput`) and touch all write intents. Gameplay code reads only intents, never `keys` directly.
+- Edge-triggered actions (reload, dodge, throw, cycle) fire on the frame the intent turns true.
+
+## Edges, holds and buffering
+- Continuous actions (move, aim, fire while held) read the current intent each frame.
+- Discrete actions (dodge, reload, throw, cycle, barrel) fire on the frame the intent turns true. Never use a held check for them, or they re-fire every frame.
+- Buffer discrete presses for **0.12 s**: if dodge is pressed while it is on cooldown or during hit-stop, remember it and fire it as soon as it becomes legal inside that window. Same for reload and throw.
+
+## Stick math (touch and gamepad)
+Use a **radial** deadzone on the vector length, never per-axis clipping (per-axis clipping snaps movement to the axes):
+```
+function applyDeadzone(x, y, dead = .2, sens = 1) {
+const mag = Math.hypot(x, y);
+if (mag < dead) return {x:0, y:0};
+const scaled = Math.min(1, (mag - dead) / (1 - dead)) ** sens;
+return {x: x / mag * scaled, y: y / mag * scaled};
+}
+```
+Defaults: dead zone .2, sensitivity 1. Values from the input-systems skill in gamedev-skills (Apache-2.0, see THIRD_PARTY_NOTICES.md).
+
+## Gamepad
+- The Gamepad API writes the same intents: left stick to `move`, right stick to `aim` (fire while it is past the dead zone, or with a trigger, set in settings), face buttons and bumpers to dodge, reload, throw, cycle and barrel.
+- Use the standard mapping (`gamepad.mapping === 'standard'`). Poll once per frame with `navigator.getGamepads()`; do not rely on events for buttons.
+- Apply the radial dead zone above to both sticks.
+- When a gamepad is the last device used, show gamepad button prompts. Switch back when keyboard or touch is used.
+- Gamepad slot 2 can drive local duo player 2.
+
+## Mobile direction
+- Twin-stick: left stick writes `move`, right stick writes `aim` and sets `fire` while held past a dead zone.
+- Keep auto-aim as an option (it already works well and suits phones). Manual aim should only override it while the right stick is held.
+- Touch targets at least 44 px. Never require two simultaneous taps for a core action.
+- Do not add any mechanic that needs a keyboard-only key with no touch equivalent. If you add a new action, add its touch button in the same change.

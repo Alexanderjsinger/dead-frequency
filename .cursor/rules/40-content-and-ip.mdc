@@ -1,0 +1,27 @@
+---
+description: Content rules for characters, names, dialogue and art. Applies when adding or renaming enemies, heroes, bosses, dialogue lines, signs or shop items.
+alwaysApply: false
+---
+
+# Content and IP
+
+The game is headed for app stores. Store review and rights holders both care about this.
+
+## Genre, identity and inspirations
+Dead Frequency is a **horror** top-down shooter with an intentional irreverent streak (`docs/DESIGN_CORE.md`, Identity): the Mother-in-Law zombie, busty zombies, overweight characters, the pizza place, cheeky dialogue, crude gags like the poop throwable and the cat bomb. **Keep these and extend them in the same spirit.** Never remove, rename or tone them down unless the owner asks.
+
+Inspirations (Dead Nation, Hotline Miami, Cult of the Lamb, Hades, Helldivers, Escape from Duckov, The Ascent) are for **mechanics and feel only**: never their names, characters, UI, art, music or text.
+
+## Keeping it shippable
+- Exaggerated cartoon bodies, innuendo, crude and gross-out humor and mild swearing are in. Nudity and sexual acts are out.
+- Expect a Teen or 12+ store rating. When adding a line or a visual gag, keep it in that range.
+- Humor never covers a telegraph or slows a fight.
+
+## Already in the build
+- Guests and heroes were renamed in the `cast` build (Saint, Wake, Mile, Carol; Harrow, Vesper, Nox, Mack). Check for any leftover third-party names.
+- Combat lines in `field-systems.js` that **echo film dialogue** must be replaced with original lines of the same attitude (the IP problem is the quotes, not the cheek).
+
+## Do not add
+- Characters, names, likenesses or signature looks from films, TV, comics, games or cartoons.
+- Quotes or near-quotes from films, songs or shows in barks or UI copy.
+- Real brand names or logos on signs and props.

@@ -1,0 +1,58 @@
+name: Deploy live
+
+# When a release is merged into GitHub main, push main to the Cursor-hosted repo,
+# which is what dead-frequency.apps.grok.bot deploys from.
+# Needs the repository secret CURSOR_REMOTE_URL (see harness/SETUP.md, Step 9).
+# Without it, this workflow only reminds you to push manually.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+jobs:
+  push-to-cursor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push main to the Cursor remote
+        id: push
+        env:
+          CURSOR_REMOTE_URL: ${{ secrets.CURSOR_REMOTE_URL }}
+        run: |
+          if [ -z "$CURSOR_REMOTE_URL" ]; then
+            echo "::notice::CURSOR_REMOTE_URL is not set. Ask Cursor: 'Pull main from GitHub and push it to the Cursor remote main. Do not force push.'"
+            echo "result=manual" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git remote add cursor "$CURSOR_REMOTE_URL"
+          # Never force. If the Cursor repo has commits GitHub lacks, stop and ask the owner.
+          if git push cursor HEAD:main 2>push.log; then
+            echo "::notice::Pushed main to the Cursor remote. The live site should update shortly."
+            echo "result=pushed" >> "$GITHUB_OUTPUT"
+          else
+            sed -E 's#https://[^@]+@#https://***@#g' push.log
+            echo "result=rejected" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Flag a rejected push
+        if: steps.push.outputs.result == 'rejected'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({owner: context.repo.owner, repo: context.repo.repo,
+              title: 'Live deploy blocked: the Cursor repo has changes GitHub does not',
+              labels: ['needs-human'],
+              body: 'Pushing GitHub main to the Cursor-hosted repo was rejected, which usually means something was pushed to the Cursor repo directly.\n\nAsk Cursor: "Compare main on the GitHub and Cursor remotes. Bring any Cursor-only commits into a PR on GitHub, then re-run the Deploy live workflow." Do not force push.'});
+            core.setFailed('Push to the Cursor remote was rejected');

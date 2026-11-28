@@ -1,0 +1,36 @@
+---
+description: Accessibility requirements for Dead Frequency. Applies when adding or changing enemies, telegraphs, elites, hazards, HUD, menus, input or settings.
+globs: game.js, field-systems.js, terrain.js, progression.js, style.css, index.html
+alwaysApply: false
+---
+
+# Accessibility
+
+Fair deaths are a design goal. A player who cannot read a threat did not get a fair warning.
+
+## Threat cues: never color alone
+- Every telegraph (charge line, windup ring, spitter glow, volatile fuse, hazard warning) uses **shape or motion plus color**: dashed lines, rings that shrink, pulsing outlines, icons. Two cues that differ only by hue (for example red versus green) are a bug.
+- Elite modifiers each get a distinct outline pattern or icon above the enemy (for example armored = double outline, hasted = chevrons, regenerating = plus sign, splitting = split line, volatile = pulsing ring, shielded = arc on the shield side), not just a glow color.
+- Telegraphs keep at least 3:1 contrast against every arena floor and every broadcast style. Check the Noir and Bone church broadcasts, since they shift hue.
+- Off-screen or behind-the-player threats that will hit within 1 s get an edge marker.
+
+## Audio
+- Every attack with a windup has a distinct sound event, so it can be heard as well as seen.
+- Never rely on sound alone. The game must be fully playable muted.
+
+## Input
+- Keys are remappable from the title screen, with a reset to defaults. Bindings save in the career (`DF.blankCareer` and `DF.hydrate`, with a test). Reject a binding already used by another action and say which one.
+- Fire supports **hold** (current) and **toggle** (tap to start, tap to stop).
+- No action needs rapid tapping or more than two simultaneous keys.
+
+## Text and HUD
+- HUD text at least 14 CSS px at the default canvas size, and readable on a phone in landscape.
+- Important messages (intro callouts, boss names, phase changes) stay on screen at least 2.5 s.
+
+## Settings (all saved in the career)
+- Reduce motion and flashing (see the `game-feel` skill)
+- Fire mode: hold or toggle
+- Key bindings
+- Telegraph boost: thicker lines and stronger outlines
+
+Add each setting in the change that needs it. Do not build a settings screen with nothing behind it.

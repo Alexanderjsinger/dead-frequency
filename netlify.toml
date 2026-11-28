@@ -1,0 +1,20 @@
+# Preview hosting for the agent loop. Static only: solo and local duo work here,
+# frequency link mode needs the npm start relay and will not connect on previews.
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/data/*"
+  [headers.values]
+    Cache-Control = "no-cache"

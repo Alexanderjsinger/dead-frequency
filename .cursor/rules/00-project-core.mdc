@@ -1,0 +1,41 @@
+---
+description: Core architecture and working rules for Dead Frequency. Always applies.
+alwaysApply: true
+---
+
+# Dead Frequency core rules
+
+## Stack
+- Plain browser JavaScript with `'use strict'`. Canvas 2D. No bundler, no TypeScript, no framework, no npm runtime dependencies in the client.
+- Scripts are classic `<script>` tags that share one global scope. Do not convert files to ES modules.
+- Node is used only for the relay server (`npm start`), tests (`npm test`) and the tools in `tools/`.
+
+## Script load order (index.html)
+`data/waves.js` → `data/armory.js` → `data/rooms.js` (once it exists) → `field-systems.js` → `terrain.js` → `progression.js` → `net.js` → `game.js`.
+Data files must load before anything that reads them. When you add a file, add its tag in the right place and bump the `?v=` string on every tag.
+
+## Making changes
+- Work in small, reviewable steps. One phase of `docs/ROADMAP.md` per branch or commit series.
+- Before editing, read the functions you are changing and their callers. `game.js` is long; search for every use of a name before renaming it.
+- Prefer extending the existing data tables (`enemyStats`, `weapons`, `shop`, `upgrades`, `regions`, `powers`, `throwables`) over adding parallel structures.
+- Keep the existing code style: semicolons, no indentation, compact one-line object literals. Match the surrounding code rather than reformatting it.
+- Do not reformat files you are not otherwise changing.
+
+## Never break
+- `npm test` stays green.
+- Save key `dead-frequency-v2` and the v1 import path.
+- Local duo controls (IJKL, U, O, ;, Y) and frequency link mode.
+- The `?autostart`, `?style=` and `?duo` URL options.
+
+## Debug flags
+All debug URL options are listed in `docs/DEBUG.md`. Add a row there in the same change that adds a flag. Debug code runs only with `?debug`.
+
+## Verification after every change
+1. `npm test`
+2. `node tools/curve.mjs --check`
+3. Start the game, play at least the waves you touched (use `?autostart`), and watch the console for errors.
+4. Note what changed and what you measured in `docs/BALANCE_LOG.md` if the change touched difficulty.
+
+## Communication
+- When the request conflicts with these rules or the roadmap, say so and propose an option. Do not silently pick one.
+- The user works from the Cursor UI, not the terminal. Run commands yourself and report results in plain language.

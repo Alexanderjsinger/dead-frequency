@@ -1,0 +1,210 @@
+'use strict';
+
+function makeCover(destination,seed,sector = 1) {
+  const mirror = ((seed>>>7)&1) ^ Number(sector===0);
+  const flip = ((seed>>>19)&1) ^ Number(sector===2);
+  return destination.cover.map(([left,top,w,h],i)=>{
+    const x = mirror ? W-left-w : left;
+    const y = flip ? H-top-h : top;
+    const noise = Math.imul(seed^(i+1)*134813,1664525)>>>0;
+    const dx = ((noise>>>6)%57)-28;
+    const dy = ((noise>>>17)%49)-24;
+    const next = {x:clamp(x+dx,95,W-w-95),y:clamp(y+dy,95,H-h-95),w,h};
+    const lanes = [{x:W/2,y:H/2},{x:W/2,y:66},{x:W/2,y:H-57},{x:58,y:315},{x:W-58,y:315}];
+    return lanes.some(point=>overlaps(point.x,point.y,47,next)) ? {x,y,w,h} : next;
+  });
+}
+
+function terrainMovement(motion,dt,op) {
+  const p = op?.p || run.p;
+  const glide = op?.glide || run.glide;
+  if (arena === arenas[2] && Math.hypot((p.x-562)/242,(p.y-313)/129)<1) {
+    const responsiveness = Math.min(1,dt*4.8);
+    glide.x += (motion.x-glide.x)*responsiveness;
+    glide.y += (motion.y-glide.y)*responsiveness;
+    return glide;
+  }
+  glide.x = motion.x;
+  glide.y = motion.y;
+  const creek = 350-p.x*.065-Math.sin(p.x/W*Math.PI)*29;
+  const wading = (arena===arenas[1] && Math.abs(p.y-creek)<32) ||
+    (arena.kind==='docks' && (p.y<135 || p.y>495));
+  return wading ? {x:motion.x*.72,y:motion.y*.72} : motion;
+}
+
+function paintDistrict(random) {
+  const dock = arena.kind === 'docks';
+  ctx.fillStyle = arena.floor;
+  ctx.fillRect(0,0,W,H);
+  if (dock) {
+    ctx.fillStyle = '#254550';
+    ctx.fillRect(0,0,W,137);
+    ctx.fillRect(0,493,W,147);
+    ctx.fillStyle = '#574238';
+    ctx.fillRect(0,137,W,356);
+    for (let y=141;y<494;y+=17) line(0,y,W,y,'#312d2a',2);
+    for (const y of [130,494]) for (let x=32;x<W;x+=84) {
+      block(ctx,x,y,11,13,'#645045','#c49b73','#2d2c2c',4);
+      line(x+5,y+3,x+89,y+3,'#b8a58a9c',1);
+    }
+    for (const [x,y] of [[226,72],[946,563]]) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.fillStyle = '#152b36';
+      ctx.beginPath();
+      ctx.moveTo(-83,-17); ctx.lineTo(59,-17); ctx.lineTo(88,0); ctx.lineTo(59,17); ctx.lineTo(-83,17);
+      ctx.closePath(); ctx.fill();
+      line(-81,-14,59,-14,'#74969e',2);
+      line(-81,13,59,13,'#6c8b92',2);
+      block(ctx,-43,-11,43,22,'#596870','#8b9fa5','#2b454d',3);
+      for (let i=-12;i<=43;i+=14) line(i,-12,i,12,'#456775',1.4);
+      ctx.restore();
+      glow(x-37,y,56,'#9adae42f');
+    }
+    for (let i=0;i<410;i++) {
+      const x=random()*W;
+      const y=random()<.5?random()*130:506+random()*124;
+      line(x,y,x+3+random()*35,y,'#6ca2a244',1);
+    }
+  } else {
+    for (const y of [124,291,467]) {
+      ctx.fillStyle = '#1b252b';
+      ctx.fillRect(0,y-26,W,54);
+      for (let x=6;x<W;x+=24) line(x,y-18,x,y+18,'#89695a',5);
+      line(0,y-11,W,y-11,'#ae9b87',3);
+      line(0,y+10,W,y+10,'#ae9b87',3);
+    }
+    for (const y of [52,H-53]) {
+      ctx.fillStyle = '#775c4c';
+      ctx.fillRect(34,y-16,W-68,32);
+      for (let x=34;x<W-33;x+=25) line(x,y+14,x+12,y+3,'#d6a663',3);
+    }
+  }
+  for (let i=0;i<4200;i++) {
+    const x=random()*W, y=random()*H;
+    ctx.fillStyle = i%3===0 ? '#aba89435' : '#12151a45';
+    ctx.fillRect(x,y,2+random()*6,1+random()*2);
+  }
+  for (const {x,y,w,h} of obstacles) {
+    ctx.fillStyle = '#08151abd';
+    ctx.fillRect(x+10,y+12,w,h);
+    block(ctx,x,y,w,h,dock?'#625447':'#595e62',dock?'#a99678':'#8b9291','#273135',9);
+    ctx.strokeStyle = dock?'#a18463':'#7f8781';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x+5,y+5,w-11,h-11);
+    for (let px=x+13;px<x+w-5;px+=13) line(px,y+7,px,y+h-7,'#17232663',2);
+    if (dock) {
+      for (const px of [x+7,x+w-20]) {
+        block(ctx,px,y+9,12,h-19,'#806550','#bb9464','#473c34',3);
+      }
+      line(x+8,y+h*.73,x+w-11,y+h*.18,'#ac88668d',3);
+    } else {
+      for (const px of [x+21,x+w-26]) {
+        dot(px,y+h+4,8,'#22282b');
+        dot(px,y+h+4,4,'#868681');
+      }
+      ctx.fillStyle = '#373c3e';
+      ctx.fillRect(x+15,y+h*.33,w-30,h*.32);
+      for (let px=x+22;px<x+w-13;px+=15) {
+        line(px,y+h*.36,px,y+h*.61,'#717c78',2);
+      }
+      line(x+9,y+h-10,x+w-9,y+h-10,'#c69465',2.5);
+    }
+    ctx.fillStyle = dock?'#c2aa82':'#e1c182';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(dock?'CARGO':'ASHLINE',x+11,y+21);
+  }
+  ctx.strokeStyle = '#101418c9';
+  ctx.lineWidth = 13;
+  ctx.strokeRect(8,8,W-16,H-16);
+  scenery.getContext('2d').drawImage(canvas,0,0);
+}
+
+function drawArenaAir() {
+  const theme = arenas.indexOf(arena);
+  if (theme===1) {
+    for (let i=0;i<6;i++) {
+      const x=(154+i*223+animation*31)%(W+190)-85;
+      const y=75+(i*107)%540;
+      glow(x,y,92,'#aed69426');
+    }
+  } else if (theme===2) {
+    for (let i=0;i<62;i++) {
+      const x=(i*173+animation*91)%W;
+      const y=(i*193+animation*38)%H;
+      line(x,y,x-12,y+2,'#e7f6ff45',1.4);
+    }
+  } else if (theme===3 || theme===4) {
+    const sign = theme===3 ? {x:744,y:327,color:'#8fdfce39'} : {x:560,y:103,color:'#ff8ab56e'};
+    glow(sign.x,sign.y,146+Math.sin(animation*2)*16,sign.color);
+  } else if (arena.kind==='docks') {
+    for (let i=0;i<7;i++) {
+      const x=(i*194+animation*42)%(W+200)-95;
+      glow(x,i%2?115:H-109,126,'#90c4d342');
+    }
+  } else if (arena.kind==='hospital') {
+    for (const y of [104,530]) {
+      glow(566,y,155,'#a9ecd85e');
+      glow(960,y,85,'#fa685731');
+    }
+  } else if (arena.kind==='rail') {
+    for (const [x,y] of [[215,135],[895,472],[475,291]]) {
+      glow(x,y,67,'#ee9f443e');
+      for (let i=0;i<7;i++) {
+        const t=(animation*.49+i*.23)%1;
+        line(x+Math.sin(i*3)*t*41,y-t*56,x+Math.sin(i*3)*t*42+2,y-t*62,'#ffd07878',1.3);
+      }
+    }
+  }
+}
+
+function paintHospital(random) {
+  ctx.fillStyle = arena.floor;
+  ctx.fillRect(0,0,W,H);
+  for (let y=0;y<H;y+=40) for (let x=0;x<W;x+=40) {
+    const hall = y>=240 && y<400;
+    ctx.fillStyle = hall ? '#81918a' : (x/40+y/40)%2 ? '#526760' : '#65786d';
+    ctx.fillRect(x,y,39,39);
+  }
+  for (const y of [239,399]) {
+    line(17,y,W-17,y,'#334d4e',7);
+    line(17,y+5,W-17,y+5,'#73a7aa',2);
+  }
+  for (let i=0;i<3200;i++) {
+    ctx.fillStyle = i%2?'#a3b9b02a':'#26322f35';
+    ctx.fillRect(random()*W,random()*H,2+random()*5,1+random()*2);
+  }
+  for (const [x,y,sign] of [[174,188,'TRIAGE'],[952,184,'SURGERY'],[167,468,'WARD A'],[961,467,'ISOLATION']]) {
+    ctx.fillStyle = '#243b3d';
+    ctx.fillRect(x-61,y-13,122,26);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cde7d4';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(sign,x,y+5);
+    ctx.textAlign = 'start';
+  }
+  for (const {x,y,w,h} of obstacles) {
+    ctx.fillStyle = '#1623279f';
+    ctx.fillRect(x+8,y+9,w,h);
+    block(ctx,x,y,w,h,'#596769','#a7aaa4','#3a4a4d',5);
+    for (let i=13;i<w-28;i+=49) {
+      block(ctx,x+i,y+9,31,h-18,'#c2cdba','#edf0d7','#829895',3);
+      ctx.fillStyle = '#f5ead3';
+      ctx.fillRect(x+i+3,y+11,25,14);
+      ctx.fillStyle = '#779d9b';
+      ctx.fillRect(x+i+3,y+28,25,h-41);
+      line(x+i-2,y+23,x+i-2,y+h-12,'#a1bfc0',2);
+    }
+  }
+  for (const x of [28,W-52]) for (const y of [241,382]) {
+    ctx.fillStyle = '#334b49';
+    ctx.fillRect(x,y,24,20);
+    ctx.fillStyle = '#dd6a63';
+    ctx.fillRect(x+9,y+3,6,14);
+    ctx.fillRect(x+5,y+7,14,6);
+  }
+  ctx.strokeStyle = '#1b2a2b';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(8,8,W-16,H-16);
+  scenery.getContext('2d').drawImage(canvas,0,0);
+}

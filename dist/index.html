@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0c0e">
+<meta name="description" content="A wave-based zombie roguelite. Drop in solo, with a partner at the same keyboard, or over a frequency link.">
+<title>Dead Frequency</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=kit5">
+<script src="data/waves.js?v=kit5" defer></script>
+<script src="data/armory.js?v=kit5" defer></script>
+<script src="field-systems.js?v=kit5" defer></script>
+<script src="terrain.js?v=kit5" defer></script>
+<script src="progression.js?v=kit5" defer></script>
+<script src="net.js?v=kit5" defer></script>
+<script src="game.js?v=kit5" defer></script>
+</head>
+<body>
+<main class="shell">
+<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="false">Sound off</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
+<section class="stage" aria-label="Survival arena">
+<div class="hud" id="hud" aria-label="Combat status" hidden>
+  <div class="hud-vitals">
+    <div class="coin" id="credits">0</div>
+    <div class="bars">
+      <div class="bar heart"><span class="icon" aria-hidden="true">♥</span><progress id="hp" aria-label="Health"></progress></div>
+      <div class="bar stamina"><span class="icon" aria-hidden="true">»</span><progress id="mobilityBar" aria-label="Dodge" max="1" value="1"></progress></div>
+    </div>
+    <span id="health"></span>
+    <small id="xpStatus"></small>
+    <small id="partner"></small>
+    <small id="powers"></small>
+  </div>
+  <div class="hud-wave">
+    <strong id="score">0</strong>
+    <div id="combo"></div>
+    <span>WAVE <strong id="wave"></strong> <span id="map"></span></span>
+    <small id="regionRange"></small>
+    <small id="remaining"></small>
+    <small id="guest"></small>
+    <small id="streak"></small>
+    <div id="boss" class="boss" hidden><span id="bossName"></span><progress id="bossHealth" aria-label="Boss health"></progress></div>
+  </div>
+  <div class="hud-ammo">
+    <span id="weapon">Service pistol</span>
+    <strong id="ammo"></strong>
+    <small id="status"></small>
+    <small id="mobility"></small>
+  </div>
+</div>
+<canvas id="arena" tabindex="-1" width="1120" height="640" aria-label="Top-down combat arena"></canvas>
+<div class="overlay" id="overlay">
+<section class="panel" id="panel" aria-labelledby="title">
+<p class="eyebrow" id="eyebrow">JUNGLE / WAVES 1–5</p>
+<h1 id="title">DEAD<br><em>FREQUENCY</em></h1>
+<p class="description" id="description">The relay went dark. Something answered.<br>Pick a broadcast, then drop in solo, beside a partner on this keyboard, or over a four-character link.</p>
+<div id="roster" class="roster" role="group" aria-label="Choose a character">
+<button type="button" aria-keyshortcuts="1" aria-pressed="true"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>1</kbd> Harrow</span></button>
+<button type="button" aria-keyshortcuts="2" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>2</kbd> Vesper</span></button>
+<button type="button" aria-keyshortcuts="3" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>3</kbd> Nox</span></button>
+<button type="button" aria-keyshortcuts="4" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>4</kbd> Mack</span></button>
+</div>
+<div id="squadPick" class="picker" role="group" aria-label="How you drop in">
+  <button type="button" data-play="solo" aria-pressed="true">Solo</button>
+  <button type="button" data-play="duo">Local duo</button>
+  <button type="button" data-play="link">Open a link</button>
+  <button type="button" data-play="join">Tune in</button>
+</div>
+<div id="linkRow" hidden>
+  <p id="linkStatus">Open a frequency or tune to a partner.</p>
+  <form id="joinForm" hidden><input id="roomCode" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Frequency code" placeholder="CODE"><button type="submit">Tune</button></form>
+</div>
+<div id="stylePick" class="picker styles" role="group" aria-label="Broadcast style"></div>
+<div id="relicPick" class="picker relics" role="group" aria-label="Relic" hidden></div>
+<button class="primary" id="action" autofocus>Begin run <span aria-hidden="true">↵</span></button>
+<div id="choices" class="choices" hidden></div>
+<div id="intermission" hidden>
+<div class="wallet" aria-label="Credits">
+  <div><span>Available credits</span><strong id="balance"></strong></div>
+  <div><span>Spent this stop</span><strong id="spent"></strong></div>
+  <div><span>Spent this run</span><strong id="totalSpent"></strong></div>
+</div>
+<p id="routeHeading" class="route-heading"></p>
+<div class="routes" id="routes" role="group" aria-label="Choose your route"></div>
+<div class="shop-tabs" id="shopTabs" role="group" aria-label="Shop categories">
+  <button type="button" data-filter="weapons">Firearms</button>
+  <button type="button" data-filter="throwables">Throwables</button>
+  <button type="button" data-filter="supplies">Supplies</button>
+  <button type="button" data-filter="heavy">Heavy weapons</button>
+</div>
+<div class="shop" id="shop" role="group" aria-label="Outpost shop"></div>
+<p class="shop-status" id="shopStatus" role="status"></p><small id="outpostBark"></small>
+</div>
+<div class="records" id="records"></div>
+</section>
+</div>
+<div id="loadout" class="loadout" aria-label="Combat loadout" hidden>
+  <div id="belt" role="group" aria-label="Weapon slots"></div>
+  <div role="group" aria-label="Secondary weapons"><button id="secondaryCycle" aria-keyshortcuts="E">E Select throwable</button><button id="secondaryThrow" aria-keyshortcuts="G">G Throw</button></div>
+  <div role="group" aria-label="Consumables"><button id="itemz" aria-keyshortcuts="Z">Z Medkit</button><button id="itemx" aria-keyshortcuts="X">X Armor</button><button id="itemc" aria-keyshortcuts="C">C Ammo pack</button></div>
+</div>
+<div id="radio" class="radio" hidden><span id="dialogue"></span></div>
+</section>
+<footer class="controls" aria-label="Game controls"><span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</span><span><kbd>Space</kbd> Fire</span><span><kbd>R</kbd> Reload</span><span><kbd>Shift</kbd> Dodge</span><span><kbd>P</kbd> Pause</span><span><kbd>F</kbd> Barrel</span><span><kbd>1–8</kbd> Weapon</span><span><kbd>E</kbd> Throwable</span><span><kbd>G</kbd> Throw</span><span id="duoHint" hidden>Partner <kbd>IJKL</kbd> move · <kbd>U</kbd> fire · <kbd>O</kbd> reload · <kbd>;</kbd> dodge · <kbd>Y</kbd> barrel. A link partner uses the same keys as you.</span></footer>
+<div class="touch" aria-label="Touch controls"><span>Left stick moves · Right stick aims and fires</span><button id="touchReload">Reload</button><button id="touchDodge">Dodge</button><button id="touchThrow">Throw</button><button id="touchCycle">Cycle</button><button id="touchBarrel">Barrel</button></div>
+<dialog id="recordsDialog" aria-labelledby="recordsHeading">
+  <header><div><h2 id="recordsHeading">Local leaderboard</h2><p>Top 10 completed runs on this browser.</p></div><button id="closeRecords" type="button">Close</button></header>
+  <p id="scoreEmpty">Finish a run to record your first score.</p>
+  <table><thead><tr><th scope="col">Rank</th><th scope="col">Survivor</th><th scope="col">Wave</th><th scope="col">Kills</th><th scope="col">Score</th></tr></thead><tbody id="scoreRows"></tbody></table>
+  <section><h3>Career perks</h3><p id="profileRank"></p><ul id="perkList"></ul></section>
+  <section><h3>Contracts</h3><ul id="contractList"></ul></section>
+  <section><h3>Weapon mastery</h3><ul id="masteryList"></ul></section>
+</dialog>
+</main>
+</body>
+</html>

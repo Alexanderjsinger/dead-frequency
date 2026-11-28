@@ -1,0 +1,33 @@
+# Balance log
+
+One entry per tuning change or play test. Newest first. Keep entries short.
+
+Template:
+
+```
+## YYYY-MM-DD · Phase N · short title
+Changed: <knob> <old> → <new> (file)
+Why: <what the test or report showed>
+Measured: <curve act averages, or sim survival by act, or play notes per wave>
+Result: <kept / reverted / needs another pass>
+```
+
+---
+
+## 2026-11-28 · Endless cycles and persistent wealth
+Changed: `data/waves.js` gains `cycles` (hpMult 1.1, hpCarry .45, damageMult 1.12, budgetMult 1.3, budgetAdd 70, eliteAdd .06, creditMult 1.25) and `distortions`; economy `runWallet` and `careerBankShare` removed (owner: wealth persists); Broadcast reward `victory` → `loop`. New `data/armory.js` catalog. Curve tool now models 3 cycles and checks armory cadence.
+Why: owner direction is an endless loop with persistent wealth. First cycle settings made wave 26 easier than wave 9 (HP growth reset): a cliff, not a breather.
+Measured (all models pass): cycle pressure 45 → 130 → 285 s (mid). Cycle 1 numbers unchanged. Armory cadence: 39 items, median 0.89 runs per unlock, range 0.43 to 2.14.
+Result: kept. Deep-cycle wave length is open (U-12).
+
+## 2026-11-28 · Economy and pacing checks added
+Changed: new `economy` block in `data/waves.js` (pay per kill by act 1.2 / .9 / .6 / .45 / .22, wave clear 8 to 16, streak .25 per kill, run wallet with 10% banked). Curve tool now checks economy and allows one breather wave per act.
+Why: modeling the shipped economy (flat 2 per kill plus a 12-credit wave clear) gave 4x to 10x the intended spend per act, and credits persist across runs.
+Measured (curve, all models): credits per act 234 / 252 / 284 / 401 / 404, ratios 1.26x to 1.55x. Other targets unchanged.
+Result: kept as the plan. Not wired into the game until Phase 7b.
+
+## 2026-11-28 · Kit install · starting values
+Changed: new `data/waves.js` with the 25-wave plan. Boss hpMult 1.7 / 1.75 / 2.0 / 1.2 (pair) / 1.65.
+Why: first static pass had boss time to kill 8.7 s at wave 5 and 36.7 s at wave 25, below target.
+Measured (curve, mid): drifter shots 1.66 → 1.89 → 2.18 → 2.51 → 2.85. Pressure 8.5 → 19.9 → 34.0 → 63.0 → 101.5 s. Boss TTK 14.8 → 22.0 → 30.6 → 39.8 → 60.6 s.
+Result: kept. Not play-tested yet. Data is not wired into gameplay until Phases 2 to 6.

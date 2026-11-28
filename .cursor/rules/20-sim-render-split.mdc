@@ -1,0 +1,30 @@
+---
+description: Keeps game simulation separate from drawing and DOM so the game can run headless for balance simulations and later on mobile. Applies when editing step logic, enemy AI, combat or spawning.
+globs: game.js, field-systems.js, terrain.js, sim/**/*.js
+alwaysApply: false
+---
+
+# Simulation must not touch the DOM
+
+Goal: `step(dt)` can run in Node with no `document`, no canvas and no audio. That is what makes the headless balance sim (and the mobile port) possible.
+
+## Rules for simulation code
+- Simulation code (spawning, AI, damage, drops, wave end, scoring, credits) must not call `$()`, `document`, `ctx`, `updateHud()`, `screen()`, `tone()`, `gunSound()` or `bark()` directly.
+- Instead, push events: `emit('hud')`, `emit('sound', {kind:'shot'})`, `emit('bark', 'boss')`, `emit('screen', {...})`. The browser layer subscribes and does the DOM work. The sim ignores them or counts them.
+- Randomness in simulation code goes through `run.rng()` (seeded from `run.seed`), never `Math.random()`. That makes sim runs repeatable.
+- Particles and visual-only effects (`burst`, blast rings, stains, bodies) are fine to keep in run state, but they must not be required for game logic.
+
+## Fixed timestep
+- The simulation advances in fixed ticks of `SIM_DT = 1/60` s, in the browser and in Node alike. The frame loop adds real elapsed time to an accumulator and runs `step(SIM_DT)` while the accumulator holds at least one tick.
+- Cap catch-up at 5 ticks per frame and drop the rest (so a stalled tab does not spiral).
+- Hit-stop scales the time added to the accumulator, never `SIM_DT` itself.
+- Drawing happens once per frame after the ticks. Interpolating between ticks is optional; do not add it unless motion visibly stutters.
+- Code inside `step()` uses the `dt` it is given. Never read `performance.now()` or frame time inside simulation code.
+
+## Replays
+- Intents are recorded per tick: `run.replay = {seed, version, mode, ticks:[...]}`, storing only changes from the previous tick to keep it small.
+- Replaying the same seed and intents in `sim/headless.mjs` must produce the same wave, kills, HP and credits. This is the determinism test.
+- `?debug&record` adds a "Download replay" button to the pause and death screens.
+
+## Until Phase 0 of the roadmap is done
+Some existing code still mixes the two. When you touch a function that mixes them, move the DOM call out to an event as part of the change. Do not add new mixed code.

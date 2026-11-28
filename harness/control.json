@@ -1,0 +1,62 @@
+{
+  "paused": false,
+  "ownerLogin": "Alexanderjsinger",
+  "stagingBranch": "staging",
+  "releaseBranch": "main",
+  "agentBranchPrefixes": [
+    "agent/",
+    "cursor/"
+  ],
+  "trustedBotLogins": [
+    "cursor",
+    "cursor[bot]"
+  ],
+  "labels": {
+    "needsHuman": "needs-human",
+    "humanApproved": "human-approved",
+    "agent": "agent"
+  },
+  "protectedPaths": [
+    ".github/**",
+    ".cursor/rules/**",
+    "THIRD_PARTY_NOTICES.md",
+    ".cursor/skills/**",
+    "AGENTS.md",
+    "harness/control.json",
+    "harness/agents/**",
+    "harness/BLUEPRINT.md",
+    "docs/BALANCE_TARGETS.md",
+    "tools/curve.mjs",
+    "sim/targets.json",
+    "package.json",
+    "package-lock.json",
+    "netlify.toml",
+    "docs/EXTERNAL_REVIEWS.md",
+    "docs/DESIGN_CORE.md",
+    "tools/rooms-check.mjs",
+    "docs/ARMORY.md"
+  ],
+  "fastLanePaths": [
+    "harness/backlog/**",
+    "harness/STATE.md",
+    "docs/BALANCE_LOG.md",
+    "docs/UNKNOWNS.md",
+    "docs/decisions/**",
+    "docs/design-reviews/**"
+  ],
+  "loop": {
+    "maxOpenBuilderPRs": 1,
+    "maxFixRounds": 3,
+    "readyTicketTarget": 3,
+    "maxChangedLinesPerPR": 450
+  },
+  "dailyRunCaps": {
+    "planner": 2,
+    "builder": 10,
+    "qa": 14,
+    "reviewer": 14,
+    "publisher": 4
+  },
+  "previewUrl": "https://REPLACE_WITH_NETLIFY_SITE.netlify.app",
+  "harnessLogIssue": 0
+}

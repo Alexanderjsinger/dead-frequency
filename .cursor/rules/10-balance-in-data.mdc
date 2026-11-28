@@ -1,0 +1,36 @@
+---
+description: How difficulty and tuning numbers are stored and changed. Applies when editing spawning, enemy stats, waves, weapons, upgrades, shop prices or scaling.
+globs: data/**/*.js, game.js, field-systems.js
+alwaysApply: false
+---
+
+# Balance lives in data
+
+## Single source of truth
+- Wave structure, enemy point costs, elite modifiers, route modifiers, HP scaling knobs, the economy, endless cycles and Distortions live in `data/waves.js` on `globalThis.DFWaves`.
+- Everything a player can own, carry or call in (guns, melee, throwables, airdrops, bands, combo, Overloads, upgrade tracks, insertion) lives in `data/armory.js` on `globalThis.DFArmory`. Room layouts live in `data/rooms.js` (Phase 16).
+- Per-enemy base stats stay in `enemyStats` in `game.js`. Per-weapon stats stay in `weapons`. Prices stay in `shop`.
+- Logic reads these tables. Logic never hardcodes a wave number (no `run.wave === 4`, no `run.wave >= 8`). Use the wave entry instead: `DFWaves.waves[run.wave - 1]`.
+
+## Scaling formula (do not reinvent it)
+Enemy HP at spawn:
+```
+hp = enemyStats[type].hp
+   * scaling.difficulty
+   * (1 + scaling.hpPerWave * (wave - 1))
+   * (1 + scaling.powerCoupling * (run.damage / scaling.baseDamage - 1))
+   * eliteHpMultiplier
+```
+Bosses use `scaling.bossHpPerWave` instead of `hpPerWave`, plus the boss entry's `hpMult`.
+
+Endless cycles (`DFWaves.cycles`): `wave - 1` above becomes the wave's position inside its cycle plus `hpCarry × 25 × (cycle - 1)`, and the result multiplies by `hpMult ^ (cycle - 1)`. Budgets become `budget × budgetMult ^ (cycle - 1) + budgetAdd × (cycle - 1)`. `tools/curve.mjs` implements exactly this; keep the game and the tool in step.
+`powerCoupling` keeps damage upgrades worth taking (they still help) while stopping them from flattening the run. If you change any knob, run the curve tool and log it.
+
+## Changing a number
+1. Change it in the data table only.
+2. Run `node tools/curve.mjs --check`.
+3. If the change targets feel or survival (not just the static curve), follow the `balance-loop` skill.
+4. Record old value, new value and reason in `docs/BALANCE_LOG.md`.
+
+## One knob at a time
+When tuning, change one knob per iteration so the effect can be measured. Do not change budget, HP and spawn interval for the same wave in one step.

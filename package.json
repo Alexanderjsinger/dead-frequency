@@ -1,0 +1,14 @@
+{
+  "name": "dead-frequency",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node frequency-server.mjs",
+    "test": "node --test",
+    "curve": "node tools/curve.mjs --check",
+    "sim": "node sim/run.mjs --runs=50 --policy=average"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}
