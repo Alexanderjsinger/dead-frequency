@@ -41,6 +41,8 @@ test('the first portal calls once across reload, and a final hit replaces a boss
   evalRun("damagePlayer(999,run.squad[0],'Burning Bush charge')");
   assert.equal(sandbox.DFSim.mode,'dead');
   assert.equal(evalRun('currentRadio()?.event'),'death');
-  evalRun('paintRadio()');
+  evalRun("mode='final-hit'; paintRadio()");
   assert.match(evalRun(" $('speechText').textContent "), /guess I’m dying/);
+  evalRun("mode='dead'; paintRadio()");
+  assert.equal(evalRun("$('radioLive').textContent"),'');
 });

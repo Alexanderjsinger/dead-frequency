@@ -17,6 +17,12 @@ npm start
 
 Open the local preview. The default port is 8741. Add `?debug&art=new` to play with the optional Jungle sprite atlas. Choose **Play Solo** to enter the Jungle, or open **Co-op & broadcast styles** for the other drop-in modes. See [PLAYTEST.md](PLAYTEST.md) for the first-session release checks.
 
+### Character-tree test build
+
+Open the preview with `?tree-test`, select Trainer, Hood, Mack or Toast, then open **Bunker → Growth**. Each practice career starts at level 13 with 12 points. The first weapon node equips its signature weapon. **Go again** deploys the selected kit. The practice careers use their own browser storage.
+
+Normal careers earn one point per level from 2 through 13. Spend points in any combination of the three branches. Reset the whole tree for free in the Bunker between runs. [Build checks and tuning](docs/QA_SIGNATURE_TREES_RC1.md)
+
 ### Controls
 
 | Key | You | Partner on this keyboard | Partner over a link |

@@ -10,10 +10,14 @@ function trackCombat(key,amount=1) {
   run.runStats[key] += amount;
 }
 
-function hurtEnemy(enemy,damage,shot) {
+function hurtEnemy(enemy,damage,shot,deadAirMultiplier=2) {
+  damage*=shot?.ambush || 1;
+  if (enemy.elite && trained('scouting-report') && shot?.owner!==1) damage*=tuning.eliteDamage;
+  if (run.overload?.name==='Dead air' && enemy.stun>0) damage*=deadAirMultiplier;
   const lost = Math.min(Math.max(0,enemy.hp),Math.max(0,damage));
   enemy.hp -= damage;
   if (!lost) return;
+  if (enemy.hp<=0 && enemy.elite && shot?.closer && trained('deal-closed')) enemy.dealOwner=shot.owner;
   trackCombat('dealt',lost);
   if (shot && !shot.hit) {
     shot.hit = true;
@@ -35,7 +39,8 @@ function showMetrics(host,rows) {
     const name = document.createElement('dt');
     const data = document.createElement('dd');
     name.textContent = label;
-    if (art && DFArt.ready) {
+    if (art?.startsWith('gun:')) data.append(shopArt(art.slice(4)), String(value));
+    else if (art && DFArt.ready) {
       const icon = document.createElement('canvas');
       icon.width = icon.height = 32;
       if (DFArt.draw(icon.getContext('2d'), art, 16, 32)) {
@@ -64,7 +69,7 @@ function selectCareer(id) {
 }
 
 function persistCheckpoint(snapshot,activeRecord) {
-  if (!run?.daily && !run?.god && !globalThis.DF_HEADLESS && DFNet.role !== 'guest') {
+  if (!run?.daily && !run?.practice && !run?.god && !globalThis.DF_HEADLESS && DFNet.role !== 'guest') {
     DFSessionStore.commit(localStorage,sessionSave,snapshot.hero,activeRecord,snapshot);
   }
 }
@@ -81,18 +86,21 @@ function refreshRoster() {
     const checkpoint = checkpointFor(id);
     const depth = Math.max(profile.best,checkpoint?.wave || 0);
     button.querySelector('.operator-progress').textContent = depth || profile.xp || profile.credits || sessionSave.careerMenuUnlocked ?
-      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : '';
+      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : id===3?'Recommended for a first run':'';
     button.setAttribute('aria-pressed',String(id===selectedHero));
   }
   if (mode !== 'title') return;
+  if (treeLab) $('eyebrow').textContent='TREE TEST · Separate practice careers';
   const checkpoint = checkpointFor();
   $('continueButton').hidden = true;
   $('newRun').hidden = !checkpoint || playMode==='join';
   $('secondaryActions').hidden = $('newRun').hidden;
   $('newRun').textContent = 'New run';
   $('careerMenu').hidden = !sessionSave.careerMenuUnlocked;
+  const points=rankAt(record.xp)-1-Object.values(record.career.tree).reduce((n,v)=>n+v,0);
+  if ($('bunkerButton')) $('bunkerButton').textContent=points && !checkpoint ? 'Bunker · '+points+' Growth point'+(points===1?'':'s') : 'Bunker';
   $('records').textContent = sessionSave.careerMenuUnlocked ? careerLine() : '';
-  $('action').textContent = playMode === 'join' ? 'Waiting on host' : checkpoint ? 'Continue' :
+  $('action').textContent = playMode === 'join' ? 'Waiting on host' : practiceSettings() ? 'Start practice' : checkpoint ? 'Continue' :
     playMode === 'duo' ? 'Play local duo' : playMode === 'link' ? 'Start linked run' : 'Play Solo';
 }
 
@@ -102,6 +110,7 @@ function resumeOperator() {
   selectCareer(selectedHero);
   run = DFOverhaul.restore(snap,makeOperator,W);
   run.rng = makeRng(run.seed);
+  run.tree = snap.tree || {...record.career.tree};
   run._vitals = record.career.vitals;
   run.meleeOwned = DFOverhaul.ownedBlades([...run.meleeOwned,...record.career.armory.owned]);
   setLoadout(run,snap.loadout ?? record.career.loadout);
@@ -109,26 +118,36 @@ function resumeOperator() {
   arena = run.region.arena;
   obstacles = buildWaveCover();
   buildYard();
-  if (snap.pendingBoss) showGatekeeperClear();
-  else {
+  if (snap.pendingExit) {
+    run.drops = snap.pendingExit.drops || [];
+    run.fightStats = run.lastRoom || statsForRun();
+    run.resumingOutpost = false;
+    collectFieldDrops(0,true);
+    finishWave();
+  } else if (snap.pendingBoss) showGatekeeperClear();
+  else if (snap.pendingFight) {
+    run.visit = {kind:run.route?.visit || 'merchant',claimed:true};
+    if (run.visit.kind==='treasure') showCacheRoute();
+    else openOutpost(true);
+  } else {
     openOutpost();
     if (snap.resumeAtRoute) openRouteScreen();
   }
 }
 
 function requestDeploy() {
-  if (checkpointFor()) { resumeOperator(); return; }
-  if (record.best || record.xp || record.total || record.credits) showPrep();
+  if (!practiceSettings() && checkpointFor()) resumeOperator();
   else begin();
 }
 
-function showPrep() {
-  screen('prep',heroes[selectedHero].name,'Ready to deploy','Check your kit before heading into the Jungle.','Deploy');
-}
-
 function showBunker(fromDebrief = false) {
+  selectCareer(selectedHero);
   bunkerTab = 'guns';
-  screen('bunker',heroes[selectedHero].name,'Bunker',fromDebrief ? 'The Relay got you back. Make the next drop count.' : '', 'Drop back in');
+  $('bunkerCatalog').checked = false;
+  if (treeLab && !checkpointFor()) bunkerTab = 'growth';
+  const action = checkpointFor() ? 'Continue run' : 'Go again';
+  screen('bunker',heroes[selectedHero].name,'Bunker',
+    fromDebrief ? 'Keep playing or spend credits on permanent upgrades.' : 'Gear and credits belong to '+heroes[selectedHero].name+'.', action);
 }
 
 function confirmNewRun() {
@@ -138,7 +157,7 @@ function confirmNewRun() {
 
 function confirmQuit() {
   screen('confirm','QUIT RUN','End this run?',
-    run.daily ? 'Quitting ends the Daily.' : 'You keep credits and unlocks. Unsecured blueprints and run gear are lost.','Keep playing');
+    run.practice ? 'Practice progress is discarded.' : run.daily ? 'Quitting ends the Daily.' : 'You keep credits and unlocks. Unsecured blueprints and run gear are lost.','Keep playing');
 }
 
 function cancelConfirm() {
@@ -167,10 +186,10 @@ let hitTimer;
 function endRun(reason) {
   if (!run || run.finalized || DFNet.role === 'guest') return;
   run.finalized = true;
-  const firstDeath = reason === 'death' && !run.daily && !sessionSave.firstDeathSeen;
+  const firstDeath = reason === 'death' && !run.daily && !run.practice && !sessionSave.firstDeathSeen;
   const unsecured = [...(run.unsecured || [])];
   const previousBest = record.best;
-  if (!run.daily) grantContracts();
+  if (!run.daily && !run.practice) grantContracts();
   const credits = record.credits;
   const gained = Math.max(0,record.xp-(run.startXp ?? record.xp));
   const gear = [...(run.owned || [])].filter(name=>!record.career.armory.owned.includes(name));
@@ -187,6 +206,8 @@ function endRun(reason) {
   if (daily) {
     DFSessionStore.saveDaily(localStorage,sessionSave,{hero:heroes[run.hero].name,score,wave:run.wave,kills:run.kills,seed:run.seed});
     selectCareer(selectedHero);
+  } else if (run.practice) {
+    selectCareer(selectedHero);
   } else {
     record.best = Math.max(record.best,run.wave);
     record.total += run.kills;
@@ -198,13 +219,13 @@ function endRun(reason) {
     DFSessionStore.commit(localStorage,sessionSave,run.hero,record,null);
   }
   lastDebrief = {reason,firstDeath,unsecured,lost,depth,hint,credits,gained,previousBest,score,stats:accounted,
-    seconds:Math.floor(run.elapsed || 0), wave:run.wave, daily, seed:run.seed,
+    seconds:Math.floor(run.elapsed || 0), wave:run.wave, daily, practice:run.practice, seed:run.seed,
+    creditsEarned:run.creditsEarned,
     rank:rankAt(record.xp), contracts:Object.keys(record.career.contracts).length,
     mastery:Object.values(record.career.mastery).reduce((sum,kills)=>sum+kills,0),
     vitals:Object.values(record.career.vitals).reduce((sum,value)=>sum+value,0),cards:Object.keys(record.career.cards).length};
   if (reason === 'abandon') return;
   if (reason === 'death') reactOnRadio('death');
-
   if (reason === 'death' && !globalThis.DF_HEADLESS) {
     screen('final-hit','SIGNAL LOST','','');
     clearTimeout(hitTimer);
@@ -224,7 +245,8 @@ function deathClue(killer = 'arena hazard') {
     'Cleaver Zombie lunge':'Step sideways when the two dashed lines appear.',
     'Raptor lunge':'Dodge across its path when the lane lights up.',
     'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
-    'barrel blast':'Step away from red barrels before firing.'
+    'barrel blast':'Step away from red barrels before firing.',
+    'pit damage':'Stay outside the lit rim of the pit.'
   }[killer] || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
 }
@@ -232,38 +254,40 @@ function deathClue(killer = 'arena hazard') {
 function showDeathCard() {
   const d = lastDebrief;
   if (!d || !['dead','final-hit','debrief'].includes(mode)) return;
-  const loss = d.unsecured.length ? `Lost run gear and ${d.unsecured.length} blueprints.` : 'Run gear lost.';
-  const body = d.firstDeath ? `Downed by ${d.hint.label}. ${d.hint.tip} Kept ${d.credits} credits, XP and unlocks. ${loss}` :
+  const loss = d.lost.length ? 'Run gear expires.' : '';
+  const gain = [d.creditsEarned ? `${d.creditsEarned} credits earned` : '',d.gained ? `+${d.gained} XP` : ''].filter(Boolean).join(' · ');
+  const body = d.firstDeath ? `Downed by ${d.hint.label}. ${d.hint.tip} ${gain ? `Kept: ${gain}. ` : ''}${loss}`.trim() :
     `Downed by ${d.hint.label}. ${d.hint.tip}`;
-  screen('dead',d.depth,'Signal lost',body,d.firstDeath?'Bunker':'Go again');
+  screen('dead',d.depth,'Signal lost',d.firstDeath ? body+` Next goal: reach wave ${d.wave+1}.` : body,'Go again');
 }
 
 function showDebrief() {
   const d = lastDebrief;
   const title = d.reason === 'extract' ? 'Signal secured' : d.reason === 'quit' ? 'Run ended' : 'Debrief';
-  screen('debrief',d.depth,title,'',d.daily?'Daily leaderboard':'Bunker');
+  screen('debrief',d.depth,title,'',d.daily?'Daily leaderboard':'Go again');
 }
 
 function showGatekeeperClear() {
   const name = run.rewardWeapon;
-  const primary = run.loadout?.[gunRole(name)];
-  const reward = run.owned.has(name) ? `${run.rewardAmmo} rounds for ${name}` : `${name} and ${run.rewardAmmo} rounds for this run`;
-  const swap = primary && primary !== name ? ` Equip your reward at the Armory to replace ${primary}.` : '';
-  const artifact = run.unlockedArtifact ? ` ${run.unlockedArtifact} is now available in your starting loadout.` : '';
-  screen('biome-clear','JUNGLE CLEARED','Burning Bush down',`Earned ${reward}.${swap}${artifact} Harbor brings long lanes and shields.`,'Go deeper');
+  const equipped = run.loadout?.[gunRole(name)];
+  const canEquip = name !== equipped;
+  screen('biome-clear','JUNGLE CLEARED','Burning Bush down','',canEquip?'Equip & go deeper':'Go deeper');
 }
 
-function continuePastGatekeeper() {
-  claimRunWeaponReward();
+function continuePastGatekeeper(equip) {
+  const reward = run.rewardWeapon;
+  claimRunWeaponReward(equip && reward !== run.loadout?.[gunRole(reward)]);
   run.pendingBoss = false;
   run.resumeAtRoute = true;
   DFOverhaul.onOutpost(run,record);
-  screen('biome-title','WAVE 06','Harbor','Long lanes and shields.');
-  if (!globalThis.DF_HEADLESS) setTimeout(() => {
-    if (mode !== 'biome-title') return;
-    mode = 'outpost';
-    openRouteScreen();
-  },2000);
+  screen('biome-title','WAVE 06','Harbor','Long sightlines. Flank shields.','Open Harbor routes');
+  if (!globalThis.DF_HEADLESS) setTimeout(openHarborRoutes,2000);
+}
+
+function openHarborRoutes() {
+  if (mode !== 'biome-title') return;
+  mode = 'outpost';
+  openRouteScreen();
 }
 
 function startDaily(seed = Number(new Date().toISOString().slice(0,10).replaceAll('-',''))) {
@@ -274,15 +298,25 @@ function loadoutSummary(loadout) {
   return [...gunRoles.map(role=>loadout?.[role]),loadout?.melee].filter(Boolean).map(bladeName).join(' · ') || 'Service pistol · Combat knife';
 }
 
+function magazineReadout() {
+  const loaded = run.squad.map(op=>op.ammo).join(' · ');
+  return `${loaded} / ${hasUnlimitedReserve() ? '∞' : run.reserve}`;
+}
+
 function refreshShopStatus(isBunker = false) {
-  const baseHp = 100 + Math.min(5,Math.floor(record.total/25))*5 + (rankAt(record.xp)>=4?12:0);
-  const hp = isBunker ? `${Math.round(baseHp*(1+(record.career.vitals.vitality || 0)*.05))} starting` :
+  const baseHp = 100 + Math.min(5,Math.floor(record.total/25))*5;
+  const vitalHp=Math.round(baseHp*(1+(record.career.vitals.vitality || 0)*.05));
+  const scout=record.career.loadout.cards.includes('scout') ? [0,10,12,15][DF.artifactRank(record.career,'scout')] : 0;
+  const coat=selectedHero===2 && record.career.tree.equipment>=2 ? Math.round(vitalHp*(tuning.coat-1)) : 0;
+  const hp = isBunker ? (vitalHp+Math.max(scout,coat))+' starting' :
     run.squad.map(op=>`${Math.ceil(op.p.hp)}/${op.p.max}`).join(' · ');
   const loadout = isBunker ? record.career.loadout : {...run.loadout,melee:run.meleeId};
   const stock = isBunker ? `${record.career.armory.owned.length} unlocked` :
-    `${run.reserve} shared reserve · ${run.stock.z} medkits · ${run.stock.x} plates · ${run.stock.c} ammo packs · ${Object.values(run.throwStock || {}).reduce((sum,n)=>sum+n,0)} throwables`;
+    `${run.stock.z} medkits · ${run.stock.x} plates · ${run.stock.c} ammo packs · ${Object.values(run.throwStock || {}).reduce((sum,n)=>sum+n,0)} throwables`;
   showMetrics($('stationStatus'),[['Credits',record.credits,isBunker || jungleRoom() ? 'ui.credit' : null],['Health',hp],
     ['Armor',isBunker?`Rank ${record.career.vitals.plating || 0}`:Math.ceil(run.armor || 0)],
+    ...(!isBunker ? [['Ammo · loaded / reserve',magazineReadout()]] : []),
+    ...(!isBunker && hasUnlimitedReserve() && !equippedGuns(run).every(hasUnlimitedReserve) ? [['Other guns’ reserve',run.reserve]] : []),
     [isBunker?'Cores':'Inventory', isBunker ? record.career.cores : stock,isBunker?'ui.core':null]]);
   $('outpostSlots').textContent = loadoutSummary(loadout);
   $('stationOwned').textContent = isBunker ? stock : '';
@@ -290,6 +324,7 @@ function refreshShopStatus(isBunker = false) {
 
 let bunkerTab = 'guns';
 function renderBunkerOffers() {
+  if (bunkerTab==='growth') { renderGrowth(); return; }
   const career = record.career;
   const stock = career.armory.owned;
   const equip = (slot,id) => { career.loadout[slot] = id; };
@@ -305,7 +340,12 @@ function renderBunkerOffers() {
   const offers = [];
   const add = (name,price,preview,lock,onClick) => offers.push({name,price,preview,lock,onClick});
   if (bunkerTab === 'guns' || bunkerTab === 'blades') {
-    const items = bunkerTab==='guns' ? DFArmory.guns : DFArmory.melee;
+    const catalog = bunkerTab==='guns' ? DFArmory.guns : DFArmory.melee;
+    const items = $('bunkerCatalog').checked ? catalog : catalog.filter(item=>stock.includes(item.id) || unlocked(item));
+    if (items.length < 2 && !$('bunkerCatalog').checked) {
+      const next = catalog.filter(item=>!stock.includes(item.id)).sort((a,b)=>a.depth-b.depth || a.cost-b.cost)[0];
+      if (next && !items.includes(next)) items.push(next);
+    }
     for (const item of items) {
       const slot = item.slot || 'melee';
       const owned = stock.includes(item.id);
@@ -313,8 +353,8 @@ function renderBunkerOffers() {
       const price = owned ? 0 : item.cost;
       const pending = item.unlock==='blueprint' && !career.armory.blueprints.includes(item.id) ? 'Secure its blueprint' : `Reach wave ${item.depth}`;
       const lock = equipped ? 'Equipped' : !owned && !unlocked(item) ? pending : record.credits < price ? 'More credits needed' : '';
-      const detail = `${item.trait}.${!equipped && career.loadout[slot] ? ` Replaces ${career.loadout[slot]}.` : ''}`;
-      add(item.name || item.id,owned?(equipped?'Equipped':'Equip'):`${price} credits`,detail,lock,
+      const detail = `${item.trait.replace(/[.]+$/,'')}.${!equipped && career.loadout[slot] ? ` Replaces ${career.loadout[slot]}.` : ''}`;
+      add(item.name || item.id,owned?(equipped?'Equipped':'Equip'):`${price} credits · Own`,!owned && item.market && slot!=='melee' ? `${detail} Own every run. Field rental from ${item.id==='Rivet SMG'?30:item.market.cost} before discounts.` : detail,lock,
         ()=>change(price,()=>{ if (!owned) stock.push(item.id); equip(slot,item.id); }));
     }
   } else if (bunkerTab==='vitals') {
@@ -322,8 +362,8 @@ function renderBunkerOffers() {
       const rank = career.vitals[id] || 0;
       const price = Math.round(spec.baseCredits*spec.growth**rank);
       add(spec.name,`${price} credits + 1 core`,`${spec.detail} Rank ${rank} → ${Math.min(rank+1,spec.ranks)}.`,
-        rank>=spec.ranks?'Max rank':!career.cores?'A core is required':record.credits<price?'More credits needed':'',
-        ()=>change(price,()=>{ career.cores--; career.vitals[id] = rank+1; }));
+        !DFOverhaul.implementedVitals.has(id)?'Field effect pending':rank>=spec.ranks?'Max rank':!career.cores?'A core is required':record.credits<price?'More credits needed':'',
+        ()=>{ if (DFOverhaul.buyVital(record,id)) { saveRecord(); renderBunkerOffers(); $('action').focus(); } });
     }
   } else {
     for (const card of DFArmory.cards) {
@@ -345,6 +385,7 @@ function renderBunkerOffers() {
     price.textContent = offer.price;
     detail.textContent = [offer.preview,offer.lock].filter(Boolean).join(' · ');
     button.append(shopArt(offer.name),label,price,detail);
+    if (bunkerTab==='vitals' && offer.lock) button.disabled=true;
     button.dataset.offer = offer.lock ? 'preview' : 'ready';
     button.onclick = () => reviewOffer(offer.name,offer.price,[offer.lock,offer.preview].filter(Boolean).join(' · '),
       offer.lock ? null : offer.onClick);
@@ -352,11 +393,11 @@ function renderBunkerOffers() {
   }));
   const unlock = DFArmory.guns.filter(item=>item.unlock==='credits' && !stock.includes(item.id))
     .sort((a,b)=>a.cost-b.cost);
-  const spotlight = unlock.find(item=>unlocked(item) && item.cost<=record.credits) || unlock[0];
+  const spotlight = unlock.find(item=>unlocked(item) && item.cost<=record.credits) || unlock.find(item=>item.id==='Rivet SMG') || unlock[0];
+  $('catalogToggle').hidden = !['guns','blades'].includes(bunkerTab);
   $('bunkerSpotlight').textContent = bunkerTab === 'cards'
     ? `${career.loadout.cards.length} of ${DF.artifactLimit} artifacts equipped. Changes apply on your next deployment.`
-    : spotlight ? `${spotlight.id} · ${spotlight.cost} credits · ${record.credits} available` +
-      (unlocked(spotlight)?'':` · Reach wave ${spotlight.depth}`) : '';
+    : spotlight && record.credits >= spotlight.cost ? `${spotlight.name || spotlight.id} · ${spotlight.cost} credits to own · Wallet ${record.credits}.` : spotlight ? `${spotlight.name || spotlight.id} · ${spotlight.cost} credits to own · ${spotlight.cost-record.credits} to go · Reach wave ${spotlight.depth}.` : '';
 }
 
 let offerAction;
@@ -382,14 +423,26 @@ function closeOffer(commit = false) {
 }
 
 function renderSessionExtras(next) {
+  const bar = $('menuActions');
+  const shortcuts = document.querySelector('.menu-shortcuts');
+  const secondary = $('secondaryActions');
+  $('panel').insertBefore(secondary,$('intermission'));
+  secondary.append($('returnTitle'));
+  shortcuts.append($('routeFromArmory'));
+  const decision = ['armory','bunker','dead','debrief','pause','confirm','biome-clear','biome-title','reward'].includes(next);
+  bar.hidden = !decision;
+  if (next==='armory') bar.append($('action'),$('routeFromArmory'));
+  else if (next==='bunker') bar.append($('returnTitle'),$('action'));
+  else if (decision) bar.append(secondary,$('action'));
+  else $('panel').insertBefore($('action'),$('dropOptions'));
   $('pauseTools').hidden = next!=='pause';
-  $('editKit').hidden = !['title','prep','bunker','outpost','armory','pause'].includes(next);
-  $('openFieldNotes').hidden = !['title','prep','pause'].includes(next);
-  $('routeFromArmory').hidden = next !== 'armory';
+  $('editKit').hidden = !['title','pause'].includes(next);
+  $('openFieldNotes').hidden = !['title','pause'].includes(next);
+  $('routeFromArmory').hidden = next !== 'armory' || !!run.pendingFight;
   if (next==='pause') {
     showMetrics($('pauseMetrics'),[['Credits',record.credits],['Score',liveScore().toLocaleString()],
       ['Career level',rankAt(record.xp)],['Overload',`${Math.floor(run.meter || 0)} / ${DFArmory.combo.meterFull}`]]);
-    $('overloadHelp').textContent = `Kills fill the ${DFArmory.combo.meterFull}-point meter. ${fieldOverloads[run.hero]}`;
+    $('overloadHelp').textContent = `Kills fill the ${DFArmory.combo.meterFull}-point meter. ${describeOverload()}`;
     const {spec,blocked} = DFOverhaul.resupplyStatus(run,record);
     $('airdropHelp').textContent = `Buy ${spec.rounds} reserve rounds for ${spec.cost} credits. They arrive in ${spec.delay}s and top up loaded magazines. ${blocked || 'Ready to call.'}`;
   }
@@ -400,6 +453,7 @@ function renderSessionExtras(next) {
   $('shop').hidden = !['armory','bunker'].includes(next);
   $('bunkerTabs').hidden = next !== 'bunker';
   $('bunkerSpotlight').hidden = next !== 'bunker';
+  $('catalogToggle').hidden = next !== 'bunker';
   $('shopTabs').hidden = next !== 'armory';
   $('shopStatus').hidden = next === 'bunker';
   if (next !== 'armory') $('bandOffer').hidden = true;
@@ -415,30 +469,47 @@ function renderSessionExtras(next) {
   }
   if (next==='armory') renderShop();
   if (next==='bunker') renderBunkerOffers();
-  $('prepLoadout').hidden = next !== 'prep';
-  if (next==='prep') $('prepLoadout').textContent = loadoutSummary(record.career.loadout);
-  $('secondaryActions').hidden = !['title','pause','confirm','dead','debrief','biome-clear','bunker','prep'].includes(next);
+
+  $('secondaryActions').hidden = !['title','pause','confirm','dead','debrief','biome-clear','bunker'].includes(next);
   $('newRun').hidden = next !== 'title';
   $('quitRun').hidden = next !== 'pause';
   $('confirmEnd').hidden = next !== 'confirm';
   $('confirmEnd').textContent = $('eyebrow').textContent==='NEW RUN'?'Abandon run':'Quit run';
   $('showDebrief').hidden = next !== 'dead' || !!lastDebrief?.firstDeath;
+  $('visitBunker').hidden = !['dead','debrief'].includes(next) || !!lastDebrief?.daily || !!lastDebrief?.practice;
+  $('keepBossKit').hidden = next !== 'biome-clear' || run.rewardWeapon === run.loadout?.[gunRole(run.rewardWeapon)];
+  $('bossLoot').hidden = next !== 'biome-clear';
+  if (next==='biome-clear') {
+    const name = run.rewardWeapon;
+    const swapped = run.loadout?.[gunRole(name)];
+    showMetrics($('bossLoot'),[['Boss kill','+1 core','ui.core'],['Run reward',name,'gun:'+name],['Reserve ammo',`+${run.rewardAmmo} rounds`],
+      ...(swapped && swapped!==name ? [['If equipped',`Replaces ${swapped}`]] : []),
+      ...(run.unlockedArtifact ? [['New artifact',run.unlockedArtifact]] : [])]);
+  }
   $('extractRun').hidden = next !== 'biome-clear';
-  $('returnTitle').hidden = !['debrief','bunker','prep'].includes(next);
+  if (next==='biome-clear') $('extractRun').title = 'Secure blueprints and end this run';
+  $('returnTitle').hidden = !['debrief','bunker'].includes(next);
   $('debriefPanel').hidden = next !== 'debrief';
   if (next==='debrief') {
     const d = lastDebrief;
     showMetrics($('debriefStats'),[...formatFight(d.stats),['Run time',`${Math.floor(d.seconds/60)}m ${d.seconds%60}s`],
       ['Personal best',d.wave > d.previousBest ? `New · W${d.wave}` : `W${d.previousBest}`],['Score',d.score]]);
     $('ledger').hidden = !!d.daily;
-    $('kept').textContent = `${d.credits} credits · +${d.gained} XP · Level ${d.rank} · ${d.contracts} contracts · ${d.mastery} mastery kills · ${d.vitals} vital ranks · ${d.cards} cards` +
-      (d.reason==='extract' ? ` · ${d.unsecured.length} blueprint${d.unsecured.length===1?'':'s'} secured` : '');
+    $('keptTitle').textContent = d.practice ? 'Practice results' : 'Kept by '+heroes[run.hero].name;
+    const count = (amount, singular) => `${amount} ${singular}${amount===1?'':'s'}`;
+    $('kept').textContent = d.practice ? 'Practice does not change your career.' : [
+      d.creditsEarned == null ? '' : `${count(d.creditsEarned,'credit')} earned`, `${count(d.credits,'credit')} in bank`,
+      `+${d.gained} XP`, `Level ${d.rank}`, count(d.contracts,'contract'), count(d.mastery,'mastery kill'),
+      count(d.vitals,'vital rank'), count(d.cards,'artifact'),
+      d.reason==='extract' ? `${count(d.unsecured.length,'blueprint')} secured` : ''
+    ].filter(Boolean).join(' · ');
     $('lost').textContent = d.lost.join(' · ') || 'Run gear expires';
   }
   if (next==='title') refreshRoster();
 }
 
 function exitArmory() {
+  if (run.pendingFight) { startPendingFight(); return; }
   showOutpostScreen();
   $('openRoutes').focus();
 }
@@ -446,13 +517,15 @@ function exitArmory() {
 function openArmory() {
   const atMerchant = run.shopSale < 1;
   screen('armory',heroes[run.hero].name,atMerchant?'Trading Post':'Armory',
-    atMerchant?'30% off new gear. Browse the stock or head straight to the route map.':'Gear and supplies for this run.', 'Back to Outpost');
+    atMerchant?'30% off gear for this run.':'Trials and supplies for this run.', run.pendingFight ? `Start wave ${run.wave}` : 'Back to Outpost');
   if (globalThis.DF_HEADLESS) return;
-  $('shop').querySelector('button[data-offer=ready]')?.focus({preventScroll:true});
+  if (run.pendingFight) $('action').focus({preventScroll:true});
+  else $('shop').querySelector('button[data-offer=ready]')?.focus({preventScroll:true});
 }
 
 function bindFirstSession() {
   $('editKit').onclick = openKit;
+  $('outpostSlots').onclick = openKit;
   $('openFieldNotes').onclick = openFieldNotes;
   $('closeFieldNotes').onclick = () => $('fieldNotes').close();
   $('routeFromArmory').onclick = () => {
@@ -470,6 +543,9 @@ function bindFirstSession() {
   $('extractRun').onclick = () => endRun('extract');
   $('returnTitle').onclick = showTitle;
   $('openArmory').onclick = openArmory;
+  $('visitBunker').onclick = ()=>showBunker(true);
+  $('keepBossKit').onclick = ()=>continuePastGatekeeper(false);
+  $('bunkerCatalog').onchange = renderBunkerOffers;
   $('confirmOffer').onclick = () => closeOffer(true);
   $('cancelOffer').onclick = () => closeOffer();
   $('offerDialog').addEventListener('cancel',event=>{ event.preventDefault(); closeOffer(); });
@@ -481,28 +557,28 @@ function bindFirstSession() {
 
 function backFromMenu() {
   if (mode==='route') closeRouteScreen();
-  else if (mode==='armory') exitArmory();
+  else if (mode==='armory' && !run.pendingFight) exitArmory();
   else if (mode==='confirm') cancelConfirm();
   else if (mode==='pause') pause();
   else if (mode==='debrief' && lastDebrief?.reason==='death') showDeathCard();
-  else if (['bunker','prep','debrief'].includes(mode)) showTitle();
+  else if (['bunker','debrief'].includes(mode)) showTitle();
 }
 
 let padNavigation = {};
 function readMenuPad() {
   const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
   if (!pad || DFNet.role === 'guest') return;
-  const buttons = [0,1,9,12,13,14,15];
+  const buttons = [0,1,2,9,12,13,14,15];
   const pressed = Object.fromEntries(buttons.map(i=>[i,!!pad.buttons[i]?.pressed]));
   const just = i=>pressed[i] && !padNavigation[i];
   if ((mode==='play' || mode==='pause') && just(9)) pause();
-  else if (mode==='play' && run?.exit && just(0)) enterFieldExit();
-  else if (mode==='play' && run?.visit && just(0)) interactVisit(run.squad[0]);
-  else if (!['play','final-hit','biome-title'].includes(mode)) {
+  else if (mode==='play' && run?.exit && (just(2) || just(0))) enterFieldExit();
+  else if (mode==='play' && run?.visit && (just(2) || just(0))) interactVisit(run.squad[0]);
+  else if (!['play','final-hit'].includes(mode)) {
     const active = document.activeElement;
     const dialog = document.querySelector('dialog[open]');
     const root = dialog || (mode==='route'?$('routeScreen'):$('overlay'));
-    const available = [...root.querySelectorAll('button,summary')].filter(el=>!el.disabled && el.getClientRects().length);
+    const available = [...root.querySelectorAll('button,summary,input[type=checkbox]')].filter(el=>!el.disabled && el.getClientRects().length);
     if (just(1)) {
       if (dialog?.id==='offerDialog') closeOffer();
       else if (dialog?.id==='kitDialog') closeKit();
@@ -551,13 +627,13 @@ function openKit() {
 
 function closeKit() {
   $('kitDialog').close();
-  $('editKit').focus({preventScroll:true});
+  $(['bunker','outpost','armory'].includes(mode)?'outpostSlots':'editKit').focus({preventScroll:true});
 }
 
 function renderKit() {
-  const career = ['title','prep','bunker'].includes(mode);
+  const career = ['title','bunker'].includes(mode);
   const pauseKit = mode === 'pause';
-  const owned = career ? record.career.armory.owned : [...run.owned];
+  const owned = career ? growthInventory(record,selectedHero) : [...run.owned];
   const slots = career ? record.career.loadout : run.loadout;
   $('kitScope').textContent = career ? `${heroes[selectedHero].name} · Next deployment` : 'Current run';
   $('kitTitle').textContent = career ? 'Starting loadout' : 'Field loadout';
@@ -595,7 +671,6 @@ function renderKit() {
       commit();
       if (career) {
         saveRecord();
-        if (mode === 'prep') $('prepLoadout').textContent = loadoutSummary(record.career.loadout);
         if (mode === 'bunker') renderBunkerOffers();
       } else {
         renderLoadout();
@@ -637,6 +712,9 @@ function renderKit() {
       slots[kitTab] = name;
       if (!career && !equippedGuns(run).includes(run.weapon)) equipWeapon(name || run.loadout.sidearm);
     };
+    const design=DFCharacters.roster[career ? selectedHero : run.hero];
+    const sig=design.branches.weapon.title;
+    if (kitTab===design.slot && owned.includes(sig)) add(sig,'Signature weapon · upgrades in Growth',slots[kitTab]===sig,()=>apply(sig));
     for (const item of DFArmory.guns.filter(item=>item.slot===kitTab && owned.includes(item.id) && Object.hasOwn(weapons,item.id))) {
       add(item.id,item.trait,slots[kitTab]===item.id,()=>apply(item.id));
     }

@@ -212,7 +212,9 @@ weapons:{
 hud:'a heat bar replaces the magazine count; it pulses and the weapon hisses near the cap'
 };
 
-const ammo = {waveGrant:[18,20,22,24,26], pickup:20, scarcePickup:12, pack:48};
+const ammo = {
+  baseReserveCapacity:500,
+  waveGrant:[18,20,22,24,26], pickup:20, scarcePickup:12, pack:48};
 
 globalThis.DFArmory = {ammo, guns, melee, throwables, airdrops, bandFamilies, duoBands, combo, overloads, upgradeTracks, insertion, vitals, cores, vitalsMigration, cardSlots, cards, heat};
 })();

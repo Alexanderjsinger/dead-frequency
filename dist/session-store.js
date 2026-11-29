@@ -19,7 +19,8 @@ const DFSessionStore = {
       try { return JSON.parse(storage.getItem(key)); }
       catch { return null; }
     };
-    const source = read(this.key) || read('dead-frequency-v1');
+    const live = this.key==='dead-frequency-v2';
+    const source = read(this.key) || (live && read('dead-frequency-v1'));
     const doc = {
       version: this.version, operators: {}, device: this.preferences(source?.device || source?.career),
       dailyScores: [], firstDeathSeen: false, careerMenuUnlocked: false
@@ -31,6 +32,7 @@ const DFSessionStore = {
         doc.operators[id] = {record:DF.hydrate(slot?.record), checkpoint:this.validCheckpoint(slot?.checkpoint,id)};
       }
       doc.dailyScores = Array.isArray(source.dailyScores) ? source.dailyScores.slice(0,10) : [];
+      doc.relayRescued = source.relayRescued === true;
       doc.firstDeathSeen = source.firstDeathSeen === true;
       doc.careerMenuUnlocked = source.careerMenuUnlocked === true;
       return doc;
@@ -42,7 +44,7 @@ const DFSessionStore = {
       if (entry?.finished && Number.isInteger(entry.hero) && entry.hero >= 0 && entry.hero < 4) used[entry.hero]++;
     }
     const owner = used.indexOf(Math.max(...used));
-    const candidate = read('dead-frequency-run');
+    const candidate = live && read('dead-frequency-run');
     const checkpoint = this.validCheckpoint(candidate,candidate?.hero);
     doc.operators[owner].record = shared;
     if (checkpoint) {
@@ -69,6 +71,7 @@ const DFSessionStore = {
       const current = JSON.parse(storage.getItem(this.key));
       if (current?.version === this.version && current.operators) {
         return {...current,
+          relayRescued:current.relayRescued || doc.relayRescued,
           firstDeathSeen:current.firstDeathSeen || doc.firstDeathSeen,
           careerMenuUnlocked:current.careerMenuUnlocked || doc.careerMenuUnlocked};
       }

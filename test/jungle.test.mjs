@@ -85,7 +85,7 @@ test('the Wild Wave rifle grant survives a checkpoint and cannot grant ammo twic
   assert.equal(codes.run.loadout.primary,'Scout rifle');
 });
 
-test('Treasure is a safe visit and pays the advertised cache once', () => {
+test('Treasure pays the advertised cache once and still starts the scheduled fight', () => {
   const sandbox = createRun(48291,{wave:3});
   const {DFSim:sim,DFOverhaul:overhaul} = sandbox;
   const balance = () => vm.runInContext('record.credits',sandbox);
@@ -93,22 +93,20 @@ test('Treasure is a safe visit and pays the advertised cache once', () => {
   sim.run.pendingRoute = overhaul.routeFor('treasure');
   sim.nextWave();
   assert.equal(sim.run.visit.kind,'treasure');
-  vm.runInContext('interactVisit(run.squad[0])',sandbox);
-  assert.equal(sim.run.visit.claimed,undefined);
-  sim.setIntent(0,{move:{x:0,y:-1}});
-  for (let frame=0;frame<70;frame++) sim.step(1/60);
-  assert.equal(sim.run.enemies.length,0);
   assert.equal(balance(),startingCredits);
-  vm.runInContext('interactVisit(run.squad[0]); interactVisit(run.squad[0])',sandbox);
-  for (let frame=0;frame<80;frame++) sim.step(1/60);
-  assert.equal(sim.mode,'outpost');
+  vm.runInContext('interactVisit(run.squad[0]); interactVisit(run.squad[0]); step(.7)',sandbox);
+  assert.equal(sim.mode,'route');
   assert.equal(balance(),startingCredits+36);
-  sim.nextWave();
-  assert.equal(sim.run.wave,5);
-  assert.equal(sim.run.visit,null);
+  vm.runInContext('startPendingFight()',sandbox);
+  assert.equal(sim.run.wave,4);
+  assert.equal(sim.mode,'play');
+  assert(sim.run.budget>0);
+  assert.equal(balance(),startingCredits+36);
+  vm.runInContext('step(1/60); interactVisit(run.squad[0])',sandbox);
+  assert.equal(balance(),startingCredits+36);
 });
 
-test('Merchant leads from its own safe layout to the discounted outpost', () => {
+test('Merchant offers a discount before the scheduled fight without marking a wave clear', () => {
   const sandbox = createRun(48291,{wave:6});
   const {DFSim:sim,DFOverhaul:overhaul} = sandbox;
   const credits = vm.runInContext('record.credits',sandbox);
@@ -122,7 +120,14 @@ test('Merchant leads from its own safe layout to the discounted outpost', () => 
   vm.runInContext('interactVisit(run.squad[0])',sandbox);
   assert.equal(sim.mode,'outpost');
   assert.equal(sim.run.shopSale,.7);
+  assert.equal(sim.run.cleared,0);
   assert.equal(vm.runInContext('record.credits',sandbox),credits);
+  vm.runInContext('startPendingFight()',sandbox);
+  assert.equal(sim.mode,'play');
+  assert.equal(sim.run.wave,7);
+  assert.equal(sim.run.pendingFight,false);
+  assert.equal(sim.run.shopSale,1);
+  assert(sim.run.budget>0);
 });
 
 test('regenerating a map from a checkpoint preserves the selected route', () => {

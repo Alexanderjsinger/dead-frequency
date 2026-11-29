@@ -1,6 +1,6 @@
 # Dead Frequency: Screen Blueprint and Visual Style Guide
 
-**Status:** First-session release, with the RC3 baseline and later screens retained for reference. Sections marked OPEN require an owner decision.
+**Status:** v1.0. Every owner decision is made (section 8). The signature trees (D-6) are in `docs/SIGNATURE_TREES.md`. Screens were first reviewed on `jungle-rc3` (2026-11-28). For what changed in `market-expansion-rc2`, see `docs/MVP_CRITIQUE.md`. Every screen in the inventory has a spec.
 **For:** the game developer agents. Read this before adding or changing any screen, interstitial or menu.
 **Lives at:** `docs/UX_BLUEPRINT.md` (protected: owner changes only).
 
@@ -8,31 +8,14 @@ Each screen is tagged:
 - **BUILT**: in the game today. The spec describes what exists.
 - **CHANGE**: built, but the owner wants it different. The spec lists the target and the gap.
 - **PLANNED**: owner direction, not built yet.
-- **OPEN**: needs an owner decision before anyone builds it.
+- **OPEN**: no spec yet. Write one with the section 6 template before building.
 
 ---
-
-## First-session release · jungle-ux-rc1
-
-| Screens | Shipped flow |
-| --- | --- |
-| S-01 and S-12 | Select an operator. Play Solo deploys a fresh operator. Continue restores that operator’s checkpoint. Returning operators without checkpoints review their loadout, then deploy. New Run over an existing save needs confirmation. |
-| S-03 | Wave 1 shows five readouts. Later combat can reveal the belt and an unsecured-blueprint count. Keep the RC3 arena treatment, operator dialogue, and muted combat cues. |
-| S-05, S-06, S-07 and S-14 | The Outpost shows Last room, Status, and Loadout. Armory opens run-only offers. Follow the frequency opens the existing full-screen map. Merchant opens the Armory at 30% off and returns to the Outpost. Treasure pays 36 credits once and returns to the Outpost. |
-| S-02 | Permanent shops share the Armory layout. Use Guns, Blades, Vitals, and Cards tabs. Confirm a purchase after its effect and slot change are visible. |
-| S-10 and S-15 | Death locks input for one second before Signal lost. First death goes through Bunker and Prep. Later deaths offer Go again and Debrief. Confirmed Quit ends the run and opens its debrief. |
-| S-19 | The first Gatekeeper clear saves a pending reward and offers Go deeper or Extract. Go deeper claims the reward for the run and opens the Harbor route map. Extract secures blueprints and ends the run. |
-
-One durable save contains four isolated careers and checkpoints under the stable RC3 operator IDs. When legacy history has no operator IDs, Trainer receives the shared career. The active checkpoint keeps its recorded operator. An Outpost commit stores the career and checkpoint together. Closing a tab during combat rolls back that wave. A Daily uses a temporary career and keeps only its score.
-
-First-session teach lines follow the five Jungle rooms. At 1280 × 800 and 390 × 844, check first shot within 30 seconds, a route explained before commitment, purchase and return without coaching, and what the player keeps at the end. First-death acceptance is three presses from Signal lost to the arena. Six independent players remain the live-promotion gate.
-
-The portal timer and the visual style decisions below remain open. Full Settings, biome selection, later-biome and cycle extraction, replays, online scores, and signature unlocks remain later work.
 
 ## 1. How to use this guide
 - Every screen has an ID (`S-01`). Tickets that add or change a screen name the ID.
 - No new screen is built until it has a spec here (section 6 template).
-- Every screen also follows the first-session checks above: when a brand-new player first sees it, and its one teach line.
+- Every screen also follows `docs/FIRST_SESSION.md`: when a brand-new player first sees it, and its one teach line.
 - Every screen works with keyboard, gamepad and touch. Number keys pick list items where the build already does (characters 1 to 4).
 
 ## 2. World structure (as built)
@@ -79,7 +62,7 @@ flowchart TD
   S05 -. Armory .-> S14[S-14 Outpost Armory] -.-> S05
   S06 -- Outpost --> S05
   S06 -- fight, wild, boss --> S03
-  S06 -- merchant, treasure --> S07[S-07 Safe room] --> S05
+  S06 -- merchant, treasure --> S07[S-07 Safe room] --> S06
   S03 -- boss cleared --> S19[S-19 Biome cleared]
   S19 -- Go deeper --> S06
   S19 -- Extract --> S10
@@ -99,22 +82,22 @@ flowchart TD
 |---|---|---|---|
 | S-01 | Title and character select | Menu | CHANGE |
 | S-02 | Bunker (between runs) | Shop | CHANGE |
-| S-03 | Level and HUD | Gameplay | CHANGE |
+| S-03 | Level and HUD | Gameplay | CHANGE (spec ready) |
 | S-04 | Portal | Interstitial | PLANNED |
 | S-05 | Outpost | Hub | CHANGE |
 | S-06 | Route map ("Follow the frequency") | Choice | BUILT |
 | S-07 | Safe room (Trading Post, Signal Cache) | Gameplay | BUILT |
-| S-08 | Boss intro | Interstitial | OPEN |
+| S-08 | Boss intro | Interstitial | PLANNED (spec ready) |
 | S-09 | Distortion pick (cycle loop) | Choice | BUILT |
 | S-10 | Death and run over | Interstitial | CHANGE (spec ready) |
-| S-11 | Records (leaderboard, contracts, mastery) | Dialog | BUILT |
+| S-11 | Records (leaderboard) | Dialog | BUILT, CHANGE (spec ready) |
 | S-12 | Prep (loadout for a returning character) | Menu | PLANNED |
 | S-13 | Biome select | Menu | PLANNED |
 | S-14 | Outpost Armory | Shop | PLANNED |
 | S-15 | Pause | Overlay | BUILT, CHANGE (spec ready) |
 | S-16 | Settings | Menu | PLANNED (spec ready) |
-| S-17 | Airdrop code entry | Overlay | OPEN |
-| S-18 | Duo, link and tune in | Menu | BUILT, spec OPEN |
+| S-17 | Airdrop code entry | Overlay | CHANGE (spec ready) |
+| S-18 | Duo, link and tune in | Menu | BUILT, CHANGE (spec ready) |
 | S-19 | Biome cleared (boss reward, Extract or Go deeper) | Interstitial | PLANNED (spec ready) |
 | S-20 | Cycle cleared | Interstitial | PLANNED (spec ready) |
 
@@ -162,12 +145,38 @@ flowchart TD
 
 **Gaps:**
 - About 14 HUD elements in wave 1, against a first-session budget of 5.
-- HUD layout and style are OPEN (section 7).
+- HUD layout and style: see the target below and section 7.
 
-### S-04 Portal · PLANNED
+**Target HUD (desktop, arena 1120 × 640):**
+
+| Zone | Contents | First shown (ladder) |
+|---|---|---|
+| Top bar, left | Health bar with number. Armor shows as a grey segment on the same bar. Buff icons with timers in a row underneath | Health: start. Armor: first plate. Buffs: first band |
+| Top bar, center | "Wave 03 · Canopy Camp", enemies left, one prompt line (teach prompts and wave state) | Start |
+| Top bar, right | Weapon name, magazine and reserve (∞ for the sidearm), heat bar for rapid-fire guns with ABR | Start (heat: first heat weapon) |
+| Under the top bar | Combo multiplier ("×3") and its timer bar, centered | run1.wave:4 (hud-combo) |
+| Arena top | Boss name and health bar, sliding in with S-08 | run1.wave:5 |
+| Arena top right | New-enemy card, 3 s, then fades | Per enemy intro |
+| Bottom strip, left | Revealed control hints only (critique item 4) | Grows with the ladder |
+| Bottom strip, right | Belt (weapon slots 1 to 3), throwable and count, items Z X C with counts, airdrop chip, Overload meter (a bar that pulses when full) | Each at its ladder slot |
+| Top bar, far right | Credits and "Unsecured: N" (blueprints at risk) | Credits: run1.break:1. Unsecured: first blueprint |
+
+**Phone (390 × 844, landscape play area):**
+- **Thumbs:** left stick in the bottom-left, aim-and-fire stick in the bottom-right. Dodge, melee and Overload sit in an arc above the right stick, and reload is automatic.
+- **Top corners:** health and wave top-left; ammo and pause top-right.
+- **Elsewhere:** throwables and the airdrop button sit above the left stick. Nothing goes in the center 60% of the screen.
+
+**HUD rules:**
+- At most 5 elements on screen in wave 1 of a fresh profile.
+- Nothing covers the center 60% of the arena, except a teach prompt for up to 2 s.
+- Numbers are 14 px or larger on phone.
+- Low health is signaled by a red vignette, a heartbeat sound and the health icon cracking, never by color alone.
+- Everything not yet on the ladder is hidden.
+
+### S-04 Portal · PLANNED (decided)
 - **Built today:** when the last enemy dies, the game cuts straight to the Outpost.
 - **Target:** a portal opens in the middle of the map. The player walks in to continue. An 11-second timer continues automatically if they don't.
-- **Proposed defaults (D-2, owner may override):** the portal leads to the Outpost (or to S-19 after a boss). The timer starts once the last enemy is dead and pickups have landed, shows as a ring around the portal with the seconds, and stops while the game is paused. Remaining pickups are pulled to the player when the timer ends.
+- **Decided (D-2):** the portal leads to the Outpost (or to S-19 after a boss). The timer starts once the last enemy is dead and pickups have landed, shows as a ring around the portal with the seconds, and stops while the game is paused. Remaining pickups are pulled to the player when the timer ends.
 
 ### S-05 Outpost · CHANGE
 **Built:**
@@ -194,12 +203,12 @@ Actions: **Armory** and **Follow the frequency** (renames "Open route map").
 - **Map:** five floors per biome labeled 01 to 05, two or three nodes per floor, a single boss node on 05. A "YOU" marker sits on the current node. Paths drawn between nodes: walked paths solid, reachable paths dashed and lit, the rest faint.
 - **Node types and icons:** Fight (crossed swords), Wild wave (three figures), Treasure (chest), Merchant (stall), Random (?), Boss (eye; shows "Gatekeeper" in the Jungle).
 - **Choosing:** select once to preview (name and detail in the bar below), select again to enter. Arrow keys move between reachable nodes.
-- **Jungle opening is scripted:** fight, then fight, treasure or merchant, and a Wild Wave on floor 04 that pays a Scout rifle.
+- **Jungle opening is scripted:** fight, then fight, treasure or merchant, and a Wild wave on floor 03 that pays a Scout rifle.
 - **Follows from it:** fight, wild and boss nodes go to S-03. Merchant and treasure nodes go to S-07.
-- **Open:** whether Random shows what it rolled before you commit.
+- **Random nodes:** may roll a mimic cache (D-10). What Random rolled is shown after you commit, never before.
 
 ### S-07 Safe room · BUILT
-A small room with cover and one interaction point: **Trading Post** ("Trade", 30% off) or **Signal Cache** ("Open cache", 36 credits). Each has a bark line. The Trading Post opens the Armory. The Signal Cache returns to the Outpost.
+A small room with cover and one interaction point: **Trading Post** ("Trade", 30% off) or **Signal Cache** ("Open cache", 36 credits). Each has a bark line. You leave back to the route map.
 
 ### S-09 Distortion pick · BUILT
 After wave 25, pick one of three Distortions. Each one adds score multiplier, and the run continues as cycle 2.
@@ -243,11 +252,11 @@ flowchart TD
 
 **Variants**
 - **First death on a fresh profile:** beats 2 and 4 only, under 40 words total, Go again hidden. Then straight to the Bunker with the spotlight item (first-session promises 4 and 5).
-- **Extraction:** the same beats 2 to 5, titled "Signal secured", with the blueprint haul secured and run-only gear listed under Run ended.
+- **Extraction:** the same beats 2 to 5, titled "Signal secured", with nothing in the Lost column.
 - **Daily broadcast:** beats 1 to 3 only. The debrief and leaderboard are the destination; Go again replays the same seed.
 - **Duo:** a downed player gets a revive window first (the Lifeline vital speeds it up). The death loop starts only when both are down. Both players see the same beats; either can press Go again, the other confirms.
 - **Resurrection card:** fires before beat 1, so the death loop never starts.
-- **Quit mid-run:** confirmed Quit ends the run and clears this checkpoint. Only closing the tab or crashing restores the last Outpost checkpoint.
+- **Quit mid-run:** no death loop. The checkpoint from the last Outpost stays, and the title screen offers Continue run.
 
 **Supporting change (S-03 HUD):** if blueprints can be lost, show "Unsecured: N" in the HUD during the run, so the Lost column is never a surprise.
 
@@ -259,10 +268,16 @@ flowchart TD
 - Cult of the Lamb: the base is never at risk.
 - Dead Nation: score and comparison.
 
-**First session:** the death recap sits at ladder slot `firstDeath`, teach line "What got you, how deep you went, what you keep". It must pass the first-session return check above: cause, depth and what you keep, back in control within 3 presses.
+**First session:** the death recap sits at ladder slot `firstDeath`, teach line "What got you, how deep you went, what you keep". It must pass F7 in `docs/FIRST_SESSION.md`: cause, depth and what you keep, back in control within 3 presses.
 
 ### S-11 Records · BUILT
-Dialog from Leaderboard: score rows, profile rank, perks, contracts and mastery. Spec OPEN for personal versus online boards (Phase 22).
+Dialog from Leaderboard: score rows, profile rank, perks, contracts and mastery.
+**Target:**
+- **Tabs:** Personal, Online, Duo and Daily.
+- **Personal:** your best runs across all characters (the leaderboard is shared, D-7), with a filter per character. Each row shows depth (C1 · W12), score, character, date, and Extracted or Died.
+- **Online (Phase 22):** global depth rankings, with your own row pinned at the bottom.
+- **Duo and Daily:** their own boards.
+- **Moved out of Records:** contracts and mastery go to the Bunker's Growth tab (D-8).
 
 ### S-12 Prep · PLANNED
 Equipment, items and loadout for a returning character, then S-13 if any biome is completed, otherwise straight into the Jungle.
@@ -271,17 +286,78 @@ Equipment, items and loadout for a returning character, then S-13 if any biome i
 Any completed biome can be the starting point. With none completed, the run starts in the Jungle and this screen is skipped. (The kit's "deep insertion" idea; it stays off for the Daily broadcast.)
 
 ### S-14 Outpost Armory · PLANNED
-**Owner target:** a simple marketplace that sells **this run only**: ammo, medkits, throwables, trial guns, bands. It shows the player HUD (credits, health, armor, inventory) so the player sees what they have, what things cost and what a purchase changes, and the run loadout so the player can equip and move on. Same layout as the Bunker (S-02). Opened from the Outpost's **Armory** button; the Merchant safe room opens it at 30% off.
+**Owner target:** a simple marketplace that sells **this run only**: ammo, medkits, throwables, and one rental gun per stop ("Rent · this run", with the Bunker's own price beside it, D-12). Bands are no longer sold here; they are picked after fights (D-8). It shows the player HUD (credits, health, armor, inventory) so the player sees what they have, what things cost and what a purchase changes, and the run loadout so the player can equip and move on. Same layout as the Bunker (S-02). Opened from the Outpost's **Armory** button; the Merchant safe room opens it at 30% off.
 
 ### S-15 Pause · CHANGE
 - **Built:** a Pause button and the P key.
 - **Target:** Resume (default focus), Controls, Settings (S-16), Quit run.
 - **Quit run** asks first: "Quitting counts as a death. You keep credits and unlocks. Unsecured blueprints are lost." Confirm goes to the S-10 death loop. Daily broadcast: "Quitting ends the Daily."
 - Shows depth, unsecured blueprints and current loadout, so the cost of quitting is visible.
-- In duo, either player can pause; only the host can quit the run.
+- In local duo, pause stops the game for both. In a link, the menu opens but the game keeps running (S-18). Only the host can quit the run.
 
 ### S-16 Settings · PLANNED
 The minimum for a full playthrough: sound volume, music volume, reduced motion and flashing, friendly fire (default off, duo only), touch layout (left or right handed), and a controls reference (keyboard, gamepad, touch). Saved on the device, not per character.
+
+### S-08 Boss intro · PLANNED
+**Purpose:** introduce the boss and teach its one most important tell.
+**Entry:** the boss arrives on its node (at `arriveAt` in waves.js).
+**Exit:** back to normal play.
+**Layout (1.5 s):**
+- Letterbox bars slide in, and the game runs at 20% speed (it never fully pauses).
+- A name card shows the boss name in display type, with the biome under it ("BURNING BUSH · Jungle").
+- One tell line, 12 words or fewer ("Watch the root line. Step sideways.").
+- The boss health bar slides in at the top of the arena.
+
+**Phase changes:** a 0.6 s flash on the health bar, the new phase name, and a one-line tell for the new attack.
+**Inputs:** fire or confirm skips it, but only after the first time this character has met this boss. The first meeting always plays in full.
+**Reduced motion:** no slow motion or letterbox animation; the card and bar just appear.
+**Duo:** both players see it; either can skip after the first meeting.
+**First session:** slot run1.wave:5 (hud-boss).
+**Words:** 12 or fewer on the card.
+
+### S-17 Airdrop code entry · CHANGE
+**Built today:** Q calls the next affordable drop at once ("Ammo drop [Q] · 25 cr").
+**Target (Helldivers-style codes):**
+- **Entry:** hold Q (gamepad LB; P2 hold M).
+- **Exit:** finish a code, release Q, or get hit with the cancel-on-hit setting on.
+- **Layout:** a small strip above the operator lists each equipped drop (up to 4 in the Loadout) with its icon, code as arrows (3 to 5 inputs), cost and cooldown ring. Unaffordable drops are dimmed and show their price in red, plus a lock icon.
+- **Entering:** type the code with WASD or arrows (d-pad; P2 IJKL). Matching drops highlight as the prefix grows. A wrong input shakes the strip and resets it.
+- **Risk:** while Q is held the operator can't move or shoot but can still be hit. That's the point.
+- **Result:** a finished code throws a beacon toward the aim direction. The cost is charged then, and the drop lands after its delay with a visible landing circle (it also hurts players if friendly fire is on).
+- **Limits:** `limitPerWave` and the cooldown come from `DFArmory.airdrops`.
+- **Touch:** tap the airdrop button to open a radial of the equipped drops (no codes), then hold still for 1 s to call it.
+- **Accessibility:** a "Simple airdrops" setting uses the radial on every device.
+
+**First session:** slot run:3, trigger firstAirdropOwned. The teach line is "Hold Q and enter the code to call it in".
+**Words:** names and prices only.
+
+### S-18 Duo, link and tune in · CHANGE
+**Entry:** the title's "Co-op & broadcast styles" disclosure.
+
+**Modes:**
+1. **Local duo (same device).**
+   - **Joining:** player 2 presses U (or A on a second gamepad) to join, then picks a different character.
+   - **Saves:** each player plays from their own character's save, and both characters earn their full rewards.
+   - **Controls:** P2 uses IJKL, U, O, ; and Y (docs/CONTROLS.md).
+2. **Open a link (host).**
+   - **Lobby:** the host gets a 5-character room code and a copyable link. The lobby shows both characters, a Ready toggle, and the host's settings (friendly fire, broadcast style).
+   - **The run:** the run uses the host's seed and route.
+   - **Route votes:** on the route map, the guest's choice shows as a second marker, and the host confirms.
+3. **Join a link (guest):** enter the code or open the link, pick a character, then Ready.
+4. **Tune in (watch):** enter a code to watch a linked run live, read-only. Spectators don't count toward duo rewards.
+
+**Rules in play:**
+- **Revive:** a downed partner has 15 s. Hold F next to them for 3 s to revive (Lifeline vital shortens it). The S-10 death loop starts only when both are down.
+- **Pause:**
+  - Local duo: pause stops the game for both.
+  - Link: the menu opens, but the game keeps running, with a banner saying so.
+  - Only the host can quit or extract. Extract needs the guest to confirm, or a 10 s timer.
+- **Disconnect:** 10 s to reconnect while the run continues. After that, the run continues solo and the guest keeps their rewards for the waves they cleared.
+- **Friendly fire:** off by default (owner decision). Shown in the lobby.
+- **Leaderboard:** duo runs post to a separate duo board.
+
+**First session:** the whole disclosure stays hidden until after the first death (ladder run:2).
+**Words:** 40 or fewer per state.
 
 ### S-19 Biome cleared · PLANNED
 After a biome boss (waves 5, 10, 15 and 20 of each cycle):
@@ -316,33 +392,116 @@ Empty and edge states: nothing owned, can't afford, save missing, duo partner le
 Words: 40 or fewer on first view.
 ```
 
-## 7. Visual style guide (OPEN, starting from what is built)
-**Already established in the build:**
-- **Type:** condensed display caps for titles and eyebrows (DEAD FREQUENCY, OUTPOST, JUNGLE). Small caps labels on buttons.
-- **Color:**
-  - signal amber for primary actions, eyebrows and highlights (Play Solo, Open route map, "WAVE 1 CLEARED")
-  - cream for titles
-  - dark green-black panels with thin borders
-  - jungle green on the route map
-  - each broadcast style swaps the signal color and applies a filter
-- **Panels:** framed dark cards with an icon, title, price badge and one detail line (Outpost offers).
-- **Route map:** grid paper with contour lines, dashed paths, line icons that light up when reachable.
-- **Portraits:** chunky cartoon character art on the title screen.
+## 7. Visual style guide
+The rules every screen and sprite follows. The tokens live in CSS custom properties, plus one `data/style.js` for canvas colors, so both use the same values.
 
-**To plan together:**
-- Palette tokens and threat colors. Rarity tiers. Never color alone.
-- HUD layout on desktop and phone (thumb zones for twin stick).
-- Icon set for weapons, items, elites, bands and cards.
-- Transitions: portal, screen changes, timers, reduced-motion versions.
-- Sound cues per screen.
+### 7.1 Color tokens
+| Token | Value | Use |
+|---|---|---|
+| `--ink` | `#161816` | Page and arena background |
+| `--panel` | `#202320` | Cards and bands |
+| `--line` | `#464c44` | Borders and dividers |
+| `--cream` | `#f0e4c8` | Titles and key numbers |
+| `--text` | `#c9c6b8` | Body text |
+| `--muted` | `#8f8c80` | Secondary text and disabled states |
+| `--signal` | `#e8a23a` | Primary actions, eyebrows, selection. Each broadcast style may swap it |
+| `--threat` | `#d9534a` | Enemy attacks, damage, lost items |
+| `--safe` | `#78c882` | Kept items, healing, success |
+| `--portal` | `#5ec8d8` | Portals, Relay, interactables |
+| `--credit` | `#f2c14e` | Credits (gold coin) |
+| `--core` | `#f08a24` | Cores (amber battery) |
+| `--rare` | `#a77be0` | Artifacts and Overload |
+
+**Never color alone.** Every state that uses color also has a shape, icon or text:
+- **Threat:** red plus a telegraph shape.
+- **Kept or lost:** ✓ or strikethrough.
+- **Affordable:** price, plus a lock icon when it can't be bought.
+
+### 7.2 Threat language
+- **Neutral to aggressive:** enemies are drawn desaturated. When they wind up an attack, they turn red **and** change pose: lean back, raise arms, crouch.
+- **Telegraph shapes:**
+  - dashed line: a charge lane
+  - ring: an area strike
+  - cone: a spray
+  - dotted line: a ranged aim
+  - shaking ground: a spawn or burrow
+
+  Shapes appear at least 0.5 s before the hit (0.8 s in waves 1 to 5).
+- **Elites:** a glow plus their modifier icon above the head.
+- **Bosses:** phase color steps from white to red, and the phase number shows on the health bar.
+
+### 7.3 Type
+- **Display:** condensed caps (the current title font) for screen titles, wave names and boss cards.
+- **Body:** the current sans at 14 to 16 px (15 px minimum on phone).
+- **Labels:** small caps, 11 to 12 px, letter-spaced, for eyebrows like "WAVE 1 CLEARED".
+- **Mono:** room codes and airdrop codes.
+- **Copy voice:** short and cheeky, Teen. Death lines are past tense. Teach prompts are 12 words or fewer; first-time screens are 40 words or fewer.
+
+### 7.4 Sprites and scale
+- **View:** chunky top-down 3/4 cartoon, matching the hero portraits and the art test board.
+- **Sizes:**
+  - 32 px: small enemies, items, icons
+  - 48 px: props
+  - 64 px: heroes, NPCs, heavy enemies
+  - 128 px: bosses
+
+  Anchor every sprite at bottom center.
+- **Outline:** a 2 px dark outline on characters and pickups, so they read against any ground.
+- **Light:** the flashlight is the main light. Enemies outside the cone keep a faint rim light (critique item 12).
+- **Ground contrast:** ground stays at least one step lighter than enemy bodies in every biome (Harbor is the reference).
+
+### 7.5 Layout
+- **Panels:** framed dark cards: icon on the left, title, price badge on the right, one line of detail.
+- **Menus:** title at the top, content bands in the middle, and one action bar at the bottom. Back sits on the left, the primary action on the right in `--signal`.
+- **Spacing:** an 8 px grid. Cards use a 12 px padding and a 6 px radius.
+- **Focus:** a 2 px `--signal` outline on the focused element for keyboard and gamepad. Every menu is fully usable without a mouse.
+
+### 7.6 Motion
+| Moment | Duration |
+|---|---|
+| Screen change | 200 ms fade |
+| Reward pop and card reveal | 300 ms |
+| Hit-stop | 40 to 80 ms (from the game-feel skill) |
+| Freeze frame on Overload or a boss kill | 120 to 300 ms |
+| Portal countdown ring | Linear over 11 s |
+
+With "Reduce motion and flashing" on: no screen shake, no slow motion, no flashes, and fades replace movement.
+
+### 7.7 Icons
+- **Line icons:** 2 px stroke, used on the route map and in menus.
+- **Filled icons:** items, currencies and artifacts.
+- **One icon per concept everywhere:** credits are always the coin and cores always the battery.
+
+### 7.8 Sound cues per screen
+| Screen or moment | Cue |
+|---|---|
+| Title | Low radio hum |
+| Portal opening | Rising tone |
+| Outpost | Room tone, plus a till click on each purchase |
+| Route map | A radio tuning sweep when you select a node |
+| Boss intro | A heavy hit, then the Relay's static |
+| Signal lost | The radio cuts out |
+| Debrief | A quiet tape hiss |
+| Overload ready | A pulse |
+| Overload activated | A burst |
+
+Every cue has a visual equivalent, so the game is playable muted.
 
 ## 8. Decisions
-**Made (owner, 2026-11-28):**
-- **D-1 Saves:** fully separate per character. Each character has its own economy, armory, unlocks and checkpoint. Nothing carries over.
-- **D-3 Shops:** two, clearly split. The Bunker sells permanent things between runs; the Outpost Armory sells run-only things. Same layout and HUD.
-- **D-4 Extraction:** after each biome boss (S-19) and at cycle end (S-20).
-- **D-5 Quit:** quitting from the pause menu, or starting a new run over a checkpoint, counts as a death. A closed tab or crash resumes from the last Outpost.
+All made by the owner. No open decisions remain in this blueprint except the content of D-6.
 
-**Open:**
-- **D-2 Portal and timer:** proposed defaults are in S-04. Confirm or change.
-- **D-6 Per-character signature unlocks:** which abilities, equipment and special weapons belong to each character, and how they unlock.
+| ID | Decision | Date |
+|---|---|---|
+| D-1 | **Saves:** fully separate per character. Each has its own economy, armory, unlocks and checkpoint. | 2026-11-28 |
+| D-2 | **Portal:** it leads to the Outpost (or S-19 after a boss). An 11-second ring countdown starts after the last kill and stops while paused. Pickups are pulled to the player when it ends. The label is "Portal". | 2026-11-29 |
+| D-3 | **Shops:** two, clearly split. The Bunker sells permanent things; the Outpost Armory sells run-only things. Same layout and HUD. | 2026-11-28 |
+| D-4 | **Extraction:** after each biome boss (S-19) and at cycle end (S-20). | 2026-11-28 |
+| D-5 | **Quit:** quitting from pause, or starting a new run over a checkpoint, counts as a death. A closed tab or crash resumes from the last Outpost. | 2026-11-28 |
+| D-6 | **Signature tree shape:** 3 branches (Ability, Equipment, Signature weapon) of 4 nodes each, 12 per character, one point per operator level. All four trees approved as written in `docs/SIGNATURE_TREES.md`. | 2026-11-29 |
+| D-7 | **Shared across characters:** knowledge and options only (settings, the Field notes threat list, broadcast styles, the leaderboard). Everything else is per character. | 2026-11-29 |
+| D-8 | **RPG layers:** three only. Run picks, character growth and collection (see MVP_CRITIQUE.md). | 2026-11-29 |
+| D-9 | **Interact key:** F means "use" everywhere (barrels, caches, traders, portal; gamepad X). E stays throwable select. Update docs/CONTROLS.md. | 2026-11-29 |
+| D-10 | **Mimic caches:** yes. A visible tell, double payout for winning, never on a fresh profile's first run or in the Jungle opening, at most 1 in 5 caches, mostly from the "?" Random node. | 2026-11-29 |
+| D-11 | **Band pool:** about 18 bands in 6 families of 3, each with an icon. | 2026-11-29 |
+| D-12 | **Rent and own:** the Armory rents one trial gun per Outpost ("Rent · this run"), with the Bunker's own price shown beside it. Everything else in the Armory is supplies and throwables. | 2026-11-29 |
+| D-13 | **Hero look:** before any public build (shared link, online leaderboard), revise two or three signature details per hero (cap colors and logo, parka cut, shirt and tie) so none sits close to an existing cartoon character. | 2026-11-29 |

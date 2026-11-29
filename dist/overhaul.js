@@ -108,7 +108,7 @@ const DFOverhaul = {
   payClear(run) {
     const econ = DFWaves.economy || {};
     const act = DFWaves.act(run.wave).id;
-    const base = (econ.waveClear || [12])[act - 1] ?? 12;
+    const base = run.wave === 1 ? econ.openingClear : (econ.waveClear || [12])[act - 1] ?? 12;
     return Math.round(base * this.cycleFactor(run.wave).credits * (run.route?.creditMult || 1));
   },
 
@@ -125,7 +125,10 @@ const DFOverhaul = {
     const meter = DFArmory.combo?.meterPerKill || {base: 1, elite: 4, boss: 15, melee: 2};
     const gain = (enemy.bossPhase != null && enemy.maxHp > 200 ? meter.boss : enemy.elite ? meter.elite : meter.base) * (melee ? meter.melee : 1);
     const conduit = 1 + (run._vitals?.conduit || 0) * (DFArmory.vitals?.conduit?.perRank || 0);
-    run.meter = Math.min(DFArmory.combo?.meterFull || 60, (run.meter || 0) + gain * conduit);
+    const huddle=trained('huddle',run) && this.comboMult(run)>=3 ? tuning.huddle : 1;
+    const pep=trained('pep-talk',run) && run.p.hp<run.p.max*tuning.pepHealth ? tuning.pepGain : 1;
+    const pack=melee && trained('pack-sense',run) ? 3/meter.melee : 1;
+    run.meter = Math.min(DFArmory.combo.meterFull,run.meter+gain*conduit*huddle*pep*pack);
   },
 
   onHurt(run) {
@@ -134,11 +137,14 @@ const DFOverhaul = {
     run.comboKills = Math.max(0, (run.comboKills || 0) - drop * per);
   },
 
-  incoming(damage, run, op) {
+  incoming(damage, run, op, closeAttack=false) {
     let amount = damage;
-    if (run.cards?.foodfight) amount *= [1, .7, .65, .6][run.cards.foodfight] || 1;
-    if (run.overload?.name === 'Last stand') return 0;
-    if (run.cards?.resurrection && !run.resurrected && op.p.hp - amount <= 0) {
+    const reduction=!closeAttack && run.cards?.foodfight ? [1,.7,.65,.6][run.cards.foodfight] : 1;
+    const close=closeAttack && trained('thick-skin',run) && op.hero===run.hero;
+    amount*=Math.min(reduction,close?tuning.closeReduction:1);
+    if (run.overload?.name==='Last stand') {run.blockedDamage=(run.blockedDamage||0)+amount;return 0;}
+    if (amount>=op.p.hp+run.armor && barkRevive(op)) return 0;
+    if (run.cards?.resurrection && !run.resurrected && op.p.hp + run.armor - amount <= 0) {
       run.resurrected = true;
       op.p.hp = Math.max(1, Math.round(op.p.max * ([.5, .5, .6, .7][run.cards.resurrection] || .5)));
       op.invuln = 2;
@@ -151,16 +157,34 @@ const DFOverhaul = {
     return DFArmory.melee.filter(item=>item.id==='Combat knife' || ids.includes(item.id)).map(item=>item.id);
   },
 
+  implementedVitals: new Set(['vitality','plating','bandolier','grenadier','footwork','conduit','uplink','knuckles','lifeline','beam']),
+  vitalBonus(run,id) {
+    return (run?._vitals?.[id] || 0)*DFArmory.vitals[id].perRank;
+  },
+  buyVital(record,id) {
+    const career=record.career, spec=DFArmory.vitals[id];
+    if (!this.implementedVitals.has(id) || !spec) return false;
+    const rank=career.vitals[id] || 0;
+    const price=Math.round(spec.baseCredits*spec.growth**rank);
+    if (rank>=spec.ranks || career.cores<1 || record.credits<price) return false;
+    record.credits-=price;
+    career.cores--;
+    career.vitals[id]=rank+1;
+    return true;
+  },
   prepareRun(run, record) {
     const career = this.ensureCareer(record.career);
-    const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
+    const params = run.practiceParams;
     if (params?.has('debug') && params.has('cycle')) {
       const cycle = Math.max(1, Number(params.get('cycle')) || 1);
       run.wave = (cycle - 1) * DFWaves.total;
     }
     run.owned = new Set(career.armory.owned.filter(id => DFArmory.guns.some(gun => gun.id === id) || id === 'Service pistol'));
     run.owned.add('Service pistol');
-    const slot = career.loadout.primary || career.loadout.sidearm || 'Service pistol';
+    run.tree = {...career.tree};
+    const signature = DFCharacters.roster[run.hero].branches.weapon.title;
+    if (run.tree.weapon) run.owned.add(signature);
+    const slot = run.tree.weapon && Object.values(career.loadout).includes(signature) ? signature : career.loadout.primary || career.loadout.sidearm || 'Service pistol';
     if (run.owned.has(slot)) run.weapon = slot;
     run.meleeOwned = this.ownedBlades(career.armory.owned);
     run.meleeId = run.meleeOwned.includes(career.loadout.melee) ? career.loadout.melee : 'Combat knife';
@@ -186,9 +210,14 @@ const DFOverhaul = {
     for (const id of artifacts) if (DF.relics[id]) DF.applyRelic(run,career,id);
     if (run.cards.cardio) for (const op of run.squad) op.p.speed *= 1 + [.12,.15,.18][run.cards.cardio-1];
     if (run.cards.packrat) {
-      run.reserve += Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]);
+      addReserve(run,Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]));
       for (const key of ['grenade','molotov','brick','stink']) run.throwStock[key] += [1,1,2][run.cards.packrat-1];
     }
+    const bandolier=this.vitalBonus(run,'bandolier');
+    run.reserveCapacity=Math.round(DFArmory.ammo.baseReserveCapacity*(1+bandolier));
+    run.reserve=Math.min(run.reserveCapacity,Math.round(run.reserve*(1+bandolier)));
+    for (const kind of Object.keys(run.throwStock)) run.throwStock[kind]+=this.vitalBonus(run,'grenadier');
+    applyStartingTalents(run);
     run.scoreMult = 1;
     run.dog = run.cards.goodboy ? {hp: 40, x: run.p.x, y: run.p.y} : null;
     run.log = {seed: run.seed, waves: []};
@@ -197,8 +226,10 @@ const DFOverhaul = {
   act(run, dt, living) {
     run.heatLock = Math.max(0, (run.heatLock || 0) - dt);
     if (!run.heatLock) run.heat = Math.max(0, (run.heat || 0) - dt * 18);
-    if ((run.overloadTime || 0) > 0) run.overloadTime -= dt;
-    else run.overload = null;
+    if (run.overload) {
+      run.overloadTime-=dt;
+      if (run.overloadTime<=0) finishOverload(run);
+    }
     if (run.cards?.steppedinit && living[0]) {
       const drain = [0, .5, .5, .4][run.cards.steppedinit] || .5;
       if (living[0].p.hp > living[0].p.max * .25) living[0].p.hp = Math.max(living[0].p.max * .25, living[0].p.hp - drain * dt);
@@ -210,6 +241,7 @@ const DFOverhaul = {
       }
     }
     if (run.dog && living[0]) {
+      if (run.hero===2 && !run.radioMemory?.counts?.stray) reactOnRadio('stray');
       const dx = living[0].p.x - run.dog.x;
       const dy = living[0].p.y - run.dog.y;
       run.dog.x += dx * Math.min(1, dt * 3);
@@ -247,7 +279,7 @@ const DFOverhaul = {
       run.noise -= dt;
       const player = living[0]?.p;
       for (const enemy of run.enemies) {
-        if (enemy.hp <= 0 || enemy.speed >= 160) continue;
+        if (enemy.hp <= 0 || enemy.stun>0 || enemy.speed >= 160) continue;
         const dx = run.noiseAt.x - enemy.x;
         const dy = run.noiseAt.y - enemy.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -265,6 +297,11 @@ const DFOverhaul = {
       run.meleeFuel = Math.max(0,run.meleeFuel-(blade.fuelCost || 8));
       run.noise = .4;
       run.noiseAt = op.p;
+    }
+    if (run.overload?.name==='Blackout' && trained('pounce',run) && op.hero===run.hero) {
+      const closest=enemies.filter(e=>e.hp>0 && distance(e,op.p)<=tuning.pounce+blade.reach && clearShot(op.p,e))
+        .sort((a,b)=>distance(a,op.p)-distance(b,op.p))[0];
+      if (closest) pushAlong(op.p,Math.atan2(closest.y-op.p.y,closest.x-op.p.x),Math.min(tuning.pounce,Math.max(0,distance(op.p,closest)-closest.r-op.p.r)));
     }
     op.meleeWait = blade.rate;
     const p = op.p;
@@ -287,11 +324,11 @@ const DFOverhaul = {
       const flank = Math.atan2(p.y-enemy.y,p.x-enemy.x);
       const shield = shieldBlocks(enemy,{dx:enemy.x-p.x,dy:enemy.y-p.y});
       const staggered = enemy.stun > 0 || enemy.hit > 0;
-      if (shield && !blade.breaksShield) { combatCue('block',enemy,flank); continue; }
-      const execute = !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
+      if (shield && !blade.breaksShield && run.overload?.name!=='Blackout') { combatCue('block',enemy,flank); continue; }
+      const execute = run.overload?.name==='Blackout' || !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
         enemy.hp <= blade.damage*1.5));
       const recovery = boss && enemy.recovery > 0 ? 1.6 : 1;
-      hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08));
+      hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08),null,trained('sudden-death',run)?3:2);
       if (!boss) {
         enemy.stun = Math.max(enemy.stun || 0,blade.stun ?? .23);
         if (blade.bleed) enemy.bleed = Math.max(enemy.bleed || 0,blade.bleed);
@@ -307,7 +344,7 @@ const DFOverhaul = {
         enemy.meleeKill = true;
         const ammo = (execute ? 8 : 0)+(blade.ammoOnKill || 0);
         if (ammo) {
-          run.reserve += ammo;
+          addReserve(run,ammo);
           combatCue('execute',{...enemy,amount:ammo},angle);
         }
         if (execute) reactOnRadio('execution');
@@ -324,17 +361,20 @@ const DFOverhaul = {
     const spec = DFArmory.overloads?.[run.hero] || DFArmory.overloads?.[0];
     run.meter = 0;
     run.overload = spec;
-    run.overloadTime = spec?.name === 'Feedback' ? 8 : spec?.name === 'Blackout' ? 6 : spec?.name === 'Last stand' ? 8 : 3;
+    run.overloadTime = {Feedback:trained('long-feedback',run)?tuning.feedback:8,
+      Blackout:trained('long-night',run)?tuning.blackout:6,'Last stand':trained('long-shift',run)?tuning.lastStand:8,
+      'Dead air':trained('long-timeout',run)?tuning.timeout:3}[spec.name];
+    run.blockedDamage=0;
     if (spec?.name === 'Dead air') {
-      for (const enemy of run.enemies) if (enemy.hp > 0) enemy.stun = Math.max(enemy.stun || 0, 3);
+      for (const enemy of run.enemies) if (enemy.hp > 0) enemy.stun = Math.max(enemy.stun || 0, run.overloadTime);
     }
-    if (spec?.name === 'Last stand') run.reserve += 40;
+    if (spec.name==='Last stand') for (const op of run.squad) { op.ammo=run.mag;op.reload=0; }
   },
 
   landDrop(run, drop, living) {
     if (drop.id === 'resupply') {
       const rounds = DFArmory.airdrops.find(spec=>spec.id==='resupply').rounds;
-      run.reserve += rounds;
+      addReserve(run,rounds);
       for (const op of living) op.ammo = Math.min(run.mag, op.ammo + 6);
       run.ammo = run.squad[0].ammo;
       run.airdropNotice = {until:run.elapsed+3,text:`Ammo delivered · +${rounds} reserve`};
@@ -416,37 +456,47 @@ const DFOverhaul = {
   afterDistortion(run, record) {
     record.career.cyclesCleared = Math.max(record.career.cyclesCleared || 0, DFWaves.cycle(run.wave));
     record.career.bestDepth = Math.max(record.career.bestDepth || 0, run.wave);
-    if ((record.career.bestDepth || 0) % 5 === 0) record.career.cores = (record.career.cores || 0) + 1;
+
     run.cycleBreak = false;
   },
 
   onOutpost(run, record) {
     run.meleeFuel = 100;
-    const guns = DFArmory.guns.filter(gun=>gun.market &&
-      run.wave >= gun.market.wave && !gun.market.merchant && !gun.market.blueprint && !run.owned.has(gun.id));
-    run.trial = guns.length ? guns[Math.abs(run.seed + run.wave) % guns.length].id : null;
+    const clearedWave = run.wave-Number(!!run.pendingFight);
+    if (!run.resumingOutpost || run.trial === undefined) {
+      const guns = DFArmory.guns.filter(gun=>gun.market && clearedWave >= gun.market.wave &&
+        (!gun.market.merchant || run.shopSale < 1) && (!gun.market.blueprint || record.career.armory.blueprints.includes(gun.id)) &&
+        !run.owned.has(gun.id));
+      run.trial = guns.length ? guns[Math.abs(run.seed+run.wave)%guns.length].id : null;
+    }
     const families = Object.keys(DFArmory.bandFamilies || {});
     run.bandOffer = null;
-    if (run.wave === 2 && !run.bands?.includes('ward')) run.bandOffer = 'ward';
+    if (clearedWave === 2 && !run.bands?.includes('ward')) run.bandOffer = 'ward';
     if (run.wave > 5 && families.length && !run.pendingRoute?.boss) {
       const family = families[Math.abs(run.seed + run.wave * 3) % families.length];
       run.bandOffer = family;
     }
-    if (!run.resumingOutpost) this.pushLog(run, record);
+    if (run.treeState?.bandWave===run.wave) run.bandOffer=null;
+    if (!run.resumingOutpost && !run.pendingFight) this.pushLog(run, record);
     this.saveCheckpoint(run, record);
   },
 
-  takeBand(run) {
+  takeBand(run,choice=run.bandOffer) {
     if (!run.bandOffer) return;
     run.bands = run.bands || [];
-    if (!run.bands.includes(run.bandOffer)) run.bands.push(run.bandOffer);
+    if (!bandChoices(run).includes(choice)) return;
+    run.treeState ||= {};
+    run.treeState.bandWave=run.wave;
+    run.treeState.bandBiome=Math.floor((run.wave-1)/5);
+    if (!run.bands.includes(choice)) run.bands.push(choice);
+    else run.armor=Math.min(60,run.armor+10);
     run.bandOffer = null;
   },
 
   saveCheckpoint(run, record) {
-    if (globalThis.DF_HEADLESS || run.god || run.daily) return;
+    if (globalThis.DF_HEADLESS || run.practice || run.god || run.daily) return;
     const snap = {
-      version: this.version,
+      version: this.version, tree:{...run.tree}, treeState:{...run.treeState},
       wave: run.wave,
       seed: run.seed,
       sector: run.sector,
@@ -461,11 +511,15 @@ const DFOverhaul = {
       fireDelay: run.fireDelay,
       reloadSpeed: run.reloadSpeed,
       tiers: run.tiers,
+      pendingExit:run.exit ? {drops:run.drops} : null,
+      paidClearWave:run.paidClearWave,
       pendingBoss: !!run.pendingBoss,
+      pendingFight: !!run.pendingFight, trial:run.trial,
       resumeAtRoute: !!run.resumeAtRoute,
       rewardWeapon: run.rewardWeapon,
       rewardAmmo: run.rewardAmmo,
       startXp: run.startXp,
+      creditsEarned: run.creditsEarned,
       spent: run.spent,
       tripSpent: run.tripSpent,
       jungleRifleAwarded: !!run.jungleRifleAwarded,
@@ -474,7 +528,7 @@ const DFOverhaul = {
       weapon: run.weapon,
       meleeId: run.meleeId,
       meleeOwned: run.meleeOwned,
-      reserve: run.reserve,
+      reserveCapacity:run.reserveCapacity, reserve: run.reserve,
       magBonus: run.magBonus || 0,
       armor: run.armor,
       score: run.score || 0,
@@ -518,19 +572,19 @@ const DFOverhaul = {
       squad.push(partner);
     }
     const run = {
-      hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
+      tree:snap.tree || {}, treeState:snap.treeState || {}, hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
       stock: {z: 0, x: 0, c: 0, ...snap.stock}, spent: snap.spent || 0, tripSpent: snap.tripSpent || 0, duoClears: snap.duoClears || 0,
       unlockedArtifact: snap.unlockedArtifact,
-      startXp: snap.startXp, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
+      startXp: snap.startXp, creditsEarned:snap.creditsEarned, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
       armor: snap.armor || 0, cleared: snap.cleared ?? snap.wave, bestStreak: snap.bestStreak || 0, seed: snap.seed,
-      sector: snap.sector ?? 1, pendingBoss:!!snap.pendingBoss, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
+      sector: snap.sector ?? 1, paidClearWave:snap.paidClearWave, pendingBoss:!!snap.pendingBoss, pendingFight:!!snap.pendingFight, trial:snap.trial, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
       runStats:snap.runStats || {shots:0,hits:0,kills:snap.kills || 0,streak:0,dealt:0,taken:0}, lastRoom:snap.lastRoom,
       secondary: snap.secondary || 'grenade', throwStock: {grenade: 2, molotov: 0, brick: 2, stink: 0, ...snap.throwStock},
       thrown: [], zones: [], throwDelay: 0, radioMemory: snap.radioMemory, perkNotice: '', perkTime: 0,
       bossStarted: false, barrels: [], stains: [], bodies: [], blastRings: [],
       squad, p: lead.p, mapPath:snap.mapPath, route:snap.route, wave: snap.wave, kills: snap.kills || 0, score: snap.score || 0,
       streak: 0, streakTime: 0, powers: lead.powers, enemies: [], bullets: [], acid: [], target: null,
-      particles: [], drops: [], ammo: lead.ammo, mag: 12, magBonus: snap.magBonus || 0, reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
+      particles: [], drops: [], ammo: lead.ammo, mag: 12, magBonus: snap.magBonus || 0, reserveCapacity:snap.reserveCapacity ?? Math.max(DFArmory.ammo.baseReserveCapacity,snap.reserve || 0), reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
       fireDelay: snap.fireDelay ?? .19, reloadSpeed: snap.reloadSpeed ?? 1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0, flash: 0,
       spawn: 0, left: 0, elapsed: snap.elapsed || 0, tiers: snap.tiers || {}, fuses: [], iceCracks: [],
       distortions: snap.distortions || [], bands: snap.bands || [], unsecured: snap.unsecured || [],
@@ -599,7 +653,8 @@ const DFOverhaul = {
     if (pad.buttons[7]?.pressed || pad.buttons[0]?.pressed) intent.fire = true;
     if (pad.buttons[1]?.pressed) intent.melee = true;
     if (pad.buttons[0]?.pressed && pad.buttons[5]?.pressed === false && pad.buttons[10]?.pressed && pad.buttons[11]?.pressed) intent.overload = true;
-    if (pad.buttons[2]?.pressed) intent.reload = true;
+    if (pad.buttons[2]?.pressed && !run.visit && !run.exit) intent.barrel = true;
+    if (pad.buttons[4]?.pressed) intent.reload = true;
     if (pad.buttons[3]?.pressed) intent.dodge = true;
   },
 
@@ -613,8 +668,8 @@ const DFOverhaul = {
   nodeKinds: {
     fight: {name: 'Fight', detail: 'A straight wave.'},
     wild: {name:'Wild wave',detail:'More runners and a Warden · 25% more credits.'},
-    treasure: {name:'Treasure',detail:'Open a supply cache for 36 credits. Safe room.'},
-    merchant: {name:'Merchant',detail:'Visit a trader for 30% off new purchases. Safe room.'},
+    treasure: {name:'Treasure',detail:'Collect 36 credits, then fight the next wave.'},
+    merchant: {name:'Merchant',detail:'Trade at 30% off before the next fight.'},
     random: {name:'Random',detail:'Unknown encounter · can roll a cash reward or a shop discount.'},
     boss: {name: 'Super boss', detail: 'The broadcast is waiting. One way in.'}
   },
@@ -730,9 +785,10 @@ const DFOverhaul = {
     return this.nodeKinds[node.type].detail;
   },
 
-  mountRouteMap(run, host, onPick) {
+  mountRouteMap(run, host, onPick, cacheNode = null) {
     const map = this.ensureMap(run);
-    const choices = this.choicesFrom(run);
+    let choices = this.choicesFrom(run);
+    if (cacheNode) choices = [choices.find(node=>node.id===cacheNode) || choices[0]];
     const open = new Set(choices.map(node => node.id));
     const walked = new Set(run.mapPath);
     const here = run.mapPath.at(-1);
@@ -758,6 +814,7 @@ const DFOverhaul = {
       const name = node.type === 'boss' && map.actStart === 1 ? 'Burning Bush' : this.nodeKinds[node.type].name;
       marker.className = 'route-node';
       marker.dataset.kind = node.type;
+      const safe=safetyMark(run,node);
       marker.dataset.state = selectable ? 'open' : node.id === here ? 'current' : walked.has(node.id) ? 'visited' : 'closed';
       marker.style.left = `${x*100}%`;
       marker.style.top = `${y*100}%`;
@@ -768,13 +825,16 @@ const DFOverhaul = {
       ink.scale(2.5,2.5);
       this.drawNodeIcon(ink,12.8,12.8,node.type,selectable || walked.has(node.id));
       marker.append(icon);
+      if (selectable && safe) {
+        const paw=document.createElement('span');paw.className='nose-mark';paw.textContent='🐾';marker.append(paw);
+      }
       if (selectable) {
         marker.type = 'button';
-        marker.setAttribute('aria-label',name);
+        marker.setAttribute('aria-label',cacheNode ? 'Continue to fight' : name+(safe?' · safe stop':''));
         marker.setAttribute('aria-pressed','false');
         const caption = document.createElement('span');
         caption.className = 'route-caption';
-        caption.textContent = name;
+        caption.textContent = cacheNode ? 'Continue' : name;
         marker.append(caption);
         marker.onclick = () => activate(node);
         buttons.set(node.id, marker);
@@ -846,7 +906,8 @@ const DFOverhaul = {
       if (committed) return;
       if (selected?.id !== node.id) { select(node); return; }
       committed = true;
-      this.takeNode(run,node,onPick);
+      if (cacheNode) onPick();
+      else this.takeNode(run,node,onPick);
     };
     host.onkeydown = event => {
       if (event.repeat && ['Enter','Space'].includes(event.code)) {
@@ -863,19 +924,30 @@ const DFOverhaul = {
       select(node);
     };
     paintPaths();
+    if (cacheNode) {
+      select(choices[0]);
+      name.textContent = 'Cache secured · +36 credits';
+      detail.textContent = `Next fight · ${DFRooms.jungleRoom(run.wave+1)?.name || regionForWave(run.wave+1).name}`;
+      hint.textContent = 'Continue or browse the Armory';
+    } else if (choices.length === 1) select(choices[0]);
     buttons.get(choices[0]?.id)?.focus({preventScroll:true});
   },
 
   takeNode(run, node, onPick) {
     let kind = node.type;
     if (kind === 'random') {
-      const roll = ['fight', 'wild', 'treasure', 'merchant'];
-      const rng = typeof run.rng === 'function' ? run.rng() : Math.random();
-      kind = roll[Math.floor(rng * roll.length)];
+      kind=randomEncounter(run,node);
     }
     run.mapPath = [...(run.mapPath || []), node.id];
     const route = this.routeFor(kind);
-    if (node.type === 'random') route.unknown = true;
+    if (node.type==='random') {
+      route.unknown=true;
+      if (kind==='treasure' && run.wave>=5 && sessionSave.careerMenuUnlocked) {
+        route.mimic=mimicCache(run,node);
+        run.treeState ||= {};
+        run.treeState.randomCaches=(run.treeState.randomCaches||0)+1;
+      }
+    }
     if (run.wave === 3 && node.type === 'wild') {
       route.clearReward = 'Scout rifle';
       route.detail = 'Extra runners and a Warden · Clear for a Scout rifle and 32 rounds.';

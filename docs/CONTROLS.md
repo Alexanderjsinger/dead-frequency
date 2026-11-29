@@ -10,10 +10,10 @@ Existing bindings are in the current build; new ones arrive with the phase shown
 |---|---|---|---|---|---|
 | Move | WASD or arrows | IJKL | Left stick (floats where the thumb lands) | Left stick | shipped |
 | Aim | Auto-aim (nearest target) | Auto-aim | Right stick (auto-aim when released) | Right stick (auto-aim when released) | shipped / 11 |
-| Fire | Space (hold) | U | Right stick past the dead zone | Right trigger or A / Cross | shipped |
-| Reload | R | O | Reload button | X / Square | shipped |
+| Fire | Space (hold) | U | Fire button or right stick past the dead zone | Right trigger or A / Cross | shipped |
+| Reload | R | O | Reload button | LB / L1 | shipped |
 | Dodge | Shift | ; | Dodge button | Y / Triangle | shipped |
-| Shoot barrel | F | Y | Barrel button | — | shipped |
+| Shoot barrel (combat) | F | Y | Barrel button | X / Square | shipped |
 | Weapon | 1 to 3 (sidearm, primary, heavy) | Shares the lead weapon | Tap the belt | Pause → Loadout | shipped |
 | Cycle throwable | E | Shared | Cycle button | Pause → Loadout | shipped |
 | Throw | G | Shared | Throw button | — | shipped |
@@ -22,8 +22,8 @@ Existing bindings are in the current build; new ones arrive with the phase shown
 | Overload | T | N | Overload button when full | A / Cross + both stick clicks | prototype |
 | Ammo drop | Q | Shared stock, called by P1 | Ammo drop button | — | shipped |
 | Pause | P | (P1 pauses) | Pause button | Start / Options | shipped |
-| Interact with the trader or cache | E near the interaction | H near the interaction | Tap the interaction | A / Cross | shipped |
-| Enter the exit portal after a combat clear | Walk in, Enter, or E | Walk in | Walk in or tap Enter portal | Walk in or A / Cross | shipped |
+| Trade at the Trading Post | F near the trader | H near the trader | Tap the interaction | X / Square or A / Cross | shipped |
+| Enter the exit portal after a combat clear | Walk in, Enter, or F | Walk in | Walk in or tap Enter portal | Walk in, X / Square or A / Cross | shipped |
 
 Notes:
 - Gamepad face-button names show both layouts (Xbox / PlayStation).

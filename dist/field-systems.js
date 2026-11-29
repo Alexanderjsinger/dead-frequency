@@ -9,16 +9,8 @@ const throwables = {
   cat:{name:'Cat bomb',color:'#ffb8e7',glyph:'✦',range:460,radius:123,damage:86,zone:'fire'}
 };
 const secondarySlots = ['grenade','molotov','brick','stink'];
-const perks = [
-  {xp:0,name:'Survivor kit',detail:'Two grenades and two bricks at the start of a run.'},
-  {xp:100,name:'Flak jacket',detail:'Start with 15 armor.'},
-  {xp:260,name:'Ammo mule',detail:'Start with 24 extra reserve rounds.'},
-  {xp:500,name:'Hard to kill',detail:'Start with 12 more maximum HP.'},
-  {xp:850,name:'Speed loader',detail:'Reload 18% faster.'},
-  {xp:1300,name:'Demolition kit',detail:'Start with a Molotov and an extra grenade.'},
-  {xp:1900,name:'Quick feet',detail:'Move 8% faster.'}
-];
 const radioMoments = {
+  stray:{label:'Stray signal',once:true,priority:2,lines:['Good boy? That cat stole my job.']},
   gatekeeper:{label:'Boss sighted',priority:2,seconds:5,lines:[
     'I haven’t seen a bush burn like that since my sister… well… never mind.'
   ]},
@@ -40,7 +32,7 @@ const radioMoments = {
 const radioGap = 14;
 
 function rankAt(xp) {
-  return perks.filter(perk=>perk.xp<=xp).length;
+  return DFCharacters.xp.filter(min=>min<=xp).length;
 }
 
 function awardExperience(amount) {
@@ -48,7 +40,7 @@ function awardExperience(amount) {
   record.xp += amount;
   const level = rankAt(record.xp);
   if (level > before) {
-    run.perkNotice = `LV ${level} · ${perks[level-1].name}`;
+    run.perkNotice = `LV ${level} · Growth point earned`;
     run.perkTime = 7;
     tone(250,880,.45,.08);
   }
@@ -83,7 +75,7 @@ function paintRadio() {
   const panel = $('speech');
   const call = currentRadio();
   const death = call?.event === 'death';
-  dock.hidden = !(['play','final-hit'].includes(mode) || (mode === 'dead' && death));
+  dock.hidden = !['play','final-hit'].includes(mode);
   const visible = !dock.hidden && call && (mode === 'play' || death);
   panel.hidden = !visible;
   const live = $('radioLive');
@@ -117,19 +109,30 @@ function canInteractVisit(op) {
 function interactVisit(op) {
   if (!canInteractVisit(op)) return;
   run.visit.claimed = true;
-  if (run.visit.kind === 'merchant') {
-    tone(260,415,.14,.046);
-    finishWave();
-  } else {
+  tone(260,415,.14,.046);
+  if (run.visit.kind === 'treasure') {
+    if (run.route.mimic) {
+      startPendingFight();
+      run.route={...run.route,mimicFight:true};
+      const at=entryPoint(enemyStats.brawler.r);
+      addEnemy('brawler',at.x,at.y);
+      run.airdropNotice={text:'Mimic ambush · Clear for 72 credits',until:run.elapsed+5};
+      return;
+    }
+    changeCredits(run.route.cache || 36);
     run.visit.settle = .65;
-    tone(320,670,.25,.06,'triangle');
-  }
+    DFOverhaul.saveCheckpoint(run,record);
+  } else finishWave();
 }
 
 function stepVisit(dt) {
-  if (run.visit.claimed) {
+  if (run.route.mimic && trained('nose') && !run.visit.warned && distance(run.p,visitRoom().point)<150) {
+    run.visit.warned=true;run.airdropNotice={text:'Toast growls at the chest.',until:run.elapsed+5};
+    tone(90,46,.42,.12,'sawtooth');
+  }
+  if (run.visit.kind === 'treasure' && run.visit.claimed) {
     run.visit.settle -= dt;
-    if (run.visit.settle <= 0) finishWave();
+    if (run.visit.settle <= 0) showCacheRoute();
     return;
   }
   for (const op of livingOps()) {
@@ -153,7 +156,7 @@ function positionVisitAction(camera) {
   const {point,action} = visitRoom();
   const x = canvas.offsetLeft+(point.x-camera.x)*canvas.clientWidth/W;
   const y = canvas.offsetTop+(point.y-camera.y)*canvas.clientHeight/H;
-  const copy = `E · ${action}`;
+  const copy = `F · ${action}`;
   if (button.textContent !== copy) button.textContent = copy;
   button.style.left = `${x}px`;
   button.style.top = `${y}px`;
@@ -189,9 +192,12 @@ function openRecords(daily = false) {
   list.replaceChildren();
   const level = rankAt(record.xp);
   $('profileRank').textContent = `Level ${level} · ${record.xp.toLocaleString()} lifetime XP`;
-  for (const [i,perk] of perks.entries()) {
-    const row = document.createElement('li');
-    row.textContent = `Level ${i+1} · ${perk.name} · ${perk.detail} ${level>i ? 'Unlocked' : perk.xp+' XP required'}`;
+  const points=level-1-Object.values(record.career.tree).reduce((a,b)=>a+b,0);
+  $('profileRank').textContent += ' · '+points+' unspent Growth points';
+  for (const [branch,section] of Object.entries(DFCharacters.roster[selectedHero].branches)) {
+    const row=document.createElement('li');
+    const rank=record.career.tree[branch];
+    row.textContent=section.title+' · '+rank+'/4'+(rank?' · '+section.nodes[rank-1].name:'');
     list.append(row);
   }
   if (typeof fillCareerLists === 'function') fillCareerLists();
@@ -239,6 +245,10 @@ function projectileBlast(spot,prop,trigger) {
     const d = distance(enemy,spot);
     if (enemy.hp <= 0 || d>radius+enemy.r || !clearShot(spot,enemy)) continue;
     hurtEnemy(enemy,damage*(1-.47*Math.min(1,d/radius)),trigger);
+    if (trigger?.feedback && !trigger.arced) {
+      trigger.arced=true;
+      chainBullet(enemy,{chain:trigger.feedback,damage,trigger});
+    }
     enemy.hit = .19;
     if (d < radius * .55) flay(enemy);
     if (prop.stun) enemy.stun = prop.stun;
