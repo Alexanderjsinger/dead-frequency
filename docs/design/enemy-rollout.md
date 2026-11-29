@@ -68,3 +68,13 @@ Amber and fossils use the existing run inventory. The Archaeologist trade belong
 - The focused boss tests cover the health gates, defeat frames, field interactions, pair summons and rewards. The existing field tests cover fixed spike damage across the roster.
 - Chrome checked each phase at 1280 × 800 and 390 × 844. The fresh keyboard Jungle check reached the W5 clear screen with the starting pistol.
 - Run `node sim/boss-timing.mjs` for a repeatable first-cycle timing sample. It uses seed 48291, the mid-power damage model, pistol fire, movement and melee. Incoming player damage is disabled for the measurement. All six bosses cleared. The longest phase was The Broadcast's chorus at 40.3 seconds. This measures scripted pacing. First-time player recognition, perceived fairness of the W20 overlap, and typical human clear times still need playtesting.
+
+## Step 8 · Rival and contacts
+
+An operator's killer can return in their next career run with a name, a scar, 50% more health and Heavy Hitter (+10% damage per level). Dying to that same Rival raises its level up to three. Its species determines the encounter wave. Rival bosses keep their scheduled fight.
+
+At the Outpost, the Assassin offers tracking for 10 credits. Tracking marks the map and raises the bounty from 20 to 40 credits. The fee is saved immediately. The kill earns the bounty; the portal or run-ending save pays it. Reloading mid-fight restores the last stop and the same target. Reloading after banking restores the receipt and settled wallet. Daily and practice runs leave career hunts alone. In linked play the host owns the contract.
+
+The Archaeologist buys amber for 14 credits and fossils for 18. From W7, watch the Drunk Sailor's bottle landing marker. From W26, a stalled combat floor can call the Phantom after 32 seconds without a kill or 70 pixels of movement from the tracked position. Tuning lives in `rivalRules` in `dist/data/enemies.js`.
+
+Run `node --test test/rival.test.mjs` for the lifecycle, damage ownership, NPC interactions and save compatibility checks. With the preview running, set `PREVIEW_URL` and run `node sim/rival-resume.mjs` with Playwright and Chromium installed. The browser check exercises two runs and reloads on both sides of a portal at laptop and phone widths. It accelerates enemy clears to isolate the transaction. Human recognition of the scar and fairness of the Phantom timing remain playtest questions.

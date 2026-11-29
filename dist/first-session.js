@@ -198,6 +198,8 @@ function endRun(reason) {
   const unsecured = [...(run.unsecured || [])];
   const previousBest = record.best;
   if (!run.daily && !run.practice) grantContracts();
+  for(const e of run.enemies || [])if(e.hp<=0)rivalDefeated(e);
+  bankHunt();noteRivalDeath(reason);
   const credits = record.credits;
   const gained = Math.max(0,record.xp-(run.startXp ?? record.xp));
   const gear = [...(run.owned || [])].filter(name=>!record.career.armory.owned.includes(name));
@@ -227,7 +229,7 @@ function endRun(reason) {
     if (reason === 'death') sessionSave.firstDeathSeen = true;
     DFSessionStore.commit(profileStorage,sessionSave,run.hero,record,null);
   }
-  lastDebrief = {reason,firstDeath,unsecured,lost,depth,hint,credits,gained,previousBest,score,stats:accounted,
+  lastDebrief = {bounty:run.rivalHunt?.state==='paid'?huntPayout(run.rivalHunt):0,reason,firstDeath,unsecured,lost,depth,hint,credits,gained,previousBest,score,stats:accounted,
     seconds:Math.floor(run.elapsed || 0), wave:run.wave, daily, practice:run.practice, seed:run.seed,
     creditsEarned:run.creditsEarned,
     rank:rankAt(record.xp), contracts:Object.keys(record.career.contracts).length,
@@ -256,7 +258,7 @@ function deathClue(killer = 'arena hazard') {
     'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
     'barrel blast':'Step away from red barrels before firing.',
     'pit damage':'Stay outside the lit rim of the pit.'
-  }[killer] || Object.entries(bossSheets).find(([id])=>label.startsWith(enemyNames[id]))?.[1].tip || Object.values(enemyRoles).filter(role=>label.startsWith(role.name)).sort((a,b)=>b.name.length-a.name.length)[0]?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
+  }[killer] || Object.values(huntContacts).find(c=>label.toLowerCase().includes(c.name.replace(/^The /,'').toLowerCase()))?.tip || Object.entries(bossSheets).find(([id])=>label.startsWith(enemyNames[id]))?.[1].tip || Object.values(enemyRoles).filter(role=>label.startsWith(role.name)).sort((a,b)=>b.name.length-a.name.length)[0]?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
 }
 
@@ -267,7 +269,7 @@ function showDeathCard() {
   const gain = [d.creditsEarned ? `${d.creditsEarned} credits earned` : '',d.gained ? `+${d.gained} XP` : ''].filter(Boolean).join(' · ');
   const body = d.firstDeath ? `Downed by ${d.hint.label}. ${d.hint.tip} ${gain ? `Kept: ${gain}. ` : ''}${loss}`.trim() :
     `Downed by ${d.hint.label}. ${d.hint.tip}`;
-  screen('dead',d.depth,'Signal lost',d.firstDeath ? body+` Next goal: reach wave ${d.wave+1}.` : body,'Go again');
+  screen('dead',d.depth,'Signal lost',body+(run.rivalEpilogue?' '+run.rivalEpilogue: d.firstDeath?` Next goal: reach wave ${d.wave+1}.`:''),'Go again');
 }
 
 function showDebrief() {
@@ -468,6 +470,7 @@ function renderSessionExtras(next) {
   if (next !== 'armory') $('bandOffer').hidden = true;
   if (station) refreshShopStatus(next==='bunker');
   if (next==='outpost') {
+    renderContacts();
     $('nextStop').textContent = `${regionForWave(run.wave+1).name} · Wave ${run.wave+1}`;
     const stat = run.lastRoom || run.fightStats;
     const receipt = run.route?.visit === 'treasure' ? 'Cache recovered · 36 credits' :
@@ -507,6 +510,7 @@ function renderSessionExtras(next) {
     $('keptTitle').textContent = d.practice ? 'Practice results' : 'Kept by '+heroes[run.hero].name;
     const count = (amount, singular) => `${amount} ${singular}${amount===1?'':'s'}`;
     $('kept').textContent = d.practice ? 'Practice does not change your career.' : [
+      d.bounty?'Rival bounty banked · +'+d.bounty+' credits':'',
       d.creditsEarned == null ? '' : `${count(d.creditsEarned,'credit')} earned`, `${count(d.credits,'credit')} in bank`,
       `+${d.gained} XP`, `Level ${d.rank}`, count(d.contracts,'contract'), count(d.mastery,'mastery kill'),
       count(d.vitals,'vital rank'), count(d.cards,'artifact'),
@@ -534,6 +538,7 @@ function openArmory() {
 
 function bindFirstSession() {
   $('editKit').onclick = openKit;
+  $('trackRival').onclick=buyHunt; $('sellFinds').onclick=sellFinds;
   $('outpostSlots').onclick = openKit;
   $('openFieldNotes').onclick = openFieldNotes;
   $('closeFieldNotes').onclick = () => $('fieldNotes').close();
@@ -740,20 +745,22 @@ function renderKit() {
 function openFieldNotes() {
   const dialog = $('fieldNotes');
   const fill = () => {
-    const rows = [...Object.entries(enemyRoles).map(([id,role])=>[id,role.sprite && 'enemy.field.'+role.sprite]),['spitter','enemy.field.spitter'],['volt',null],['inlaw','enemy.field.inlaw'],...Object.keys(bossSheets).map(id=>[id,'boss.marker.'+id])];
+    const rows = [...Object.entries(enemyRoles).map(([id,role])=>[id,role.sprite && 'enemy.field.'+role.sprite]),['spitter','enemy.field.spitter'],['volt',null],['inlaw','enemy.field.inlaw'],['sailor',null],['phantom',null],['rival',null],...Object.keys(bossSheets).map(id=>[id,'boss.marker.'+id])];
     $('fieldThreats').replaceChildren(...rows.map(([type,sprite])=>{
       const row = document.createElement('li');
       const icon = document.createElement('canvas');
       icon.width = icon.height = 52;
       icon.setAttribute('aria-hidden','true');
       const surface=icon.getContext('2d');
-      if(newEncounters[type]){
+      if(type==='rival')row.append(killerPortrait(record.career.rival?.type || 'drifter'));
+      else if(huntContacts[type])row.append(contactIcon(type));
+      else if(newEncounters[type]){
         surface.translate(26,31);drawEncounterBody({type,r:15,angle:0},surface);row.append(icon);
       }else if (DFArt.draw(surface,sprite,26,51,{scale:.53})) row.append(icon);
       const label = document.createElement('strong');
       const copy = document.createElement('small');
-      label.textContent = enemyNames[type];
-      copy.textContent = newEncounters[type] ? newEncounters[type].tip+' '+newEncounters[type].line : enemyRoles[type]?.tip || bossSheets[type]?.tip || DFWaves.intros[type];
+      label.textContent = type==='rival'?'Your Last Killer':enemyNames[type];
+      copy.textContent = type==='rival'?'He remembers. He kept your hat. The Assassin tracks the individual who killed this operator.':huntContacts[type]?.tip || (newEncounters[type] ? newEncounters[type].tip+' '+newEncounters[type].line : enemyRoles[type]?.tip || bossSheets[type]?.tip || DFWaves.intros[type]);
       row.append(label,copy);
       return row;
     }));

@@ -63,7 +63,7 @@ function resolveEncounter(e,op){
     const count=run.boxes.filter(b=>b.owner===e.actorId).length;
     const reach=Math.min(s.range,distance(e,op.p));
     for(let i=0;i<Math.min(e.frenzied?2:1,s.maxBoxes-count);i++){
-      run.boxes.push({x:e.x,y:e.y,ox:e.x,oy:e.y,a,reach,side:i?-1:1,age:0,owner:e.actorId,damage:e.damage});
+      run.boxes.push({killer:threatOwner(e),x:e.x,y:e.y,ox:e.x,oy:e.y,a,reach,side:i?-1:1,age:0,owner:e.actorId,damage:e.damage});
     }
     break;
   }
@@ -71,7 +71,7 @@ function resolveEncounter(e,op){
     const alive=run.enemies.filter(other=>other.hp>0 && other.type==='brawler').length;
     for(let i=0;i<Math.min(s.batch,s.cap-alive);i++){
       const point={x:e.x+(i-1)*e.r,y:e.y+e.r};
-      if(openRolePoint(point,enemyStats.brawler.r)){addEnemy('brawler',point.x,point.y);run.enemies.at(-1).passenger=true;}
+      if(openRolePoint(point,enemyStats.brawler.r)){addEnemy('brawler',point.x,point.y);run.enemies.at(-1).passenger=true;run.enemies.at(-1).killer=threatOwner(e);}
     }
     e.nextRam=true;break;
   }
@@ -132,7 +132,7 @@ function stepEncounter(e,op,dt){
       if(e.nextPatch<=0){
         const d=s.range*(1-e.active/s.spray);
         const point={x:e.x+Math.cos(e.attackAngle)*d,y:e.y+Math.sin(e.attackAngle)*d};
-        if(clearShot(e,point))run.zones.push({...point,r:s.patchRadius,time:s.patchLife,phase:0,kind:'fire',color:enemySignals.fire,hostile:true,ownerId:e.actorId});
+        if(clearShot(e,point))run.zones.push({...point,r:s.patchRadius,time:s.patchLife,phase:0,kind:'fire',color:enemySignals.fire,hostile:true,killer:threatOwner(e),ownerId:e.actorId});
         e.nextPatch=s.patchInterval;
       }
     }
@@ -229,7 +229,7 @@ function primePack(e){
   if(e.packGone)return;
   const s=newEncounters.exterminator;
   e.packGone=true;endAct(e);
-  run.fuses.push({x:e.x,y:e.y,r:e.r,radius:s.blast,fuse:s.fuse,duration:s.fuse,damage:s.blastDamage,ignite:true,waitForExit:true,source:'The Exterminator backpack'});
+  run.fuses.push({killer:threatOwner(e),x:e.x,y:e.y,r:e.r,radius:s.blast,fuse:s.fuse,duration:s.fuse,damage:s.blastDamage,ignite:true,waitForExit:true,source:'The Exterminator backpack'});
 }
 function encounterHit(e,b){
   if(e.type==='influencer' && (e.intent==='stream' || e.liveUntil>run.elapsed) && distance(b,phonePoint(e))<=newEncounters.influencer.phoneRadius){

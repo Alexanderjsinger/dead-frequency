@@ -59,7 +59,13 @@ const DFSessionStore = {
     if (!value || value.version !== 'playtest-1' || !Number.isInteger(id) || id < 0 || id > 3 ||
         value.hero !== id || !Number.isSafeInteger(value.wave) || value.wave < 1 ||
         !Number.isFinite(value.seed) || !Array.isArray(value.squad) || !value.squad[0]) return null;
-    return this.clone(value);
+    const snap=this.clone(value);
+    const h=snap.rivalHunt;
+    if(h && (typeof h.id!=='string' || !h.rival || typeof h.rival.type!=='string' ||
+        typeof h.rival.name!=='string' || typeof h.rival.id!=='string' || !Number.isInteger(h.seed) ||
+        !Number.isSafeInteger(h.wave) || h.wave<1 || !['seeking','paid'].includes(h.state) ||
+        ![h.fee,h.bounty,h.trackedBounty,h.paidFee].every(n=>Number.isSafeInteger(n) && n>=0)))snap.rivalHunt=null;
+    return snap;
   },
   read(doc,id) {
     const record = this.clone(doc.operators[id].record);
@@ -81,7 +87,7 @@ const DFSessionStore = {
   commit(storage,doc,id,record,checkpoint) {
     const current = this.latest(storage,doc);
     const slot = {record:this.clone(record),
-      checkpoint:checkpoint === undefined ? current.operators[id].checkpoint : checkpoint};
+      checkpoint:checkpoint === undefined ? current.operators[id].checkpoint : this.clone(checkpoint)};
     for (const key of Object.keys(doc.device)) delete slot.record.career[key];
     return this.update(storage,doc,{...current, operators:{...current.operators,[id]:slot}});
   },

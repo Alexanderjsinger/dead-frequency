@@ -32,6 +32,7 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 | `ranks=<n>` | `?autostart&debug&ranks=10` | Sets every vital track to rank n for testing; blocks score saving | Phase 17b | no |
 | `cards=<ids>` | `?autostart&debug&cards=boom,abr,goodboy` | Equips these cards regardless of slots or ownership; blocks score saving | Phase 17b | no |
 | `god` | `?autostart&debug&god` | Operators and armor take no damage. Opens a temporary practice run, marked in the HUD. | First-session polish | yes |
+| `hunt-test` | `/?debug&hunt-test` | Opens an isolated, persistent W1 Outpost with a named Drifter due at W2, 30 credits and two dig finds. Reload resumes the last saved stop. | preview | separate review profile |
 
 ## Rules
 - Debug options require `?debug`. The `god`, `wave`, `boss`, `elite`, `cycle`, `route` and `nohazard` options open a temporary practice run. It never writes career progress, scores or a checkpoint. `seed` alone keeps the normal save flow for reproducible tests.
