@@ -110,3 +110,20 @@ test('water respects cover and quenches both operators in reach',()=>{
     screened && !b.p.burning && b.p.wet>0;
   }`,game));
 });
+
+test('field feedback distinguishes a splash, an extinguish and actual spike damage',()=>{
+  const r=room();
+  r("obstacles=[];run.enemies=[];run.zones=[];run.fieldCues=[];const drum={x:400,y:300};splashWater(drum)");
+  assert.equal(r('run.fieldCues.at(-1).text'),'WATER SPLASH');
+  r("run.zones.push({...drum,kind:'fire'});splashWater(drum)");
+  assert.equal(r('run.fieldCues.at(-1).text'),'FIRE OUT');
+  r('run.wire=drum;const op=run.squad[0];Object.assign(op.p,drum);op.invuln=1;crossFieldWire(op.p,drum,op)');
+  assert.equal(r("run.fieldCues.filter(c=>c.kind==='wire').length"),0);
+  r("addEnemy('warden',400,300);const w=run.enemies.at(-1);crossFieldWire(w,drum);crossFieldWire(w,drum)");
+  assert.equal(r("run.fieldCues.filter(c=>c.text==='SPIKES · WARDEN').length"),1);
+  r('roleBulletDamage(w,{damage:1})');
+  assert.equal(r("run.fieldCues.filter(c=>c.kind==='plate').length"),0);
+  r('roleBulletDamage(w,{damage:roleRules.plateCount*roleRules.plateChip})');
+  assert.equal(r("run.fieldCues.filter(c=>c.kind==='plate').length"),r('roleRules.plateCount'));
+  assert.equal(r('run.fieldCues.at(-1).text'),'LAST PLATE OFF');
+});

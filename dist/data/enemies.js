@@ -66,10 +66,10 @@ const enemyRoles = {
 const fieldRules = {
   firstWave:3, waterSlot:1, splash:155, wetSeconds:3,
   burnSeconds:3, burnDps:10, operatorBurnDps:4,
-  wireHalfWidth:48, wireDamage:27, wirePlayerDamage:12,
+  wireHalfWidth:48, wireDamage:27, wireSnap:.45, cueSeconds:1.15, wirePlayerDamage:12,
   crateHp:75, sandbagHp:110, coverMaxSide:165, tankBreachDps:65,
   armBreakDamage:30, damagedArmPower:.72, helmetBreakDamage:38,
-  helmetTaken:.78, practiceMolotovs:3
+  helmetTaken:.78, practiceMolotovs:3, practiceFireSeconds:20
 };
 
 // Section 10.4 encounters. Distances are world pixels, times are seconds.

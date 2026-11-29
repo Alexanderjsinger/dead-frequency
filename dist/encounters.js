@@ -415,13 +415,17 @@ function drawEncounterSignals(cam){
   }
   if(label){
     const {e,message,ink,scale}=label;
-    ctx.font='bold '+Math.max(13,10*scale)+'px monospace';ctx.textAlign='center';ctx.textBaseline='top';
-    const w=ctx.measureText(message).width+8*scale;
-    const x=clamp(e.x,cam.x+w/2,cam.x+W-w/2);
-    const above=e.y-e.r*3.1-25-14*scale;
-    const y=above>=cam.y ? above : e.y+e.r+4*scale;
-    ctx.fillStyle='#10171bed';ctx.fillRect(x-w/2,y,w,14*scale);
-    ctx.fillStyle=ink;ctx.fillText(message,x,y+scale);
+    drawSignalLabel(cam,e,message,ink,scale);
   }
   ctx.restore();
+}
+
+function drawSignalLabel(cam,e,message,ink,scale){
+  ctx.font='bold '+Math.max(13,10*scale)+'px monospace';ctx.textAlign='center';ctx.textBaseline='top';
+  const w=ctx.measureText(message).width+8*scale;
+  const x=clamp(e.x,cam.x+w/2,cam.x+W-w/2);
+  const above=e.y-e.r*3.1-25-14*scale;
+  const y=above>=cam.y ? above : e.y+e.r+4*scale;
+  ctx.fillStyle='#10171bed';ctx.fillRect(x-w/2,y,w,14*scale);
+  ctx.fillStyle=ink;ctx.fillText(message,x,y+scale);
 }

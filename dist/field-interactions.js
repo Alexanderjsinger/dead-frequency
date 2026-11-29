@@ -1,6 +1,7 @@
 'use strict';
 
 function prepareFieldObjects(sites) {
+  run.fieldCues=[];
   run.fieldCover=[];
   run.wire=null;
   if(run.wave<fieldRules.firstWave) return;
@@ -54,8 +55,10 @@ function igniteBody(body,killer=null){
 function splashWater(drum){
   sampleSound('water',drum);
   const inSplash=p=>distance(p,drum)<=fieldRules.splash && clearShot(drum,p);
+  let extinguished=false;
   for(const body of [...run.enemies,...livingOps().map(op=>op.p)]){
     if(!inSplash(body))continue;
+    extinguished ||= body.burning>0 || (body.type==='gatekeeper' && !body.doused);
     body.burning=0;
     body.wet=fieldRules.wetSeconds;
     if(body.type==='gatekeeper'){
@@ -63,12 +66,15 @@ function splashWater(drum){
       if(body.bossPhase===2){body.windup=0;body.intent=null;body.stun=fieldRules.wetSeconds;}
     }
   }
+  const previousZones=run.zones.length;
   run.zones=run.zones.filter(zone=>!['fire','ember'].includes(zone.kind) || !inSplash(zone));
+  fieldCue('water',drum,extinguished || previousZones>run.zones.length?'FIRE OUT':'WATER SPLASH');
   run.blastRings.push({...drum,life:.36,radius:fieldRules.splash,color:'#83dfff'});
   burst(drum.x,drum.y,'#83dfff',16);
 }
 
 function stepFieldFire(dt){
+  if(run.fieldCues?.length)run.fieldCues=run.fieldCues.filter(c=>c.until>run.elapsed);
   for(const zone of run.zones){
     if(zone.kind!=='fire')continue;
     for(const drum of run.barrels){
@@ -98,9 +104,13 @@ function crossFieldWire(body,from,op){
   const t=dy ? (wire.y-from.y)/dy : -1;
   const crosses=t>=0 && t<=1 && Math.abs(from.x+(body.x-from.x)*t-wire.x)<=half;
   if(!body.onWire && (near || crosses)){
-    if(jungleFieldArt())wire.sprungUntil=run.elapsed+.36;
+    wire.sprungUntil=run.elapsed+fieldRules.wireSnap;
+    const before=body.hp+(op?run.armor:0);
     if(op)damagePlayer(fieldRules.wirePlayerDamage,op,'tripwire spikes',wire);
     else hurtEnemy(body,fieldRules.wireDamage);
+    if(body.hp+(op?run.armor:0)<before){
+      fieldCue('wire',body,op?'SPIKES · '+heroes[op.hero].name.toUpperCase():'SPIKES · '+(enemyNames[body.type] || body.type).toUpperCase());
+    }
     tone(650,180,.065,.035);
     burst(body.x,body.y,'#dfce8a',5);
   }
@@ -113,7 +123,8 @@ function drawFieldObjects(){
   else if(wire){
     const half=fieldRules.wireHalfWidth;
     line(wire.x-half,wire.y,wire.x+half,wire.y,'#e7dba3',2);
-    for(let x=-half;x<=half;x+=12)line(wire.x+x-2,wire.y+3,wire.x+x+2,wire.y-5,'#aaa89b',3);
+    const sprung=wire.sprungUntil>run.elapsed;
+    for(let x=-half;x<=half;x+=12)line(wire.x+x-2,wire.y+3,wire.x+x+2,wire.y-(sprung?19:5),sprung?'#fff3ba':'#aaa89b',3);
     for(const s of [-1,1])dot(wire.x+s*half,wire.y,4,'#ffbc63');
   }
   for(const box of run.fieldCover||[]){
@@ -156,4 +167,55 @@ function startFieldPractice(){
   ];
   run.wire={x:p.x+dir*125,y:p.y-42};
   addEnemy('warden',p.x+dir*140,p.y);
+  if(run.practiceParams?.get('field')==='water'){
+    const drum=run.barrels[1];
+    run.zones.push({x:drum.x,y:drum.y+22,r:22,time:fieldRules.practiceFireSeconds,phase:0,kind:'fire',color:enemySignals.fire});
+  }
+}
+
+
+function fieldCue(kind,body,text){
+  const cues=run.fieldCues ??= [];
+  cues.push({kind,text,x:body.x,y:body.y,r:body.r || 15,until:run.elapsed+fieldRules.cueSeconds});
+  if(cues.length>16)cues.shift();
+}
+
+function drawFieldCues(cam){
+  const k=W/(canvas.clientWidth || W);
+  ctx.save();
+  const op=run.squad?.[DFNet.role==='guest'?1:0];
+  const target=op && !run.exit && !run.visit && findBarrel(op);
+  if(target?.kind==='water'){
+    const {x,y}=target;
+    ctx.strokeStyle='#b3f2ff';ctx.lineWidth=2*k;
+    ctx.beginPath();ctx.moveTo(x,y-20-9*k);ctx.lineTo(x-4*k,y-20-3*k);
+    ctx.quadraticCurveTo(x,y-20+4*k,x+4*k,y-20-3*k);ctx.closePath();
+    ctx.fillStyle='#255f78';ctx.fill();ctx.stroke();
+  }
+  let label=null;
+  for(const cue of run.fieldCues || []){
+    if(cue.until<=run.elapsed || cue.x<cam.x || cue.x>cam.x+W || cue.y<cam.y || cue.y>cam.y+H)continue;
+    const {kind,x,y,r}=cue;
+    const progress=record.career.reducedMotion ? .65 : clamp(1-(cue.until-run.elapsed)/fieldRules.cueSeconds,0,1);
+    if(kind==='plate'){
+      const dx=(r+13*k)*(.4+progress),dy=(progress*progress-progress)*25*k;
+      ctx.save();ctx.translate(x+dx,y+dy);ctx.rotate(progress*1.2);
+      block(ctx,-4*k,-4*k,8*k,7*k,'#778da4','#e5eff5','#253443',k);ctx.restore();
+    }else if(kind==='wire'){
+      for(const side of [-1,1]){
+        const dx=side*(r+2*k);
+        line(x+dx,y+3*k,x+dx+side*2*k,y-5*k,'#ffdb81',2*k);
+      }
+    }else{
+      ctx.strokeStyle='#a7ecff';ctx.lineWidth=2*k;
+      ctx.beginPath();ctx.ellipse(x,y,12*k+progress*r,4*k+progress*r*.35,0,0,TAU);ctx.stroke();
+    }
+    label=cue;
+  }
+  if(label){
+    drawSignalLabel(cam,label,label.text,{plate:'#e3efff',water:'#b3f2ff',wire:'#ffdb81'}[label.kind],k);
+  }else if(target?.kind==='water' && !globalThis.matchMedia?.('(pointer:coarse)').matches){
+    drawSignalLabel(cam,target,'F · DOUSE FIRE','#b3f2ff',k);
+  }
+  ctx.restore();
 }
