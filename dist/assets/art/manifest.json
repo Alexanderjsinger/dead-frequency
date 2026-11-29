@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "atlas": "jungle-test.atlas.png",
+  "status": "rough test cut from draft sheets; replace with clean regenerated art before release",
+  "anchor": "bottom-center of each frame box (feet on the ground point)",
+  "sprites": {
+    "prop.crate": {
+      "frames": [
+        {
+          "x": 196,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        }
+      ],
+      "size": 48,
+      "fps": 0
+    },
+    "prop.crate.broken": {
+      "frames": [
+        {
+          "x": 246,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        }
+      ],
+      "size": 48,
+      "fps": 0
+    },
+    "prop.fern": {
+      "frames": [
+        {
+          "x": 296,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        }
+      ],
+      "size": 48,
+      "fps": 0
+    },
+    "prop.barrel.fuel": {
+      "frames": [
+        {
+          "x": 346,
+          "y": 0,
+          "w": 48,
+          "h": 48
+        }
+      ],
+      "size": 48,
+      "fps": 0
+    },
+    "ui.credit": {
+      "frames": [
+        {
+          "x": 396,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        }
+      ],
+      "size": 32,
+      "fps": 0
+    },
+    "ui.core": {
+      "frames": [
+        {
+          "x": 430,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        }
+      ],
+      "size": 32,
+      "fps": 0
+    },
+    "wpn.pistol.held": {
+      "frames": [
+        {
+          "x": 464,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        }
+      ],
+      "size": 32,
+      "fps": 0
+    },
+    "boss.gatekeeper.bush": {
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        }
+      ],
+      "size": 128,
+      "fps": 0
+    },
+    "npc.merchant": {
+      "frames": [
+        {
+          "x": 130,
+          "y": 0,
+          "w": 64,
+          "h": 64
+        }
+      ],
+      "size": 64,
+      "fps": 0
+    },
+    "enemy.drifter": {
+      "frames": [
+        {
+          "x": 0,
+          "y": 130,
+          "w": 32,
+          "h": 32
+        },
+        {
+          "x": 34,
+          "y": 130,
+          "w": 32,
+          "h": 32
+        },
+        {
+          "x": 68,
+          "y": 130,
+          "w": 32,
+          "h": 32
+        }
+      ],
+      "size": 32,
+      "fps": 6
+    }
+  }
+}

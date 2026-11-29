@@ -2222,10 +2222,12 @@ function drawBattlefield() {
   for (const barrel of run.barrels) {
     if (barrel.spent) continue;
     const {x,y} = barrel;
-    block(ctx,x-12,y-12,24,23,'#ad5136','#fbbb75','#69382d',4);
-    ctx.fillStyle = '#3a3530';
-    ctx.fillRect(x-12,y-7,24,3);
-    ctx.fillRect(x-12,y+5,24,3);
+    if (!(jungleRoom() && DFArt.draw(ctx, 'prop.barrel.fuel', x, y+11, {scale:.7}))) {
+      block(ctx,x-12,y-12,24,23,'#ad5136','#fbbb75','#69382d',4);
+      ctx.fillStyle = '#3a3530';
+      ctx.fillRect(x-12,y-7,24,3);
+      ctx.fillRect(x-12,y+5,24,3);
+    }
     ctx.fillStyle = '#ffd57f';
     ctx.font = 'bold 13px monospace';
     ctx.fillText('!',x-3,y+4);
@@ -2609,8 +2611,23 @@ function buildThemedArena(random) {
     if (theme === 1) {
       ctx.fillStyle = '#38462b';
       ctx.fillRect(x,y,w,h);
-      for (let i=0;i<90;i++) {
-        dot(x+random()*w,y+random()*h,4+random()*14,['#43562b','#55713c','#698849','#293e29'][i%4]);
+      const columns = Math.ceil(w/39);
+      const rows = Math.ceil(h/27);
+      const cell = w/columns;
+      if (jungleRoom() && DFArt.draw(ctx, 'prop.fern', x+cell/2, y+h*.8, {scale:cell/48})) {
+        for (let row=0;row<rows;row++) {
+          for (let col=0;col<columns;col++) {
+            const scale = cell/48*(.82+random()*.26);
+            const fernX = x+(col+.5+(random()-.5)*.32)*cell;
+            const fernY = y+Math.max(32*scale,(row+.85+random()*.15)*h/rows);
+            DFArt.draw(ctx, 'prop.fern', fernX, fernY,
+              {scale, flipX:(row+col)%2 === 1, alpha:.76+random()*.24});
+          }
+        }
+      } else {
+        for (let i=0;i<90;i++) {
+          dot(x+random()*w,y+random()*h,4+random()*14,['#43562b','#55713c','#698849','#293e29'][i%4]);
+        }
       }
     } else if (theme === 2) {
       ctx.fillStyle = '#456484';
@@ -2646,6 +2663,11 @@ function buildThemedArena(random) {
   scenery.getContext('2d').drawImage(canvas,0,0);
 }
 buildYard();
+DFArt.ready?.then(loaded => {
+  if (!loaded) return;
+  if (jungleRoom()) buildYard();
+  if (['outpost','armory','bunker'].includes(mode)) refreshShopStatus(mode === 'bunker');
+});
 
 function block(surface,x,y,w,h,front,top,side,depth) {
   surface.fillStyle = side;
@@ -2752,8 +2774,31 @@ function drawCombatCue(cue) {
   ctx.restore();
 }
 
+let enemyFlash;
+function drawEnemySprite(id, frame, size, scale, flipX, ground, hit) {
+  const options = {frame, scale, flipX};
+  if (!DFArt.draw(ctx, id, 0, ground, options)) return false;
+  if (!hit) return true;
+
+  if (!enemyFlash) enemyFlash = document.createElement('canvas').getContext('2d');
+  const layer = enemyFlash.canvas;
+  if (layer.width !== size) layer.width = layer.height = size;
+  else enemyFlash.clearRect(0, 0, size, size);
+  DFArt.draw(enemyFlash, id, size/2, size, {frame, flipX});
+  enemyFlash.globalCompositeOperation = 'source-in';
+  enemyFlash.fillStyle = '#fff0c9';
+  enemyFlash.fillRect(0, 0, size, size);
+  enemyFlash.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.globalAlpha *= .65;
+  const length = size * scale;
+  ctx.drawImage(layer, -length/2, ground-length, length, length);
+  ctx.restore();
+  return true;
+}
+
 function drawEnemy(enemy) {
-  const {x,y,r,angle,type,hit,phase,female} = enemy;
+  const {x,y,r,angle,type,hit,phase} = enemy;
   const guest = guestLooks[type];
   const boss = bosses.includes(type);
   if (specials.includes(type)) glow(x,y,r*2.5,type === 'volt' ? '#ffdc634c' : '#ff94b350');
@@ -2763,11 +2808,46 @@ function drawEnemy(enemy) {
   ctx.save();
   ctx.translate(x,y);
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
+  ctx.fillStyle = '#10171496';
+  ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
+  const canDraw = DFArt.ready && jungleRoom() && !enemy.lost && !enemy.flayed;
+  const ground = r*.96;
+  const drifter = canDraw && type === 'drifter' &&
+    drawEnemySprite('enemy.drifter', Math.floor(animation*6+phase), 32, r*2.9/32, Math.cos(angle)<0, ground, hit);
+  const gatekeeper = canDraw && run.wave === 5 && type === 'gatekeeper' &&
+    drawEnemySprite('boss.gatekeeper.bush', 0, 128, r*3.5/128, false, ground, hit);
+  if (!drifter && !gatekeeper) drawEnemyBody(enemy, guest, boss);
+  if (enemy.flayed) {
+    ctx.fillStyle = '#9a241ccc';
+    ctx.fillRect(-r*.5, -r*.02, r, r*.5);
+    ctx.strokeStyle = '#f3d5c8';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-r*.15, r*.08);
+    ctx.lineTo(r*.2, r*.32);
+    ctx.stroke();
+  }
+  for (const hole of enemy.holes || []) {
+    ctx.fillStyle = '#0c0404';
+    ctx.strokeStyle = '#2a0808';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(hole.x, hole.y, Math.max(2.2, r * .18), Math.max(1.5, r * .12), 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    if (enemy.bleed > 0) {
+      ctx.fillStyle = '#c4282e';
+      ctx.fillRect(hole.x - 1, hole.y + r * .08, 2, r * .35);
+    }
+  }
+  ctx.restore();
+}
+
+function drawEnemyBody(enemy, guest, boss) {
+  const {r,angle,type,hit,phase,female} = enemy;
   const stride = Math.sin(animation * (type === 'runner' ? 16 : 11) + phase) * r*.2;
   const skin = hit ? '#fff0c9' : guest ? guest.face : boss ? '#a999ce' : type === 'spitter' ? '#a8cb70' : '#a2a77a';
   const coat = female ? '#a45f79' : enemyStats[type].color;
-  ctx.fillStyle = '#10171496';
-  ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
   for (const side of [-1,1]) {
     const armGone = (enemy.lost === 'left' && side < 0) || (enemy.lost === 'right' && side > 0);
     if (!armGone) {
@@ -2858,30 +2938,6 @@ function drawEnemy(enemy) {
     line(-r*.45,-r*.48,r*.48,-r*.48,'#e497da',3);
   }
   if (type === 'spitter') glow(0,0,19,'#b8fb6548');
-  if (enemy.flayed) {
-    ctx.fillStyle = '#9a241ccc';
-    ctx.fillRect(-r*.5, -r*.02, r, r*.5);
-    ctx.strokeStyle = '#f3d5c8';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-r*.15, r*.08);
-    ctx.lineTo(r*.2, r*.32);
-    ctx.stroke();
-  }
-  for (const hole of enemy.holes || []) {
-    ctx.fillStyle = '#0c0404';
-    ctx.strokeStyle = '#2a0808';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(hole.x, hole.y, Math.max(2.2, r * .18), Math.max(1.5, r * .12), 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    if (enemy.bleed > 0) {
-      ctx.fillStyle = '#c4282e';
-      ctx.fillRect(hole.x - 1, hole.y + r * .08, 2, r * .35);
-    }
-  }
-  ctx.restore();
 }
 
 function drawPlayer(op) {
@@ -2908,7 +2964,17 @@ function drawPlayer(op) {
   const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName];
   const heavy = weapons[weaponName].impact || weapons[weaponName].throw;
   const mount = index === 2 ? 8 : 12;
-  block(ctx,mount,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
+  let pistolArt = false;
+  if (DFArt.ready && jungleRoom() && weaponName === 'Service pistol') {
+    ctx.save();
+    ctx.translate(mount, 8.5);
+    ctx.rotate(Math.PI/2);
+    pistolArt = DFArt.draw(ctx, 'wpn.pistol.held', 0, 0, {scale:length/32});
+    ctx.restore();
+  }
+  if (!pistolArt) {
+    block(ctx,mount,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
+  }
   if (op.flash) {
     ctx.fillStyle = '#ffe0a0';
     ctx.fillRect(mount+length,3,11,9);

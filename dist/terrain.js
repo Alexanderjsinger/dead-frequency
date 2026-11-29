@@ -121,8 +121,13 @@ function paintVisitRoom(random) {
     ctx.fillRect(103+random()*909,66+random()*503,1+random()*7,1+random()*3);
   }
   obstacles.forEach(({x,y,w,h}) => {
-    block(ctx,x,y,w,h,merchant?'#624d32':'#3e5051',merchant?'#a68151':'#7b9892','#111618',8);
-    for(let px=x+12;px<x+w-8;px+=19) line(px,y+9,px,y+h-5,'#11191c56',2);
+    if (merchant && jungleRoom() && w < 150 &&
+        DFArt.draw(ctx, 'prop.crate', x+w/4, y+h, {scale:w/96})) {
+      DFArt.draw(ctx, 'prop.crate', x+w*.75, y+h, {scale:w/96});
+    } else {
+      block(ctx,x,y,w,h,merchant?'#624d32':'#3e5051',merchant?'#a68151':'#7b9892','#111618',8);
+      for(let px=x+12;px<x+w-8;px+=19) line(px,y+9,px,y+h-5,'#11191c56',2);
+    }
   });
   for (const x of [416,704]) glow(x,188,97,glowColor);
   glow(W/2,255,143,glowColor);
@@ -135,10 +140,12 @@ function drawVisitLandmark() {
     glow(x,y-85,120,'#ffca7260');
     block(ctx,x-125,y-140,250,31,'#573c2a','#b97a4f','#291c1a',7);
     for(let ix=x-116;ix<x+114;ix+=26) block(ctx,ix,y-139,13,28,'#b17d55','#f0b076','#573d27',2);
-    block(ctx,x-27,y-88,54,24,'#344b3d','#71816a','#24352d',6);
-    dot(x,y-91,17,'#dfa96f');
-    dot(x,y-99,18,'#292e29');
-    line(x-18,y-92,x+15,y-92,'#495348',5);
+    if (!(jungleRoom() && DFArt.draw(ctx, 'npc.merchant', x, y-64))) {
+      block(ctx,x-27,y-88,54,24,'#344b3d','#71816a','#24352d',6);
+      dot(x,y-91,17,'#dfa96f');
+      dot(x,y-99,18,'#292e29');
+      line(x-18,y-92,x+15,y-92,'#495348',5);
+    }
     block(ctx,x-113,y-68,226,21,'#846447','#d1a271','#32291f',7);
     for(const dx of [-87,-51,55,88]) block(ctx,x+dx-10,y-73,20,13,'#758c65','#b8bb7d','#313d34',3);
   } else {

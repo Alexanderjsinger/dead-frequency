@@ -124,6 +124,7 @@ export function createRun(seedValue, options = {}) {
     'dist/net.js',
     'dist/session-store.js',
     'dist/first-session.js',
+    'dist/art.js',
     'dist/game.js'
   ];
   for (const file of files) {

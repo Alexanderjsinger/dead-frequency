@@ -30,12 +30,21 @@ function formatFight(stats = statsForRun()) {
 }
 
 function showMetrics(host,rows) {
-  host.replaceChildren(...rows.map(([label,value]) => {
+  host.replaceChildren(...rows.map(([label,value,art]) => {
     const tile = document.createElement('div');
     const name = document.createElement('dt');
     const data = document.createElement('dd');
     name.textContent = label;
-    data.textContent = value;
+    if (art && DFArt.ready) {
+      const icon = document.createElement('canvas');
+      icon.width = icon.height = 32;
+      if (DFArt.draw(icon.getContext('2d'), art, 16, 32)) {
+        icon.className = 'station-art';
+        icon.setAttribute('aria-hidden', 'true');
+        data.append(icon, String(value));
+      }
+    }
+    if (!data.childElementCount) data.textContent = value;
     tile.append(name,data);
     return tile;
   }));
@@ -265,9 +274,9 @@ function refreshShopStatus(isBunker = false) {
   const loadout = isBunker ? record.career.loadout : {...run.loadout,melee:run.meleeId};
   const stock = isBunker ? `${record.career.armory.owned.length} unlocked` :
     `${run.reserve} rounds · ${run.stock.z} medkits · ${run.stock.x} plates · ${run.stock.c} ammo packs · ${Object.values(run.throwStock || {}).reduce((sum,n)=>sum+n,0)} throwables`;
-  showMetrics($('stationStatus'),[['Credits',record.credits],['Health',hp],
+  showMetrics($('stationStatus'),[['Credits',record.credits,isBunker || jungleRoom() ? 'ui.credit' : null],['Health',hp],
     ['Armor',isBunker?`Rank ${record.career.vitals.plating || 0}`:Math.ceil(run.armor || 0)],
-    [isBunker?'Cores':'Inventory', isBunker ? record.career.cores : stock]]);
+    [isBunker?'Cores':'Inventory', isBunker ? record.career.cores : stock,isBunker?'ui.core':null]]);
   $('outpostSlots').textContent = loadoutSummary(loadout);
   $('stationOwned').textContent = isBunker ? stock : '';
 }

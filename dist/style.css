@@ -201,6 +201,7 @@ kbd{display:inline-block;border:1px solid var(--line);background:#171c1f;color:v
 .choices strong,.choices small{display:block}
 .choices strong{color:var(--signal);margin-bottom:.3rem}
 .choices small{font-size:.8rem;line-height:1.3}
+.station-art{display:inline-block;width:1em;height:1em;margin-right:.28em;vertical-align:-.12em;pointer-events:none}
 .wallet{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:.4rem 0 .8rem;order:0}
 .wallet>div{border:1px solid #526054;background:#141a18;padding:5px}
 .wallet span,.wallet strong{display:block}
