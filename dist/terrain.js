@@ -162,6 +162,10 @@ function drawVisitLandmark() {
       block(ctx,x-8,y-48,16,17,'#dbb765','#ffd989','#4c391d',3);
     }
   }
+  if (run.route.mimic && !visit.claimed) {
+    const fangY=y-45+Math.sin(run.elapsed*3)*2;
+    ctx.fillStyle='#efe6be';ctx.beginPath();ctx.moveTo(x+14,fangY);ctx.lineTo(x+21,fangY);ctx.lineTo(x+17,fangY+7);ctx.fill();
+  }
   if (visit.claimed) return;
   const near = livingOps().some(op => distance(op.p,visitRoom().point) <= visitRoom().reach);
   ctx.strokeStyle = near ? '#ffe6a9' : '#d5b276';

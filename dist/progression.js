@@ -46,7 +46,7 @@ const DF = {
     return {bosses:0, wins:0, cyclesCleared:0, contracts:{}, style:'signal', relic:null, mastery:{},
       armory:{owned:['Service pistol','Combat knife'], tracks:{}, blueprints:[]},
       loadout:{sidearm:'Service pistol', primary:null, heavy:null, melee:'Combat knife', cards:[]},
-      vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
+      tree:{ability:0,equipment:0,weapon:0}, commission:null, vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
   },
   blankRecord() {
     return {best:0, total:0, credits:0, xp:0, scores:[], career:this.blankCareer()};
@@ -69,6 +69,15 @@ const DF = {
     const career = this.blankCareer();
     const incoming = saved.career;
     if (incoming && typeof incoming === 'object') {
+      if (incoming.tree && globalThis.DFCharacters) {
+        let budget = DFCharacters.xp.filter(min=>min<=saved.xp).length-1;
+        for (const key of Object.keys(career.tree)) {
+          const value = incoming.tree[key];
+          career.tree[key] = Number.isInteger(value) ? Math.max(0,Math.min(4,value,budget)) : 0;
+          budget -= career.tree[key];
+        }
+      }
+      if (typeof incoming.commission?.serial==='string' && Number.isSafeInteger(incoming.commission.kills)) career.commission=incoming.commission;
       career.bosses = Number.isSafeInteger(incoming.bosses) && incoming.bosses >= 0 ? incoming.bosses : 0;
       career.wins = Number.isSafeInteger(incoming.wins) && incoming.wins >= 0 ? incoming.wins : 0;
       career.cyclesCleared = Number.isSafeInteger(incoming.cyclesCleared) && incoming.cyclesCleared >= 0 ? incoming.cyclesCleared : career.wins;

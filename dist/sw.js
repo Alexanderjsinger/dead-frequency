@@ -1,4 +1,4 @@
-const CACHE = 'dead-frequency-first-session-polish-rc1';
+const CACHE = 'dead-frequency-signature-trees-rc1';
 self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
 });

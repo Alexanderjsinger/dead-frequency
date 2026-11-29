@@ -129,7 +129,7 @@ for (const type of guests) enemyStats[type] = {...enemyStats.drifter,color:guest
 const portalSeconds = 11;
 const consumables = {
   z:{key:'KeyZ',name:'Field medkit',label:'Medkit',available:r=>r.squad.some(op=>op.p.hp>0 && op.p.hp<op.p.max),
-    use:r=>{const op=r.squad.filter(actor=>actor.p.hp>0).sort((a,b)=>a.p.hp-b.p.hp)[0]; op.p.hp=Math.min(op.p.max,op.p.hp+40);}},
+    use:r=>{const op=r.squad.filter(actor=>actor.p.hp>0).sort((a,b)=>a.p.hp-b.p.hp)[0]; op.p.hp=Math.min(op.p.max,op.p.hp+40*(trained('lunch-break',r)?tuning.medkit:1));}},
   x:{key:'KeyX',name:'Armor plate',label:'Armor',available:r=>r.armor<60,
     use:r=>r.armor=Math.min(60,r.armor+30)},
   c:{key:'KeyC',name:'Ammo pack',label:'Ammo pack',available:()=>true,
@@ -137,6 +137,7 @@ const consumables = {
 };
 const lamps = [{x: 115, y: 109}, {x: 894, y: 153}, {x: 247, y: 518}, {x: 1001, y: 490}];
 const weapons = {
+  ...DFCharacters.guns,
   'Service pistol': {extraMag:0, delay:1, damage:1, range:620, color:'#ffe0a0', style:'slug', trait:{reload:.6}, price:40},
   'Arc carbine': {extraMag:12, delay:1, damage:1, range:620, color:'#afe7ff', style:'arc', burst:true, trait:{chain:1, chainDamage:.5}, price:80},
   'Rivet SMG': {extraMag:18, delay:.56, damage:.49, range:425, color:'#aef4df', style:'spray', spread:[0], accuracy:.13, trait:{shred:.04, shredCap:1.4}, price:34},
@@ -164,7 +165,13 @@ function armFieldGuns() {
   }
 }
 armFieldGuns();
+const treeLab = !globalThis.DF_HEADLESS && new URLSearchParams(location.search).has('tree-test');
+if (treeLab) DFSessionStore.key = 'dead-frequency-tree-test-v1';
 const sessionSave = DFSessionStore.load(localStorage);
+if (treeLab) {
+  sessionSave.careerMenuUnlocked = true;
+  for (const slot of Object.values(sessionSave.operators)) slot.record.xp = Math.max(slot.record.xp,DFCharacters.xp.at(-1));
+}
 let record = DFSessionStore.read(sessionSave,selectedHero);
 let mode = 'title';
 let run;
@@ -408,12 +415,11 @@ function begin(options = {}) {
   if (DFNet.role === 'guest') return;
   const practice = options.daily ? null : practiceSettings();
   if (options.daily || practice) {
-    record = DF.blankRecord();
+    record = practice && treeLab ? DF.hydrate(DFSessionStore.clone(sessionSave.operators[selectedHero].record)) : DF.blankRecord();
     Object.assign(record.career,sessionSave.device);
   } else selectCareer(selectedHero);
-  const rank = rankAt(record.xp);
-  const max = 100 + Math.min(5, Math.floor(record.total / 25)) * 5+(rank>=4?12:0);
-  const speed = 235*(rank>=7?1.08:1);
+  const max = 100 + Math.min(5, Math.floor(record.total / 25)) * 5;
+  const speed = 235;
   const duo = !options.daily && (playMode === 'duo' || (playMode === 'link' && DFNet.linked()));
   const lead = makeOperator(0, selectedHero, max, speed, duo ? W/2-40 : W/2);
   const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
@@ -422,15 +428,15 @@ function begin(options = {}) {
   run = {
     hero: selectedHero, daily:!!options.daily, practice:!!practice, god:!!practice?.has('god'), practiceParams:practice, creditsEarned:0, runStats:statsForRun(), weapon: 'Service pistol', owned: new Set(['Service pistol']),
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
-    armor:rank>=2?15:0, cleared:0,bestStreak:0,startXp:record.xp,
+    armor:0, cleared:0,bestStreak:0,startXp:record.xp,
     seed: Number.isFinite(options.seed ?? requestedSeed) ? ((options.seed ?? requestedSeed) >>> 0) : (Math.random()*0xffffffff)>>>0,
-    secondary:'grenade',throwStock:{grenade:rank>=6?3:2,molotov:rank>=6?1:0,brick:2,stink:0},
+    secondary:'grenade',throwStock:{grenade:2,molotov:0,brick:2,stink:0},
     thrown:[],zones:[],throwDelay:0,perkNotice:'',perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
     squad:[lead], p:lead.p,
     wave: 0, kills: 0, score:0, streak:0, streakTime:0, powers:lead.powers, enemies: [], bullets: [], acid: [], target: null, particles: [], drops: [],
-    ammo: 12, mag: 12, reserve: (rank>=3?108:84)-(duo?12:0), damage: 26, fireDelay: .19,
-    reloadSpeed: rank>=5?.9184:1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0,
+    ammo: 12, mag: 12, reserve: 84-(duo?12:0), damage: 26, fireDelay: .19,
+    reloadSpeed: 1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0,
     flash: 0, spawn: 0, left: 0, elapsed: 0, tiers: {}, fuses: [], iceCracks: []
   };
   if (!globalThis.DF_HEADLESS) {
@@ -528,6 +534,8 @@ function prepareWaveRoom() {
   run.bullets.length = run.drops.length = run.particles.length = run.thrown.length = run.zones.length = 0;
   run.acid.length = run.fuses.length = 0;
   run.target = null;
+  run.arcs=[];
+  for (const op of run.squad) {op.hidden=false;op.still=0;op.slingCharge=0;}
   if (run.visit) {
     run.budget = run.left = 0;
     run.enemies.length = run.barrels.length = run.stains.length = run.bodies.length = run.blastRings.length = 0;
@@ -569,7 +577,7 @@ function enterField() {
 }
 
 function hasUnlimitedReserve(name = run.weapon) {
-  return name === 'Service pistol';
+  return name === 'Service pistol' || !!weapons[name]?.unlimited;
 }
 
 function fillMagazine(op, weapon = run.weapon) {
@@ -597,7 +605,8 @@ function dodge(op = run?.squad?.[0]) {
   const v = movement(op);
   op.rollX = v.x || v.y ? v.x : Math.cos(op.p.angle);
   op.rollY = v.x || v.y ? v.y : Math.sin(op.p.angle);
-  op.roll = .19;
+  dodgeTalents(op);
+  op.roll = .19*(op.hero===run.hero && trained('slip') ? tuning.slip : 1);
   op.dodge = 1.4 * (1 - ([0,.25,.3,.35][run.cards?.cardio] || 0));
   op.dodgeWindow = .25;
   op.priorProtection = op.invuln;
@@ -906,8 +915,7 @@ function weaponReward() {
 
 function tierReward() {
   run.tiers = run.tiers || {};
-  const names = [...run.owned].slice(0, 3);
-  while (names.length < 3) names.push(run.weapon);
+  const names = [...run.owned].filter(name=>!DFCharacters.guns[name]).slice(0,3);
   run.offers = names.map(name => [`${name} tier`, `Raise ${name} one tier`, runState => {
     runState.tiers = runState.tiers || {};
     runState.tiers[name] = Math.min(2, (runState.tiers[name] || 0) + 1);
@@ -933,7 +941,7 @@ function bladeName(id) {
 
 const gunRoles = ['sidearm','primary','heavy'];
 function gunRole(name) {
-  return DFArmory.guns.find(gun=>gun.id===name)?.slot;
+  return DFCharacters.guns[name]?.slot || DFArmory.guns.find(gun=>gun.id===name)?.slot;
 }
 function equippedGuns(state) {
   return gunRoles.map(role=>state.loadout?.[role]).filter(Boolean);
@@ -970,6 +978,7 @@ function equipWeapon(name) {
       op.ammo = 0;
       fillMagazine(op,name);
     }
+    op.slingCharge=0;
     op.reload = op.burst = 0;
   }
   run.weapon = name;
@@ -1081,12 +1090,17 @@ function isCloaked(enemy) {
 }
 
 function chainBullet(from, bullet) {
-  const next = run.enemies.filter(enemy => enemy !== from && enemy.hp > 0 && distance(enemy, from) < 170)
-    .sort((a, b) => distance(a, from) - distance(b, from))[0];
-  if (!next) return;
-  hurtEnemy(next,bullet.damage * (bullet.chainDamage || .5) * (next.bulletTaken || 1),bullet.trigger);
-  next.hit = .11;
-  markHole(next);
+  const seen = new Set([from]);
+  for (let i=0;i<bullet.chain;i++) {
+    const next=run.enemies.filter(e=>e.hp>0 && !seen.has(e) && distance(e,from)<tuning.jumpRange)
+      .sort((a,b)=>distance(a,from)-distance(b,from))[0];
+    if (!next) break;
+    hurtEnemy(next,bullet.damage*(bullet.chainDamage || .5)*(next.bulletTaken || 1),bullet.trigger);
+    next.stun=Math.max(next.stun||0,bullet.jumpStun||0);
+    next.hit=.11;markHole(next);
+    (run.arcs ||= []).push({x:from.x,y:from.y,toX:next.x,toY:next.y,life:.16});
+    seen.add(next);from=next;
+  }
   bullet.chained = true;
 }
 
@@ -1169,7 +1183,7 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
     return;
   }
   if (globalThis.DFOverhaul) {
-    damage = DFOverhaul.incoming(damage, run, op);
+    damage = DFOverhaul.incoming(damage,run,op,run.enemies.includes(threat));
     if (!continuous) DFOverhaul.onHurt(run);
   }
   if (damage <= 0) return;
@@ -1260,7 +1274,10 @@ function heatSpec() {
 }
 
 function shoot(op, target) {
-  if (!op || op.fire || op.reload || op.p.hp <= 0) return;
+  if (!op || op.fire || op.p.hp <= 0) return;
+  if (run.overload?.name==='Last stand') {op.reload=0;op.ammo=run.mag;}
+  if (op.reload) return;
+  if (weapons[run.weapon].style==='bone' && run.bullets.some(b=>b.bone && b.owner===op.slot && b.life>0)) return;
   const heated = heatSpec();
   if (heated && run.heatLock > 0) return;
   if (heated && (run.reserve || 0) <= 0 && op.ammo <= 0) {
@@ -1292,24 +1309,39 @@ function shoot(op, target) {
   const y = p.y + Math.sin(a) * 8;
   op.shots = (op.shots || 0) + 1;
   trackCombat('shots');
-  const trigger = {hit:false};
+  const signature=DFCharacters.guns[run.weapon];
+  const traits=signature ? treeWeaponSpec(op,weapon) : {};
+  const trigger = {hit:false,owner:op.slot,closer:!!traits.closer};
+  trigger.ambush=op.hidden?3:1;
+  trigger.feedback=run.overload?.name==='Feedback' ? (trained('long-feedback')?2:1) : 0;
+  if (!weapon.trait?.quiet) {
+    run.noise=.55*(trained('soft-soles')?tuning.noise:1);
+    run.noiseAt={x:p.x,y:p.y};
+  }
+  op.hidden=false;op.still=0;
   run.triggerSerial = (run.triggerSerial || 0)+1;
+  const spread=traits.slug ? [0] : traits.bone && trained('two-bones') ? [-tuning.boneAngle,tuning.boneAngle] : weapon.spread || [0];
   if (weapon.throw) launchThrowable(weapon.throw,target,.44,p,trigger);
-  else for (const offset of weapon.spread ?? [0]) {
+  else for (const offset of spread) {
     const angle = a + offset;
     const speed = weapon.speed ?? 810;
-    const bonus = DF.masteryBonus(record.career, run.weapon);
-    const tier = run.tiers?.[run.weapon] || 0;
+    const bonus = signature ? 0 : DF.masteryBonus(record.career, run.weapon);
+    const tier = signature ? 0 : run.tiers?.[run.weapon] || 0;
     const trait = weapon.trait || {};
     run.bullets.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,
-      life:(weapon.range+25)/speed,damage:Math.round(run.damage*weapon.damage*(1+tier*.2))+bonus,color:weapon.color,impact:weapon.impact,
+      life:traits.bone?3600:(weapon.range+25)/speed,damage:(Math.round(run.damage*weapon.damage*(1+tier*.2))+bonus)*
+        (traits.slug?4:1)*(traits.bone && trained('big-bone')?tuning.boneDamage:1),color:weapon.color,impact:weapon.impact,
       pierce:(trait.pierce || 0) + (trait.pierce ? tier : 0), ignoresShield:!!trait.ignoresShield,
       shred:trait.shred ? trait.shred + tier*.02 : 0, shredCap:(trait.shredCap || 1.4) + tier*.1,
       knockback:trait.knockback || 0, stagger:trait.stagger ? trait.stagger + tier*.05 : 0, staggerAt:trait.staggerAt || 0,
       chain: trait.chain && (!weapon.burst || op.burst === 2) ? trait.chain + tier : 0,
-      chainDamage:(trait.chainDamage || .5) + tier*.1, shot:run.triggerSerial, trigger, quiet:!!trait.quiet, style: weapon.style || 'slug'});
+      chainDamage:(trait.chainDamage || .5) + tier*.1, shot:run.triggerSerial, trigger, quiet:!!trait.quiet, style: weapon.style || 'slug',owner:op.slot,...traits,turn:offset<0?-1:1});
+    const bullet=run.bullets.at(-1);
+    if (trigger.feedback) bullet.chain=Math.max(1,bullet.chain||0)+trigger.feedback-1;
   }
-  if (heated) {
+  if (weapon.style==='bone' || run.overload?.name==='Last stand') {
+    op.ammo=run.mag;
+  } else if (heated) {
     if (run.reserve > 0) run.reserve--;
     else op.ammo--;
     const rank = [1, .85, .7][run.cards.abr] || 1;
@@ -1328,6 +1360,7 @@ function shoot(op, target) {
     op.burst = (op.burst + 1) % 3;
     op.fire = op.burst ? .067 : Math.max(run.fireDelay, .15);
   } else op.fire = Math.max(.1,run.fireDelay*weapon.delay);
+  if (run.overload?.name==='Last stand') op.fire*=.5;
   if (op.powers.frenzy) op.fire *= .58;
   op.flash = .07;
   if (op.slot === 0) run.flash = op.flash;
@@ -1396,6 +1429,7 @@ function mountOffers() {
 }
 
 const shop = [
+  {name:'Medic bundle',detail:'Two medkits for this run',cost:36,item:'z',qty:2,clipboard:true},
   ...DFArmory.guns.filter(item=>item.market).map(item=>({name:item.id,weapon:true,...item.market})),
   ...DFArmory.melee.filter(item=>item.market).map(item=>({name:item.id,blade:true,detail:item.trait,...item.market})),
   {name:'Ammo pack', detail:`+${DFArmory.ammo.pack} reserve rounds · C to use`, cost:18, item:'c'},
@@ -1413,7 +1447,7 @@ function currentFieldOffer(item) {
   const owned = weapon ? run.owned.has(name) : blade && run.meleeOwned.includes(name);
   const equipped = owned && (weapon ? run.weapon : run.meleeId) === name;
   const base = name === 'Rivet SMG' && clearedWave === 1 ? 30 : cost;
-  const price = owned ? 0 : Math.max(1,Math.round(base*(run.shopSale || 1)));
+  const price = owned ? 0 : Math.max(1,Math.round(base*(run.shopSale || 1)*(trained('company-card')?tuning.discount:1)));
   const depth = Math.max(1,wave);
   const atMerchant = run.shopSale < 1;
   let lock = '';
@@ -1432,6 +1466,9 @@ function shopArt(name) {
   icon.setAttribute('aria-hidden','true');
   icon.className = 'shop-art';
   const g = icon.getContext('2d');
+  if (DFCharacters.guns[name]) {
+    drawSignatureIcon(g,DFCharacters.guns[name].style);return icon;
+  }
   if (weapons[name]) {
     if (name === 'Cat bomb catapult') {
       block(g,10,21,39,7,'#695340','#dab185','#47362d',4);
@@ -1583,23 +1620,26 @@ function renderShop(focusName) {
   for (const button of $('shopTabs').children) button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
   const band = $('bandOffer');
   band.hidden = !run.bandOffer;
-  if (run.bandOffer) {
-    const family = DFArmory.bandFamilies[run.bandOffer];
-    band.textContent = run.bandOffer==='ward' ? 'Free Ward band · Kills give 2 armor' : `Take ${family.name} band`;
-    band.onclick = () => reviewOffer(family.name+' band','Free',run.bandOffer==='ward'?'Kills give 2 armor this run.':family.theme,()=>{
+  band.replaceChildren();
+  for (const id of bandChoices(run)) {
+    const family=DFArmory.bandFamilies[id];
+    const held=run.bands?.includes(id);
+    const effect=held?'Already held · gain 10 armor':{ward:'Kills give 2 armor',signal:'Kills extend your combo',static:'Hits briefly stun',ember:'Hits burn',hollow:'Hits can deal bonus damage'}[id];
+    const button=document.createElement('button');
+    button.textContent=`Free ${family.name} band · ${effect}`;
+    button.onclick=()=>reviewOffer(family.name+' band','Free',effect,()=>{
       if (!run.bandOffer || mode!=='armory') return;
-      DFOverhaul.takeBand(run);
-      DFOverhaul.saveCheckpoint(run,record);
-      $('shopStatus').textContent = `${family.name} band equipped for this run.`;
-      renderShop();
-      $('action').focus();
-    });
+      DFOverhaul.takeBand(run,id);DFOverhaul.saveCheckpoint(run,record);
+      $('shopStatus').textContent=family.name+(held?' · Armor restored.':' equipped for this run.');
+      renderShop();$('action').focus();
+    });band.append(button);
   }
-  const items = shop.filter(item=>filter === 'throwables' ? !!item.throwable : (item.name===run.trial && !run.owned.has(item.name)) || !!item.item)
+  const items = shop.filter(item=>filter === 'throwables' ? !!item.throwable : (item.name===run.trial && !run.owned.has(item.name)) || (!!item.item && (!item.clipboard || trained('clipboard'))))
     .map(item=>({item,...currentFieldOffer(item)}));
   list.replaceChildren();
   for (const {item,owned,equipped,price:cost,lock} of items) {
-    const {name,detail,weapon,blade,item:slot,throwable,ammo} = item;
+    const {name,weapon,blade,item:slot,throwable,ammo} = item;
+    const detail=item.item==='z' && trained('lunch-break') ? (item.qty?'Two medkits · ':'')+'Restores up to 60 HP per medkit · Z to use' : item.detail;
     const label = bladeName(name);
     const button = document.createElement('button');
     const title = document.createElement('strong');
@@ -1660,7 +1700,7 @@ function purchaseFieldOffer(item) {
   } else if (throwable) {
     run.throwStock[throwable] += 2;
     if (!run.throwStock[run.secondary]) run.secondary = throwable;
-  } else run.stock[item.item]++;
+  } else run.stock[item.item]+=item.qty || 1;
   const result = blade || weapon ? 'equipped for this run' : 'added to your belt';
   $('shopStatus').textContent = `${bladeName(name)} ${result}${price ? ` · Paid ${price} credits · ${record.credits} left` : ''}.`;
   DFOverhaul.saveCheckpoint(run,record);
@@ -1726,7 +1766,12 @@ function stepOperators(dt) {
     const v = intent.move;
     const vector = terrainMovement(v, dt, op);
     const pace = intent.fire ? (weapons[run.weapon].trait?.firingSpeed ?? 1) : 1;
-    const stride = op.p.speed*dt*(op.powers.haste ? 1.42 : 1)*pace;
+    if (op.hero===run.hero && trained('hood-up')) {
+      op.still=(v.x || v.y || op.roll || intent.fire) ? 0 : (op.still||0)+dt;
+      if (op.still>=tuning.stealthTime) op.hidden=true;
+    }
+    const zoom=trained('zoomies') && op.hero===run.hero && run.streak && !run.cards?.cardio ? tuning.zoom : 1;
+    const stride = op.p.speed*zoom*dt*(op.powers.haste ? 1.42 : 1)*pace;
     if (op.roll) move(op.p, op.rollX*530*dt, op.rollY*530*dt);
     else move(op.p, vector.x*stride, vector.y*stride);
     const barrel = intent.barrel ? findBarrel(op) : null;
@@ -1737,7 +1782,12 @@ function stepOperators(dt) {
       jammed ? facing : op.target ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
     if (target) op.p.angle = Math.atan2(target.y-op.p.y, target.x-op.p.x);
     else if (v.x || v.y) op.p.angle = Math.atan2(v.y, v.x);
-    if (target && (intent.fire || barrel || op.burst) && !op.roll) shoot(op, target);
+    if (weapons[run.weapon].style==='sling' && trained('overcharge') && !barrel) {
+      if (intent.fire && !op.roll && !op.reload) {
+        op.slingCharge=Math.min(tuning.chargeTime,(op.slingCharge||0)+dt);
+        if (op.slingCharge>=tuning.chargeTime && !op.fire) {shoot(op,target || facing);op.slingCharge=0;}
+      } else if (op.slingCharge>0) {if (!op.roll) shoot(op,target || facing);op.slingCharge=0;}
+    } else if (target && (intent.fire || barrel || op.burst) && !op.roll) shoot(op, target);
     else if (!target && run.weapon === 'Arc carbine' && !op.reload) op.burst = 0;
   }
   shotQueued = barrelQueued = barrelQueued2 = false;
@@ -2036,8 +2086,10 @@ function step(dt) {
     }
     if (enemy.stun) continue;
     const slowing = activeZone.some(zone=>zone.kind==='stink') ? .58 : 1;
-    const quarry = nearestOp(enemy) || run.squad.find(op => !op.dead);
-    if (!quarry) continue;
+    const concealed=run.overload?.name==='Blackout' || (trained('drawstring') && activeZone.some(zone=>zone.kind==='stink'));
+    const quarry=livingOps().filter(op=>!op.hidden && !(concealed && op.hero===run.hero))
+      .sort((a,b)=>distance(a.p,enemy)-distance(b.p,enemy))[0];
+    if (!quarry) {enemy.windup=0;enemy.charge=0;continue;}
     const p = quarry.p;
     const direct = Math.atan2(p.y-enemy.y,p.x-enemy.x);
     const gapToPlayer = distance(p,enemy);
@@ -2110,7 +2162,9 @@ function step(dt) {
     return true;
   });
   if (mode !== 'play') return;
+  run.arcs=(run.arcs||[]).filter(arc=>(arc.life-=dt)>0);
   for (const bullet of run.bullets) {
+    if (bullet.bone) steerBone(bullet,dt);
     for (let i = 0; i < 4 && bullet.life > 0; i++) {
       const previous = {x:bullet.x,y:bullet.y};
       bullet.x += bullet.dx * dt / 4;
@@ -2119,19 +2173,20 @@ function step(dt) {
       const world = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
       if (bullet.x < 19 || bullet.x > world.w-19 || bullet.y < 19 || bullet.y > world.h-19 ||
           obstacles.some(box => overlaps(bullet.x,bullet.y,2,box))) {
+        if (wallResponse(bullet,previous,world)) continue;
         bullet.life = 0;
         if (bullet.impact) projectileBlast(previous,bullet.impact,bullet.trigger);
         else burst(bullet.x,bullet.y,'#c9ac83',4);
         break;
       }
-      const drum = run.barrels.find(barrel=>!barrel.spent && distance(barrel,bullet)<barrel.r);
+      const drum = !bullet.bone && !bullet.perfect && run.barrels.find(barrel=>!barrel.spent && distance(barrel,bullet)<barrel.r);
       if (drum) {
         bullet.life = 0;
         if (bullet.impact) projectileBlast(bullet,bullet.impact,bullet.trigger);
         else explodeBarrel(drum);
         break;
       }
-      const hit = run.enemies.find(enemy => enemy.hp > 0 && !bullet.seen?.has(enemy) && distance(enemy,bullet) < enemy.r + 2);
+      const hit = run.enemies.find(enemy => enemy.hp > 0 && !bullet.seen?.has(enemy) && distance(enemy,bullet) < enemy.r + (bullet.radius || 2));
       if (hit) {
         const blocked = !bullet.impact && !bullet.ignoresShield && shieldBlocks(hit,bullet);
         if (bullet.impact) projectileBlast(bullet,bullet.impact,bullet.trigger);
@@ -2141,7 +2196,8 @@ function step(dt) {
           burst(hit.x,hit.y,'#b7ecff',5);
         } else {
           const taken = bullet.explosive ? (hit.explosiveTaken || 1) : (hit.bulletTaken || 1);
-          hurtEnemy(hit,bullet.damage*taken*(hit.shred || 1),bullet.trigger);
+          hurtEnemy(hit,bullet.damage*taken*(hit.shred || 1)*(bullet.heater && (bullet.perfect || hit.stun>0)?2:1),bullet.trigger);
+          if (bullet.closer) hitWithCloser(hit,bullet);
           if (bullet.shred) hit.shred = Math.min(bullet.shredCap || 1.4, (hit.shred || 1) + bullet.shred);
           if (bullet.knockback) move(hit, bullet.dx * bullet.knockback * .001, bullet.dy * bullet.knockback * .001);
           if (bullet.staggerAt) {
@@ -2169,7 +2225,15 @@ function step(dt) {
         bullet.seen = bullet.seen || new Set();
         bullet.seen.add(hit);
         if (bullet.pierce > 0) bullet.pierce--;
-        else bullet.life = 0;
+        else if (bullet.style==='fastball' && bullet.bounces>0) {
+          bullet.bounces--;
+          const target=bullet.homing && run.enemies.filter(e=>e.hp>0 && !bullet.seen.has(e) && clearShot(bullet,e))
+            .sort((a,b)=>distance(a,bullet)-distance(b,bullet))[0];
+          const heading=target ? Math.atan2(target.y-bullet.y,target.x-bullet.x) : Math.atan2(-bullet.dy,-bullet.dx);
+          const speed=Math.hypot(bullet.dx,bullet.dy);
+          bullet.dx=speed*Math.cos(heading);bullet.dy=speed*Math.sin(heading);
+          bullet.life=Math.max(.65,bullet.life);
+        } else bullet.life = 0;
         if (!blocked) burst(hit.x,hit.y,'#ad523f',4);
       }
       if (bullet.impact && bullet.life<=0) projectileBlast(bullet,bullet.impact,bullet.trigger);
@@ -2181,6 +2245,15 @@ function step(dt) {
   run.enemies = run.enemies.filter(enemy => {
     if (enemy.hp > 0) return true;
     run.kills++;
+    if (trained('sudden-death') && run.overload?.name==='Dead air') run.squad[0].dodge=Math.max(0,run.squad[0].dodge-tuning.dodgeRefund);
+    if (trained('pickpocket') && enemy.meleeKill) changeCredits(2);
+    if (trained('commission') && run.kills%tuning.commissionKills===0) bankCommission();
+    if (enemy.dealOwner!=null) {
+      run.drops.push({x:enemy.x,y:enemy.y,ammoPack:true});
+      const op=run.squad[enemy.dealOwner];
+      if (weapons[run.weapon].style==='closer') {op.reload=0;op.ammo=run.mag;}
+      else op.magazines.set('The Closer',2+(run.magBonus||0));
+    }
     trackCombat('kills');
     run.streak++;
     run.fightStats.streak = Math.max(run.fightStats.streak,run.streak);
@@ -2199,7 +2272,7 @@ function step(dt) {
     run.streakTime = 2.7;
     if (run.streak % 5 === 0) tone(270,610,.17,.04,'square');
     changeCredits(globalThis.DFOverhaul ? DFOverhaul.payKill(run, enemy, bosses, guests, specials) : Math.round((bosses.includes(enemy.type) ? 35 : 2) * (run.route?.creditMult || 1)));
-    if (!enemy.meleeKill && !enemy.quietKill) { run.noise = 1.2; run.noiseAt = {x: enemy.x, y: enemy.y}; }
+    if (!enemy.meleeKill && !enemy.quietKill) { run.noise = 1.2*(trained('soft-soles')?tuning.noise:1); run.noiseAt = {x: enemy.x, y: enemy.y}; }
     if (globalThis.DFOverhaul) DFOverhaul.onBandKill(run, enemy);
     if (globalThis.DFArmory && (enemy.elite || bosses.includes(enemy.type)) && roll() < .28) {
       const collection = record.career.armory;
@@ -2257,6 +2330,9 @@ function step(dt) {
 function collectFieldDrops(dt, attract = false) {
   const operators = livingOps();
   run.drops = run.drops.filter(drop => {
+    if (trained('fetch') && run.p.hp>0 && distance(run.p,drop)<=tuning.fetch) {
+      const t=Math.min(1,dt*9);drop.x+=(run.p.x-drop.x)*t;drop.y+=(run.p.y-drop.y)*t;
+    }
     const reach = drop.power ? 29 : 27;
     const eligible = drop.heal ? operators.filter(op=>op.p.hp<op.p.max) : operators;
     const op = attract ? eligible[0] : eligible.find(actor=>distance(actor.p,drop)<=reach);
@@ -2270,6 +2346,7 @@ function collectFieldDrops(dt, attract = false) {
       return false;
     }
     if (!op) return true;
+    if (drop.ammoPack) {run.stock.c++;return false;}
     if (drop.heal) {
       const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
       op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
@@ -2340,7 +2417,7 @@ function enterFieldExit() {
 
 function bankClearBonus() {
   if (run.paidClearWave === run.wave) return;
-  changeCredits(DFOverhaul.payClear(run));
+  changeCredits(DFOverhaul.payClear(run)+(run.route?.mimicFight?72:0));
   run.paidClearWave = run.wave;
 }
 
@@ -2500,11 +2577,11 @@ function drawBattlefield() {
   }
   for (const ring of run.blastRings) {
     const fade = ring.life/.36;
-    glow(ring.x,ring.y,48+(1-fade)*75,'#ff953d'+Math.round(fade*165).toString(16).padStart(2,'0'));
-    ctx.strokeStyle = '#ffd687'+Math.round(fade*210).toString(16).padStart(2,'0');
+    glow(ring.x,ring.y,(ring.radius || 123)*(.4+(1-fade)*.6),(ring.color || '#ff953d')+Math.round(fade*165).toString(16).padStart(2,'0'));
+    ctx.strokeStyle = (ring.color || '#ffd687')+Math.round(fade*210).toString(16).padStart(2,'0');
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(ring.x,ring.y,24+(1-fade)*95,0,TAU);
+    ctx.arc(ring.x,ring.y,(ring.radius || 119)*(.2+(1-fade)*.8),0,TAU);
     ctx.stroke();
   }
 }
@@ -2518,12 +2595,14 @@ function updateHud() {
   paintHud();
 }
 
-const fieldOverloads = {
-  0:'Dead Air stuns enemies already on the field for 3 seconds.',
-  1:'Feedback is unfinished. It spends the charge without adding the planned chain lightning.',
-  2:'Blackout is unfinished. It spends the charge without adding the planned stealth or melee finisher.',
-  3:'Last Stand adds 40 reserve rounds and prevents normal incoming damage for 8 seconds.'
-};
+function describeOverload() {
+  switch (run.hero) {
+    case 0:return `Dead air stuns the field for ${trained('long-timeout')?4.5:3} s. Stunned enemies take double damage.`;
+    case 1:return `Feedback chains every shot for ${trained('long-feedback')?10:8} s.`;
+    case 2:return `Blackout hides you for ${trained('long-night')?8:6} s. Melee executes on contact.`;
+    case 3:return `Last stand grants invulnerability, unlimited ammo and double fire rate for ${trained('long-shift')?10:8} s.`;
+  }
+}
 
 function paintEquipmentIcon(button,name,key,amount) {
   const signature = `${name}:${key}:${amount ?? ''}`;
@@ -2654,8 +2733,8 @@ function paintHud() {
     run.cacheReceiptUntil > run.elapsed ? `Signal Cache · +${run.route.cache} credits` : '';
   if ($('airdropNotice').textContent !== notice) $('airdropNotice').textContent = notice;
   const overload = $('touchOverload');
-  const active = run.overload && run.overloadTime>0 && [0,3].includes(run.hero);
-  const ready = [0,3].includes(run.hero) && run.meter>=DFArmory.combo.meterFull;
+  const active = run.overload && run.overloadTime>0;
+  const ready = run.meter>=DFArmory.combo.meterFull;
   overload.hidden = wave < 4 || (!active && !ready);
   overload.disabled = !!active || DFNet.role==='guest';
   overload.textContent = active ? `${run.overload.name} · ${Math.ceil(run.overloadTime)}s` : 'T · Overload ready';
@@ -3140,7 +3219,12 @@ function drawEnemy(enemy) {
   const boss = bosses.includes(type);
   if (specials.includes(type)) glow(x,y,r*2.5,type === 'volt' ? '#ffdc634c' : '#ff94b350');
   if (boss) glow(x,y,90,enemy.recovery > 0 ? '#ffd59480' : '#9475fa64');
-  if (enemy.elite && DFWaves.elites[enemy.elite]) glow(x,y,r*2.4,DFWaves.elites[enemy.elite].color+'99');
+  if (enemy.elite && DFWaves.elites[enemy.elite]) {
+    glow(x,y,r*2.4,DFWaves.elites[enemy.elite].color+'99');
+    if (distance(enemy,run.p) <= (trained('scouting-report')?520:260)) {
+      ctx.save();ctx.fillStyle='#ffe394';ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillText('◆',x,y-r*2-9);ctx.restore();
+    }
+  }
   if (type === 'shade' && run?.flicker > 0 && livingOps().every(op => distance(enemy, op.p) > 170)) return;
   ctx.save();
   ctx.translate(x,y);
@@ -3313,7 +3397,13 @@ function drawPlayer(op) {
   ctx.translate(p.x,p.y);
   const flickering = op.invuln && Math.floor(animation*21)%2;
   ctx.globalAlpha = op.dead ? .35 : flickering ? .52 : 1;
+  const concealed=op.hidden || (run?.overload?.name==='Blackout' && op.hero===run.hero);
+  if (concealed) ctx.globalAlpha*=.55;
   dot(-3,8,20,'#0a0b09a0');
+  if (op.slingCharge>0) {
+    ctx.strokeStyle='#a3edff';ctx.lineWidth=2;ctx.beginPath();
+    ctx.arc(0,1,25,-Math.PI/2,-Math.PI/2+TAU*op.slingCharge/tuning.chargeTime);ctx.stroke();
+  }
   const index = op.hero ?? (mode === 'title' || mode === 'dead' ? selectedHero : run.hero);
   ctx.save();
   ctx.scale(Math.cos(p.angle) < 0 ? -1 : 1,1);
@@ -3339,7 +3429,10 @@ function drawPlayer(op) {
     pistolArt = DFArt.draw(ctx, 'wpn.pistol.held', 0, 0, {scale:length/32});
     ctx.restore();
   }
-  if (!pistolArt) {
+  if (DFCharacters.guns[weaponName]) {
+    ctx.save();ctx.translate(mount,3);ctx.scale(.62,.62);ctx.translate(-10,-13);
+    drawSignatureIcon(ctx,weapons[weaponName].style);ctx.restore();
+  } else if (!pistolArt) {
     block(ctx,mount,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
   }
   if (op.flash) {
@@ -3382,6 +3475,9 @@ function paintHero(surface,id) {
     plate(-12,-18,24,21,'#d5a078','#f0c19a','#86573f');
     plate(-14,-25,28,12,'#a62f37','#d85a56','#50252a');
     facet([[-8,-24],[7,-24],[11,-14],[-10,-14]],'#f1e9d6');
+    // Relay Rats cap badge, ears over a diamond.
+    facet([[-5,-20],[0,-23],[5,-20],[0,-16]],'#235754');
+    disc(-2,-22,1.4,1.3,'#235754');disc(2,-22,1.4,1.3,'#235754');
     facet([[-13,-15],[16,-15],[19,-11],[5,-9],[-14,-11]],'#ce514d');
     eyes(4.6,-6);
     facet([[-8,-9],[-3,-7],[-3,-5],[-8,-7]],'#3a2e29');
@@ -3397,20 +3493,21 @@ function paintHero(surface,id) {
   if (id === 1) {
     plate(-11,17,9,8,'#62402e','#947254','#362822');
     plate(2,17,9,8,'#62402e','#947254','#362822');
-    plate(-13,3,26,17,'#bc501f','#ed8a37','#71381f');
+    plate(-13,3,26,12,'#297874','#63bbb1','#21484b');
     for (const side of [-1,1]) disc(side*14,11,5,4.4,'#69442e');
     const shell = [[-14,-20],[-7,-26],[7,-26],[16,-20],[20,-10],[18,1],[11,8],[-10,8],[-19,0],[-20,-10]];
-    facet(shell,'#72341c');
-    facet([[-14,-19],[-7,-25],[7,-25],[16,-18],[18,-10],[16,0],[11,6],[-10,6],[-17,-1],[-18,-10]],'#f18a37');
-    facet([[-14,-19],[-7,-25],[7,-25],[12,-21],[5,-18],[-7,-19],[-16,-9],[-18,-10]],'#ffb55d');
-    facet([[16,-18],[18,-10],[16,0],[11,6],[3,6],[11,-1],[13,-14]],'#c95a24');
+    facet(shell,'#24484b');
+    facet([[-14,-19],[-7,-25],[7,-25],[16,-18],[18,-10],[16,0],[11,6],[-10,6],[-17,-1],[-18,-10]],'#4e948f');
+    facet([[-14,-19],[-7,-25],[7,-25],[12,-21],[5,-18],[-7,-19],[-16,-9],[-18,-10]],'#9ad5bd');
+    facet([[16,-18],[18,-10],[16,0],[11,6],[3,6],[11,-1],[13,-14]],'#36716d');
     disc(0,-8,12,13,'#803b24');
     disc(0,-7,9.6,10,'#e9b18b');
     facet([[-7,-14],[-2,-16],[6,-14],[4,-9],[0,-12],[-3,-10]],'#553327');
     eyes(3.7,-7);
     disc(0,-2,2.3,1.25,'#a45643');
     surface.fillStyle = '#f4c88f';
-    surface.fillRect(-.7,7,1.4,11);
+    surface.fillRect(-4,5,1,7);surface.fillRect(3,5,1,6);
+    facet([[7,9],[10,7],[13,9],[10,12]],'#f5d570');
     return;
   }
 
@@ -3445,7 +3542,7 @@ function paintHero(surface,id) {
 
   plate(-16,15,32,10,'#26374d','#52617a','#151d2b');
   disc(0,11,22,14,'#795848');
-  plate(-19,3,38,16,'#e3ddcc','#fff4df','#9b9186');
+  plate(-19,3,38,16,'#98beae','#c3dcc9','#547c71');
   for (const side of [-1,1]) {
     disc(side*19,10,4.8,6.2,'#e1a681');
     disc(side*15,-8,3.7,5,'#ca8b69');
@@ -3454,7 +3551,7 @@ function paintHero(surface,id) {
   facet([[-15,-17],[-13,-24],[-3,-25],[7,-23],[13,-24],[16,-19],[14,-12],[10,-18],[-1,-18],[-8,-16]],'#69452f');
   for (const side of [-1,1]) {
     const x = side*6.1;
-    plate(x-5,-12,10,8,'#30343a','#4f5357','#232529');
+    facet([[x-5,-12],[x+4,-12],[x+5.5,-9],[x+3,-5],[x-3,-5],[x-6,-9]],'#304249');
     disc(x,-8.2,3.7,2.65,'#f7e6cf');
     disc(x+.2,-8.4,1.45,2,'#272329');
   }
@@ -3462,11 +3559,21 @@ function paintHero(surface,id) {
   surface.fillRect(-2,-9.5,4,1.9);
   disc(0,-1.5,4.5,1.9,'#743f35');
   disc(0,2,4.7,2.2,'#86523c');
-  facet([[-3,4],[3,4],[2.3,9],[5,16],[0,19],[-5,16],[-2.3,9]],'#3f679f');
+  facet([[-3,4],[3,4],[2.3,9],[5,16],[0,19],[-5,16],[-2.3,9]],'#ab4756');
+  for(const y of [8,12,16]) facet([[-2,y],[1,y-1],[2,y],[-1,y+2]],'#f1ca67');
+  facet([[5,4],[8,12],[14,4],[10,14],[7,14]],'#34595c');
+  surface.fillStyle='#f4ead0';surface.fillRect(6,13,8,5);
+  surface.font='2px monospace';surface.fillStyle='#293b38';surface.fillText('MACK',6,15);surface.fillText('SALES',6,17);
 }
 
 function drawShot(b) {
   const style = b.style || 'slug';
+  if (style==='bone') {
+    ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.dy,b.dx)+animation*8);ctx.scale((b.radius||8)/20,(b.radius||8)/20);
+    ctx.translate(-32,-16);drawSignatureIcon(ctx,'bone');ctx.restore();return;
+  }
+  if (style==='fastball') {dot(b.x,b.y,5,'#fff0d2');line(b.x-2,b.y-3,b.x+2,b.y+3,'#9c423e',1.5);return;}
+  if (style==='sling') {glow(b.x,b.y,9,b.color);dot(b.x,b.y,3,'#c7f7ff');return;}
   if (style === 'shell') {
     glow(b.x, b.y, 14, b.color);
     dot(b.x, b.y, 4.5, '#fff3d4');
@@ -3554,6 +3661,11 @@ function draw() {
     drawBattlefield();
     drawThrowables();
     for (const drop of run.drops) {
+      if (drop.ammoPack) {
+        block(ctx,drop.x-9,drop.y-5,18,11,'#557464','#c8d7b1','#374d47',2);
+        for (const dx of [-4,0,4]) line(drop.x+dx,drop.y-3,drop.x+dx,drop.y+1,'#ffe08c',2);
+        continue;
+      }
       if (drop.power) {
         const {color,glyph} = powers[drop.power];
         glow(drop.x,drop.y,36,color+'64');
@@ -3590,6 +3702,11 @@ function draw() {
       }
     }
     run.enemies.forEach(drawEnemy);
+    for (const arc of run.arcs||[]) {
+      line(arc.x,arc.y,(arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,'#9de7ff',2);
+      line((arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,arc.toX,arc.toY,'#c1faff',2);
+    }
+    if (run.dog) drawCompanion(run.dog,run.hero===2);
     for (const b of run.bullets) drawShot(b);
     for (const pt of run.particles) {
       ctx.globalAlpha = clamp(pt.life*3,0,1);
@@ -4013,7 +4130,7 @@ function publishShell() {
   DFNet.send({
     t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
-    visit:run.visit, cards:run.cards, god:run.god, practice:run.practice,
+    visit:run.visit, tree:run.tree, cards:run.cards, god:run.god, practice:run.practice,
     squad:run.squad.map(op => ({
       slot:op.slot, hero:op.hero, x:op.p.x, y:op.p.y, hp:op.p.hp, max:op.p.max,
       speed:op.p.speed, angle:op.p.angle, ammo:op.ammo, dead:op.dead, down:op.down
@@ -4029,10 +4146,10 @@ function publishMotion() {
   DFNet.send({
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
     shots:run.fightStats?.shots, left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
-    radio:currentRadio(), spawnWarning:run.spawnWarning, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
+    dog:run.dog,arcs:run.arcs || [],radio:currentRadio(), spawnWarning:run.spawnWarning, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
-      ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
+      hidden:!!op.hidden,slingCharge:op.slingCharge,ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
     })),
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
@@ -4044,9 +4161,9 @@ function publishMotion() {
     combatCues:run.combatCues || [],
     dropsIncoming:run.dropsIncoming || [], airdropNotice:run.airdropNotice, cacheReceiptUntil:run.cacheReceiptUntil, cacheCredits:run.route.cache,
     fuses:(run.fuses || []).map(({x,y,fuse,duration,radius})=>({x,y,fuse,duration,radius})),
-    bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug'})),
+    bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug',radius:bullet.radius})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
-    drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal, power:drop.power || null})),
+    drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal, ammoPack:!!drop.ammoPack, power:drop.power || null})),
     barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent})),
     hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || [], pits:run.pits || [], bolt:run.bolt || null, weather:run.weather || 'clear'}
   });
@@ -4066,7 +4183,7 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    hero:msg.hero, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
+    hero:msg.hero, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
@@ -4094,7 +4211,7 @@ function applyMotion(msg) {
     const op = run.squad[index];
     if (!op) return;
     Object.assign(op.p, {x:snap.x, y:snap.y, hp:snap.hp, angle:snap.angle});
-    Object.assign(op, {ammo:snap.ammo, reload:snap.reload, dead:snap.dead, down:snap.down, flash:snap.flash, invuln:snap.invuln, powers:snap.powers});
+    Object.assign(op, {hidden:!!snap.hidden,slingCharge:snap.slingCharge,ammo:snap.ammo, reload:snap.reload, dead:snap.dead, down:snap.down, flash:snap.flash, invuln:snap.invuln, powers:snap.powers});
   });
   run.p = run.squad[0].p;
   run.powers = run.squad[0].powers;
@@ -4115,6 +4232,7 @@ function applyMotion(msg) {
   run.meter = msg.meter;
   run.overload = msg.overload;
   run.overloadTime = msg.overloadTime;
+  run.dog=msg.dog;run.arcs=msg.arcs;
   run.spawnWarning = msg.spawnWarning || null;
   run.visit = msg.visit || null;
   if (msg.score != null) run.score = msg.score;

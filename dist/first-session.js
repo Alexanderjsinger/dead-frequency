@@ -10,10 +10,14 @@ function trackCombat(key,amount=1) {
   run.runStats[key] += amount;
 }
 
-function hurtEnemy(enemy,damage,shot) {
+function hurtEnemy(enemy,damage,shot,deadAirMultiplier=2) {
+  damage*=shot?.ambush || 1;
+  if (enemy.elite && trained('scouting-report') && shot?.owner!==1) damage*=tuning.eliteDamage;
+  if (run.overload?.name==='Dead air' && enemy.stun>0) damage*=deadAirMultiplier;
   const lost = Math.min(Math.max(0,enemy.hp),Math.max(0,damage));
   enemy.hp -= damage;
   if (!lost) return;
+  if (enemy.hp<=0 && enemy.elite && shot?.closer && trained('deal-closed')) enemy.dealOwner=shot.owner;
   trackCombat('dealt',lost);
   if (shot && !shot.hit) {
     shot.hit = true;
@@ -82,16 +86,19 @@ function refreshRoster() {
     const checkpoint = checkpointFor(id);
     const depth = Math.max(profile.best,checkpoint?.wave || 0);
     button.querySelector('.operator-progress').textContent = depth || profile.xp || profile.credits || sessionSave.careerMenuUnlocked ?
-      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : '';
+      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : id===3?'Recommended for a first run':'';
     button.setAttribute('aria-pressed',String(id===selectedHero));
   }
   if (mode !== 'title') return;
+  if (treeLab) $('eyebrow').textContent='TREE TEST · Separate practice careers';
   const checkpoint = checkpointFor();
   $('continueButton').hidden = true;
   $('newRun').hidden = !checkpoint || playMode==='join';
   $('secondaryActions').hidden = $('newRun').hidden;
   $('newRun').textContent = 'New run';
   $('careerMenu').hidden = !sessionSave.careerMenuUnlocked;
+  const points=rankAt(record.xp)-1-Object.values(record.career.tree).reduce((n,v)=>n+v,0);
+  if ($('bunkerButton')) $('bunkerButton').textContent=points && !checkpoint ? 'Bunker · '+points+' Growth point'+(points===1?'':'s') : 'Bunker';
   $('records').textContent = sessionSave.careerMenuUnlocked ? careerLine() : '';
   $('action').textContent = playMode === 'join' ? 'Waiting on host' : practiceSettings() ? 'Start practice' : checkpoint ? 'Continue' :
     playMode === 'duo' ? 'Play local duo' : playMode === 'link' ? 'Start linked run' : 'Play Solo';
@@ -103,6 +110,7 @@ function resumeOperator() {
   selectCareer(selectedHero);
   run = DFOverhaul.restore(snap,makeOperator,W);
   run.rng = makeRng(run.seed);
+  run.tree = snap.tree || {...record.career.tree};
   run._vitals = record.career.vitals;
   run.meleeOwned = DFOverhaul.ownedBlades([...run.meleeOwned,...record.career.armory.owned]);
   setLoadout(run,snap.loadout ?? record.career.loadout);
@@ -136,6 +144,7 @@ function showBunker(fromDebrief = false) {
   selectCareer(selectedHero);
   bunkerTab = 'guns';
   $('bunkerCatalog').checked = false;
+  if (treeLab && !checkpointFor()) bunkerTab = 'growth';
   const action = checkpointFor() ? 'Continue run' : 'Go again';
   screen('bunker',heroes[selectedHero].name,'Bunker',
     fromDebrief ? 'Keep playing or spend credits on permanent upgrades.' : 'Gear and credits belong to '+heroes[selectedHero].name+'.', action);
@@ -295,8 +304,11 @@ function magazineReadout() {
 }
 
 function refreshShopStatus(isBunker = false) {
-  const baseHp = 100 + Math.min(5,Math.floor(record.total/25))*5 + (rankAt(record.xp)>=4?12:0);
-  const hp = isBunker ? `${Math.round(baseHp*(1+(record.career.vitals.vitality || 0)*.05))} starting` :
+  const baseHp = 100 + Math.min(5,Math.floor(record.total/25))*5;
+  const vitalHp=Math.round(baseHp*(1+(record.career.vitals.vitality || 0)*.05));
+  const scout=record.career.loadout.cards.includes('scout') ? [0,10,12,15][DF.artifactRank(record.career,'scout')] : 0;
+  const coat=selectedHero===2 && record.career.tree.equipment>=2 ? Math.round(vitalHp*(tuning.coat-1)) : 0;
+  const hp = isBunker ? (vitalHp+Math.max(scout,coat))+' starting' :
     run.squad.map(op=>`${Math.ceil(op.p.hp)}/${op.p.max}`).join(' · ');
   const loadout = isBunker ? record.career.loadout : {...run.loadout,melee:run.meleeId};
   const stock = isBunker ? `${record.career.armory.owned.length} unlocked` :
@@ -312,6 +324,7 @@ function refreshShopStatus(isBunker = false) {
 
 let bunkerTab = 'guns';
 function renderBunkerOffers() {
+  if (bunkerTab==='growth') { renderGrowth(); return; }
   const career = record.career;
   const stock = career.armory.owned;
   const equip = (slot,id) => { career.loadout[slot] = id; };
@@ -428,7 +441,7 @@ function renderSessionExtras(next) {
   if (next==='pause') {
     showMetrics($('pauseMetrics'),[['Credits',record.credits],['Score',liveScore().toLocaleString()],
       ['Career level',rankAt(record.xp)],['Overload',`${Math.floor(run.meter || 0)} / ${DFArmory.combo.meterFull}`]]);
-    $('overloadHelp').textContent = `Kills fill the ${DFArmory.combo.meterFull}-point meter. ${fieldOverloads[run.hero]}`;
+    $('overloadHelp').textContent = `Kills fill the ${DFArmory.combo.meterFull}-point meter. ${describeOverload()}`;
     const {spec,blocked} = DFOverhaul.resupplyStatus(run,record);
     $('airdropHelp').textContent = `Buy ${spec.rounds} reserve rounds for ${spec.cost} credits. They arrive in ${spec.delay}s and top up loaded magazines. ${blocked || 'Ready to call.'}`;
   }
@@ -619,7 +632,7 @@ function closeKit() {
 function renderKit() {
   const career = ['title','bunker'].includes(mode);
   const pauseKit = mode === 'pause';
-  const owned = career ? record.career.armory.owned : [...run.owned];
+  const owned = career ? growthInventory(record,selectedHero) : [...run.owned];
   const slots = career ? record.career.loadout : run.loadout;
   $('kitScope').textContent = career ? `${heroes[selectedHero].name} · Next deployment` : 'Current run';
   $('kitTitle').textContent = career ? 'Starting loadout' : 'Field loadout';
@@ -698,6 +711,9 @@ function renderKit() {
       slots[kitTab] = name;
       if (!career && !equippedGuns(run).includes(run.weapon)) equipWeapon(name || run.loadout.sidearm);
     };
+    const design=DFCharacters.roster[career ? selectedHero : run.hero];
+    const sig=design.branches.weapon.title;
+    if (kitTab===design.slot && owned.includes(sig)) add(sig,'Signature weapon · upgrades in Growth',slots[kitTab]===sig,()=>apply(sig));
     for (const item of DFArmory.guns.filter(item=>item.slot===kitTab && owned.includes(item.id) && Object.hasOwn(weapons,item.id))) {
       add(item.id,item.trait,slots[kitTab]===item.id,()=>apply(item.id));
     }

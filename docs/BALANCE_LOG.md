@@ -5,6 +5,13 @@ One entry per tuning change or play test. Newest first. Keep entries short.
 Template:
 
 ```
+
+## 2026-11-29 · Signature Trees RC1
+
+The four operator trees use one point per level starting at level 2. The level-13 threshold is 18,000 XP. A 50-seed average-policy run of the playable simulation produced median wave 7 and 1,178 XP per run. Dividing the threshold by that median gives 15.3 runs. At the critique's 915-XP wave-6 reference, the same threshold takes 19.7 runs. Both are estimates for player testing.
+
+The previous 14,300-XP candidate implied 12.1 median simulated runs. The final curve keeps early thresholds and spreads the last six levels. All three difficulty models passed the existing targets. A signature's damage and projectile upgrades come from its own branch. [Verification details](QA_SIGNATURE_TREES_RC1.md)
+
 ## YYYY-MM-DD · Phase N · short title
 Changed: <knob> <old> → <new> (file)
 Why: <what the test or report showed>

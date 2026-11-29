@@ -536,3 +536,16 @@ body[data-screen=armory]:has(#routeFromArmory[hidden]) #action{background:linear
 .wave-readout #depthUnit{display:inline;color:inherit}
 .route-graph[data-region="midnight pizza"]{background:linear-gradient(#111c191a,#0b100d33),url("art/midnight-pizza-survey.jpg") center/cover #263131}
 .route-graph[data-region="rail depot"]{background:linear-gradient(#111c191a,#0b100d33),url("art/rail-depot-survey.jpg") center/cover #263131}
+
+#shop:has(.growth-branch) {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.7rem; align-items:start}
+.growth-branch {min-width:0;padding:.65rem;border:1px solid #50695d;background:#111d1b}
+.growth-branch > small {color:#a7c7b7;letter-spacing:.08em}
+.growth-branch h3 {margin:.2rem 0 .7rem;color:#f6dfb3}
+#shop .growth-branch button {display:grid;gap:.23rem;width:100%;min-height:5rem;margin:.35rem 0;text-align:left;padding:.55rem;background:#172a25;border:1px solid #769a7f}
+#shop .growth-branch button:disabled {opacity:1;color:#c1c7be;background:#19201e;border-color:#37453e}
+#shop .growth-branch button small {color:#d1d6ce;line-height:1.25}
+#shop .growth-branch button span {color:#eac989;font-size:.82rem}
+#shop .growth-branch button:focus-visible {outline:2px solid #f8cf74;outline-offset:1px}
+#respecTree {grid-column:1/-1;justify-self:start}
+.nose-mark {position:absolute;right:-.35em;top:-.4em;background:#eadba9;border-radius:50%;font-size:.8rem}
+@media(max-width:650px){#shop:has(.growth-branch){grid-template-columns:1fr}.growth-branch{padding:.5rem}#shop .growth-branch button{min-height:3rem}}

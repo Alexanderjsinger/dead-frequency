@@ -33,3 +33,7 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 - Debug options require `?debug`. The `god`, `wave`, `boss`, `elite`, `cycle`, `route` and `nohazard` options open a temporary practice run. It never writes career progress, scores or a checkpoint. `seed` alone keeps the normal save flow for reproducible tests.
 - The HUD overlay is the first stop for performance questions: if a frame is slow, it shows whether update or draw is the cause before anyone optimizes.
 - Keep flags combinable. `?autostart&debug&seed=7&wave=19&hud&hitbox` should just work.
+
+## Character tree test careers
+
+Append `?tree-test` to open four level-13 sandbox careers. Select an operator and open **Bunker → Growth** to allocate points. Reloading preserves sandbox choices. A plain URL opens normal career storage. Daily broadcasts always use a temporary career.

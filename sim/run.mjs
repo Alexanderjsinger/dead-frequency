@@ -1,6 +1,7 @@
 // Headless balance runs. Writes reports/sim-<date>.json and reports/sim.html.
 // Usage: node sim/run.mjs --runs=50 --policy=average|cautious|aggressive
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRun} from './headless.mjs';
@@ -90,7 +91,7 @@ function one(seed) {
     }
   }
   const run = sandbox.DFSim.run;
-  return {seed, wave: run.wave, credits:run.creditsEarned, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
+  return {seed, xp:vm.runInContext("record.xp-run.startXp",sandbox), wave: run.wave, credits:run.creditsEarned, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
 }
 
 const results = seeds.map(one);

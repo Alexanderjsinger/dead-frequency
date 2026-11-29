@@ -8,19 +8,21 @@
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=first-session-polish-rc1">
-<script src="data/waves.js?v=first-session-polish-rc1" defer></script>
-<script src="data/armory.js?v=first-session-polish-rc1" defer></script>
-<script src="data/rooms.js?v=first-session-polish-rc1" defer></script>
-<script src="overhaul.js?v=first-session-polish-rc1" defer></script>
-<script src="field-systems.js?v=first-session-polish-rc1" defer></script>
-<script src="terrain.js?v=first-session-polish-rc1" defer></script>
-<script src="progression.js?v=first-session-polish-rc1" defer></script>
-<script src="net.js?v=first-session-polish-rc1" defer></script>
-<script src="session-store.js?v=first-session-polish-rc1" defer></script>
-<script src="first-session.js?v=first-session-polish-rc1" defer></script>
-<script src="art.js?v=first-session-polish-rc1" defer></script>
-<script src="game.js?v=first-session-polish-rc1" defer></script>
+<link rel="stylesheet" href="style.css?v=signature-trees-rc1">
+<script src="data/waves.js?v=signature-trees-rc1" defer></script>
+<script src="data/armory.js?v=signature-trees-rc1" defer></script>
+<script src="data/characters.js?v=signature-trees-rc1" defer></script>
+<script src="signature.js?v=signature-trees-rc1" defer></script>
+<script src="data/rooms.js?v=signature-trees-rc1" defer></script>
+<script src="overhaul.js?v=signature-trees-rc1" defer></script>
+<script src="field-systems.js?v=signature-trees-rc1" defer></script>
+<script src="terrain.js?v=signature-trees-rc1" defer></script>
+<script src="progression.js?v=signature-trees-rc1" defer></script>
+<script src="net.js?v=signature-trees-rc1" defer></script>
+<script src="session-store.js?v=signature-trees-rc1" defer></script>
+<script src="first-session.js?v=signature-trees-rc1" defer></script>
+<script src="art.js?v=signature-trees-rc1" defer></script>
+<script src="game.js?v=signature-trees-rc1" defer></script>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
@@ -142,9 +144,9 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <label id="catalogToggle" class="catalog-toggle" hidden><input type="checkbox" id="bunkerCatalog"> Show full catalogue</label>
 <div class="shop-tabs" id="bunkerTabs" role="group" aria-label="Bunker categories" hidden>
   <button data-category="guns">Guns</button><button data-category="blades">Blades</button>
-  <button data-category="vitals">Vitals</button><button data-category="cards">Artifacts</button>
+  <button data-category="growth">Growth</button><button data-category="vitals">Vitals</button><button data-category="cards">Artifacts</button>
 </div>
-<button type="button" id="bandOffer" hidden></button>
+<div id="bandOffer" class="session-actions band-picks" role="group" aria-label="Choose one free band" hidden></div>
 <div class="shop-tabs" id="shopTabs" role="group" aria-label="Shop categories">
   <button type="button" data-filter="kit">Field kit</button>
   <button type="button" data-filter="throwables">Throwables</button>
@@ -207,7 +209,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <header><div><h2 id="recordsHeading">Local leaderboard</h2><p>Top 10 completed runs on this browser.</p></div><button id="closeRecords" type="button">Close</button></header>
   <p id="scoreEmpty">Finish a run to record your first score.</p>
   <table><thead><tr><th scope="col">Rank</th><th scope="col">Survivor</th><th scope="col">Wave</th><th scope="col">Kills</th><th scope="col">Score</th></tr></thead><tbody id="scoreRows"></tbody></table>
-  <section><h3>Career perks</h3><p id="profileRank"></p><ul id="perkList"></ul></section>
+  <section><h3>Operator growth</h3><p id="profileRank"></p><ul id="perkList"></ul></section>
   <section><h3>Contracts</h3><ul id="contractList"></ul></section>
   <section><h3>Weapon mastery</h3><ul id="masteryList"></ul></section>
 </dialog>

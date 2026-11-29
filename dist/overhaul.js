@@ -125,7 +125,10 @@ const DFOverhaul = {
     const meter = DFArmory.combo?.meterPerKill || {base: 1, elite: 4, boss: 15, melee: 2};
     const gain = (enemy.bossPhase != null && enemy.maxHp > 200 ? meter.boss : enemy.elite ? meter.elite : meter.base) * (melee ? meter.melee : 1);
     const conduit = 1 + (run._vitals?.conduit || 0) * (DFArmory.vitals?.conduit?.perRank || 0);
-    run.meter = Math.min(DFArmory.combo?.meterFull || 60, (run.meter || 0) + gain * conduit);
+    const huddle=trained('huddle',run) && this.comboMult(run)>=3 ? tuning.huddle : 1;
+    const pep=trained('pep-talk',run) && run.p.hp<run.p.max*tuning.pepHealth ? tuning.pepGain : 1;
+    const pack=melee && trained('pack-sense',run) ? 3/meter.melee : 1;
+    run.meter = Math.min(DFArmory.combo.meterFull,run.meter+gain*conduit*huddle*pep*pack);
   },
 
   onHurt(run) {
@@ -134,11 +137,14 @@ const DFOverhaul = {
     run.comboKills = Math.max(0, (run.comboKills || 0) - drop * per);
   },
 
-  incoming(damage, run, op) {
+  incoming(damage, run, op, closeAttack=false) {
     let amount = damage;
-    if (run.cards?.foodfight) amount *= [1, .7, .65, .6][run.cards.foodfight] || 1;
-    if (run.overload?.name === 'Last stand') return 0;
-    if (run.cards?.resurrection && !run.resurrected && op.p.hp - amount <= 0) {
+    const reduction=!closeAttack && run.cards?.foodfight ? [1,.7,.65,.6][run.cards.foodfight] : 1;
+    const close=closeAttack && trained('thick-skin',run) && op.hero===run.hero;
+    amount*=Math.min(reduction,close?tuning.closeReduction:1);
+    if (run.overload?.name==='Last stand') {run.blockedDamage=(run.blockedDamage||0)+amount;return 0;}
+    if (amount>=op.p.hp+run.armor && barkRevive(op)) return 0;
+    if (run.cards?.resurrection && !run.resurrected && op.p.hp + run.armor - amount <= 0) {
       run.resurrected = true;
       op.p.hp = Math.max(1, Math.round(op.p.max * ([.5, .5, .6, .7][run.cards.resurrection] || .5)));
       op.invuln = 2;
@@ -160,7 +166,10 @@ const DFOverhaul = {
     }
     run.owned = new Set(career.armory.owned.filter(id => DFArmory.guns.some(gun => gun.id === id) || id === 'Service pistol'));
     run.owned.add('Service pistol');
-    const slot = career.loadout.primary || career.loadout.sidearm || 'Service pistol';
+    run.tree = {...career.tree};
+    const signature = DFCharacters.roster[run.hero].branches.weapon.title;
+    if (run.tree.weapon) run.owned.add(signature);
+    const slot = run.tree.weapon && Object.values(career.loadout).includes(signature) ? signature : career.loadout.primary || career.loadout.sidearm || 'Service pistol';
     if (run.owned.has(slot)) run.weapon = slot;
     run.meleeOwned = this.ownedBlades(career.armory.owned);
     run.meleeId = run.meleeOwned.includes(career.loadout.melee) ? career.loadout.melee : 'Combat knife';
@@ -189,6 +198,7 @@ const DFOverhaul = {
       run.reserve += Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]);
       for (const key of ['grenade','molotov','brick','stink']) run.throwStock[key] += [1,1,2][run.cards.packrat-1];
     }
+    applyStartingTalents(run);
     run.scoreMult = 1;
     run.dog = run.cards.goodboy ? {hp: 40, x: run.p.x, y: run.p.y} : null;
     run.log = {seed: run.seed, waves: []};
@@ -197,8 +207,10 @@ const DFOverhaul = {
   act(run, dt, living) {
     run.heatLock = Math.max(0, (run.heatLock || 0) - dt);
     if (!run.heatLock) run.heat = Math.max(0, (run.heat || 0) - dt * 18);
-    if ((run.overloadTime || 0) > 0) run.overloadTime -= dt;
-    else run.overload = null;
+    if (run.overload) {
+      run.overloadTime-=dt;
+      if (run.overloadTime<=0) finishOverload(run);
+    }
     if (run.cards?.steppedinit && living[0]) {
       const drain = [0, .5, .5, .4][run.cards.steppedinit] || .5;
       if (living[0].p.hp > living[0].p.max * .25) living[0].p.hp = Math.max(living[0].p.max * .25, living[0].p.hp - drain * dt);
@@ -210,6 +222,7 @@ const DFOverhaul = {
       }
     }
     if (run.dog && living[0]) {
+      if (run.hero===2 && !run.radioMemory?.counts?.stray) reactOnRadio('stray');
       const dx = living[0].p.x - run.dog.x;
       const dy = living[0].p.y - run.dog.y;
       run.dog.x += dx * Math.min(1, dt * 3);
@@ -247,7 +260,7 @@ const DFOverhaul = {
       run.noise -= dt;
       const player = living[0]?.p;
       for (const enemy of run.enemies) {
-        if (enemy.hp <= 0 || enemy.speed >= 160) continue;
+        if (enemy.hp <= 0 || enemy.stun>0 || enemy.speed >= 160) continue;
         const dx = run.noiseAt.x - enemy.x;
         const dy = run.noiseAt.y - enemy.y;
         const len = Math.hypot(dx, dy) || 1;
@@ -265,6 +278,11 @@ const DFOverhaul = {
       run.meleeFuel = Math.max(0,run.meleeFuel-(blade.fuelCost || 8));
       run.noise = .4;
       run.noiseAt = op.p;
+    }
+    if (run.overload?.name==='Blackout' && trained('pounce',run) && op.hero===run.hero) {
+      const closest=enemies.filter(e=>e.hp>0 && distance(e,op.p)<=tuning.pounce+blade.reach && clearShot(op.p,e))
+        .sort((a,b)=>distance(a,op.p)-distance(b,op.p))[0];
+      if (closest) pushAlong(op.p,Math.atan2(closest.y-op.p.y,closest.x-op.p.x),Math.min(tuning.pounce,Math.max(0,distance(op.p,closest)-closest.r-op.p.r)));
     }
     op.meleeWait = blade.rate;
     const p = op.p;
@@ -287,11 +305,11 @@ const DFOverhaul = {
       const flank = Math.atan2(p.y-enemy.y,p.x-enemy.x);
       const shield = shieldBlocks(enemy,{dx:enemy.x-p.x,dy:enemy.y-p.y});
       const staggered = enemy.stun > 0 || enemy.hit > 0;
-      if (shield && !blade.breaksShield) { combatCue('block',enemy,flank); continue; }
-      const execute = !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
+      if (shield && !blade.breaksShield && run.overload?.name!=='Blackout') { combatCue('block',enemy,flank); continue; }
+      const execute = run.overload?.name==='Blackout' || !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
         enemy.hp <= blade.damage*1.5));
       const recovery = boss && enemy.recovery > 0 ? 1.6 : 1;
-      hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08));
+      hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08),null,trained('sudden-death',run)?3:2);
       if (!boss) {
         enemy.stun = Math.max(enemy.stun || 0,blade.stun ?? .23);
         if (blade.bleed) enemy.bleed = Math.max(enemy.bleed || 0,blade.bleed);
@@ -324,11 +342,14 @@ const DFOverhaul = {
     const spec = DFArmory.overloads?.[run.hero] || DFArmory.overloads?.[0];
     run.meter = 0;
     run.overload = spec;
-    run.overloadTime = spec?.name === 'Feedback' ? 8 : spec?.name === 'Blackout' ? 6 : spec?.name === 'Last stand' ? 8 : 3;
+    run.overloadTime = {Feedback:trained('long-feedback',run)?tuning.feedback:8,
+      Blackout:trained('long-night',run)?tuning.blackout:6,'Last stand':trained('long-shift',run)?tuning.lastStand:8,
+      'Dead air':trained('long-timeout',run)?tuning.timeout:3}[spec.name];
+    run.blockedDamage=0;
     if (spec?.name === 'Dead air') {
-      for (const enemy of run.enemies) if (enemy.hp > 0) enemy.stun = Math.max(enemy.stun || 0, 3);
+      for (const enemy of run.enemies) if (enemy.hp > 0) enemy.stun = Math.max(enemy.stun || 0, run.overloadTime);
     }
-    if (spec?.name === 'Last stand') run.reserve += 40;
+    if (spec.name==='Last stand') for (const op of run.squad) { op.ammo=run.mag;op.reload=0; }
   },
 
   landDrop(run, drop, living) {
@@ -436,21 +457,27 @@ const DFOverhaul = {
       const family = families[Math.abs(run.seed + run.wave * 3) % families.length];
       run.bandOffer = family;
     }
+    if (run.treeState?.bandWave===run.wave) run.bandOffer=null;
     if (!run.resumingOutpost && !run.pendingFight) this.pushLog(run, record);
     this.saveCheckpoint(run, record);
   },
 
-  takeBand(run) {
+  takeBand(run,choice=run.bandOffer) {
     if (!run.bandOffer) return;
     run.bands = run.bands || [];
-    if (!run.bands.includes(run.bandOffer)) run.bands.push(run.bandOffer);
+    if (!bandChoices(run).includes(choice)) return;
+    run.treeState ||= {};
+    run.treeState.bandWave=run.wave;
+    run.treeState.bandBiome=Math.floor((run.wave-1)/5);
+    if (!run.bands.includes(choice)) run.bands.push(choice);
+    else run.armor=Math.min(60,run.armor+10);
     run.bandOffer = null;
   },
 
   saveCheckpoint(run, record) {
     if (globalThis.DF_HEADLESS || run.practice || run.god || run.daily) return;
     const snap = {
-      version: this.version,
+      version: this.version, tree:{...run.tree}, treeState:{...run.treeState},
       wave: run.wave,
       seed: run.seed,
       sector: run.sector,
@@ -526,7 +553,7 @@ const DFOverhaul = {
       squad.push(partner);
     }
     const run = {
-      hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
+      tree:snap.tree || {}, treeState:snap.treeState || {}, hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
       stock: {z: 0, x: 0, c: 0, ...snap.stock}, spent: snap.spent || 0, tripSpent: snap.tripSpent || 0, duoClears: snap.duoClears || 0,
       unlockedArtifact: snap.unlockedArtifact,
       startXp: snap.startXp, creditsEarned:snap.creditsEarned, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
@@ -768,6 +795,7 @@ const DFOverhaul = {
       const name = node.type === 'boss' && map.actStart === 1 ? 'Burning Bush' : this.nodeKinds[node.type].name;
       marker.className = 'route-node';
       marker.dataset.kind = node.type;
+      const safe=safetyMark(run,node);
       marker.dataset.state = selectable ? 'open' : node.id === here ? 'current' : walked.has(node.id) ? 'visited' : 'closed';
       marker.style.left = `${x*100}%`;
       marker.style.top = `${y*100}%`;
@@ -778,9 +806,12 @@ const DFOverhaul = {
       ink.scale(2.5,2.5);
       this.drawNodeIcon(ink,12.8,12.8,node.type,selectable || walked.has(node.id));
       marker.append(icon);
+      if (selectable && safe) {
+        const paw=document.createElement('span');paw.className='nose-mark';paw.textContent='🐾';marker.append(paw);
+      }
       if (selectable) {
         marker.type = 'button';
-        marker.setAttribute('aria-label',cacheNode ? 'Continue to fight' : name);
+        marker.setAttribute('aria-label',cacheNode ? 'Continue to fight' : name+(safe?' · safe stop':''));
         marker.setAttribute('aria-pressed','false');
         const caption = document.createElement('span');
         caption.className = 'route-caption';
@@ -886,13 +917,18 @@ const DFOverhaul = {
   takeNode(run, node, onPick) {
     let kind = node.type;
     if (kind === 'random') {
-      const roll = ['fight', 'wild', 'treasure', 'merchant'];
-      const rng = typeof run.rng === 'function' ? run.rng() : Math.random();
-      kind = roll[Math.floor(rng * roll.length)];
+      kind=randomEncounter(run,node);
     }
     run.mapPath = [...(run.mapPath || []), node.id];
     const route = this.routeFor(kind);
-    if (node.type === 'random') route.unknown = true;
+    if (node.type==='random') {
+      route.unknown=true;
+      if (kind==='treasure' && run.wave>=5 && sessionSave.careerMenuUnlocked) {
+        route.mimic=mimicCache(run,node);
+        run.treeState ||= {};
+        run.treeState.randomCaches=(run.treeState.randomCaches||0)+1;
+      }
+    }
     if (run.wave === 3 && node.type === 'wild') {
       route.clearReward = 'Scout rifle';
       route.detail = 'Extra runners and a Warden · Clear for a Scout rifle and 32 rounds.';
