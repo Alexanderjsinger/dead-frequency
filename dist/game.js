@@ -167,7 +167,14 @@ function armFieldGuns() {
 armFieldGuns();
 const treeLab = !globalThis.DF_HEADLESS && new URLSearchParams(location.search).has('tree-test');
 if (treeLab) DFSessionStore.key = 'dead-frequency-tree-test-v1';
-const sessionSave = DFSessionStore.load(localStorage);
+const queryFlags=new URLSearchParams(location.search);
+const freshProfile=queryFlags.has('debug') && queryFlags.has('fresh');
+const scratch=new Map();
+const profileStorage=freshProfile ? {
+  getItem:key=>scratch.get(key) ?? null,
+  setItem:(key,value)=>scratch.set(key,value)
+} : localStorage;
+const sessionSave = DFSessionStore.load(profileStorage);
 if (treeLab) {
   sessionSave.careerMenuUnlocked = true;
   for (const slot of Object.values(sessionSave.operators)) slot.record.xp = Math.max(slot.record.xp,DFCharacters.xp.at(-1));
@@ -223,7 +230,7 @@ function changeCredits(amount) {
 
 function saveRecord() {
   if (['title','bunker'].includes(mode) && DFNet.role !== 'guest') {
-    DFSessionStore.commit(localStorage,sessionSave,selectedHero,record);
+    DFSessionStore.commit(profileStorage,sessionSave,selectedHero,record);
   }
 }
 
@@ -1201,7 +1208,7 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
     p.hp = 1;
     op.invuln = Math.max(4,21-run.elapsed);
     sessionSave.relayRescued = true;
-    if (!globalThis.DF_HEADLESS) DFSessionStore.update(localStorage,sessionSave,DFSessionStore.latest(localStorage,sessionSave));
+    if (!globalThis.DF_HEADLESS) DFSessionStore.update(profileStorage,sessionSave,DFSessionStore.latest(profileStorage,sessionSave));
     run.perkNotice = 'RELAY · Not yet. Move.';
     run.perkTime = 4;
   }
@@ -2431,12 +2438,12 @@ function bankBossCore() {
   record.career.cores++;
   record.career.bossReceipt=receipt;
   if (run.daily || run.practice || run.god || DFNet.role==='guest' || globalThis.DF_HEADLESS) return;
-  const saved=DFSessionStore.latest(localStorage,sessionSave);
+  const saved=DFSessionStore.latest(profileStorage,sessionSave);
   const bank=DFSessionStore.clone(saved.operators[run.hero].record);
   if (paid(bank.career)) return;
   bank.career.cores++;
   bank.career.bossReceipt=receipt;
-  DFSessionStore.commit(localStorage,sessionSave,run.hero,bank);
+  DFSessionStore.commit(profileStorage,sessionSave,run.hero,bank);
 }
 
 function bankClearBonus() {
@@ -2689,30 +2696,20 @@ function paintHud() {
   $('unsecured').hidden = !unsecured;
   $('unsecured').textContent = unsecured ? `${unsecured} unsecured` : '';
   const touchGuide = globalThis.matchMedia?.('(pointer:coarse)').matches;
-  const learned = Math.max(wave,record.best || 0);
-  const keysLine = [
-    'WASD move · Space fire', learned>=2 && 'Shift dodge · R reload', learned>=3 && 'V melee',
-    learned>=4 && 'F use · E select · G throw', learned>=5 && '1–3 equip · Q ammo · T Overload'
-  ].filter(Boolean).join(' · ');
-  const strip = $('learnedKeys');
-  if (strip.textContent!==keysLine) strip.textContent=keysLine;
-  strip.hidden = touchGuide;
-  const prompts = {
-    1:run.fightStats?.shots ? (touchGuide ? 'Drag on the arena to move' : 'WASD or arrows to move') :
-      (touchGuide ? 'Hold Fire to shoot' : 'Hold Space to fire'),
-    2:touchGuide ? 'Dodge when a Runner closes' : 'Shift to dodge',
-    3:touchGuide ? 'Melee a staggered enemy' : 'V finishes staggered enemies',
-    4:'Break line of sight against Spitters',
-    5:'Dodge sideways, then fire',
-    9:'Pumpkin Heads explode after they fall'
-  };
-  const coaching = !run.visit && run.elapsed-(run.roomStartedAt ?? run.elapsed) < 8;
-  $('combatPrompt').textContent = run.visit ? (run.visit.kind==='merchant' ? 'Approach the trader' : 'F · Open the cache') :
-    run.perkTime>0 && run.perkNotice?.startsWith('RELAY') ? run.perkNotice : coaching && !run.exit ? prompts[wave] || '' : '';
-  $('touchReload').hidden = wave < 2;
-  $('touchDodge').hidden = wave < 2;
-  $('touchMelee').hidden = wave < 3;
-  $('touchBarrel').hidden = wave < 4;
+  const seen=discoverControls();
+  const bindings={reload:'R reload',dodge:'Shift dodge',melee:'V melee',barrel:'F use',
+    'weapon-swap':'1–3 equip',throwable:'E select · G throw',overload:'T Overload',items:'Z/X/C supplies',airdrop:'Q ammo'};
+  $('learnedKeys').textContent=['WASD move · Space fire',...seen.map(id=>bindings[id]).filter(Boolean)].join(' · ');
+  $('learnedKeys').hidden=touchGuide;
+  const firstShot=wave===1 && !run.fightStats?.shots;
+  const teach=run.lesson?.until>run.elapsed ? run.lesson : null;
+  $('combatPrompt').textContent=run.visit ? (run.visit.kind==='merchant'?'Approach the trader':'F · Open the cache') :
+    run.perkTime>0 && run.perkNotice?.startsWith('RELAY') ? run.perkNotice :
+    teach ? (touchGuide ? ({reload:'Tap Reload',dodge:'Tap Dodge',melee:'Tap Melee',barrel:'Tap Use', 'weapon-swap':'Tap a gun on the belt', throwable:'Select a throwable, then tap Throw', overload:'Tap Overload', items:'Tap a supply on the belt', airdrop:'Tap the ammo drop to buy'})[teach.id] || teach.text : teach.text) :
+    firstShot ? (touchGuide?'Hold Fire to shoot':'Hold Space to fire') : wave===1 && run.elapsed<8 ? (touchGuide?'Drag the move stick':'WASD or arrows to move') : '';
+  for (const [button,id] of [['touchReload','reload'],['touchDodge','dodge'],['touchMelee','melee'],['touchBarrel','barrel']]) {
+    $(button).hidden=DFNet.role!=='guest' && !seen.includes(id);
+  }
   document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
   syncExitClock();
@@ -2743,14 +2740,14 @@ function paintHud() {
   $('combatSupplies').hidden = !carried;
   const secondary = throwables[run.secondary];
   const amount = run.throwStock[run.secondary];
-  $('secondaryControls').hidden = wave < 4 || !Object.values(run.throwStock).some(Boolean);
+  $('secondaryControls').hidden = !seen.includes('throwable') || !Object.values(run.throwStock).some(Boolean);
   if (!$('secondaryControls').hidden) paintEquipmentIcon($('secondaryCycle'),secondary.name,'E',amount);
   $('secondaryThrow').disabled = !amount;
 
   $('powers').textContent = squad.flatMap((op,index)=>Object.entries(op.powers || {}).filter(([,seconds])=>seconds>0)
     .map(([key,seconds])=>`${squad.length>1?'P'+(index+1)+' ':''}${powers[key].name} ${Math.ceil(seconds)}s`)).join(' · ');
   const ammoDrop = $('callAmmoDrop');
-  ammoDrop.hidden = wave < 3 || mode !== 'play' || !!(run.exit || run.visit) || DFNet.role === 'guest' || equippedGuns(run).every(hasUnlimitedReserve);
+  ammoDrop.hidden = !seen.includes('airdrop') || mode !== 'play' || !!(run.exit || run.visit) || DFNet.role === 'guest' || equippedGuns(run).every(hasUnlimitedReserve);
   if (!ammoDrop.hidden) {
     const {spec,blocked,remaining} = DFOverhaul.resupplyStatus(run,record);
     const exhausted = (run.resupplyCalls || 0) >= spec.limitPerWave;
@@ -2765,12 +2762,12 @@ function paintHud() {
   const overload = $('touchOverload');
   const active = run.overload && run.overloadTime>0;
   const ready = run.meter>=DFArmory.combo.meterFull;
-  overload.hidden = wave < 4 || (!active && !ready);
+  overload.hidden = !seen.includes('overload') || (!active && !ready);
   overload.disabled = !!active || DFNet.role==='guest';
   overload.textContent = active ? `${run.overload.name} · ${Math.ceil(run.overloadTime)}s` : 'T · Overload ready';
   $('loadout').hidden = mode!=='play' || run.visit || (
     $('belt').hidden && $('combatSupplies').hidden && $('secondaryControls').hidden && overload.hidden &&
-    !$('powers').textContent && !notice
+    ammoDrop.hidden && !$('powers').textContent && !notice
   );
 }
 
@@ -4151,7 +4148,7 @@ if (!globalThis.DF_HEADLESS) {
 }
 $('sound').onclick = () => {
   sound = !sound;
-  DFSessionStore.setSound(localStorage,sessionSave,sound);
+  DFSessionStore.setSound(profileStorage,sessionSave,sound);
   paintSound();
   if (sound) void unlockSound();
   else syncMenuMusic();

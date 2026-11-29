@@ -117,6 +117,7 @@ export function createRun(seedValue, options = {}) {
   const files = [
     'dist/data/waves.js',
     'dist/data/armory.js',
+    'dist/data/onboarding.js',
     'dist/data/characters.js',
     'dist/signature.js',
     'dist/data/rooms.js',

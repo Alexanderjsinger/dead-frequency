@@ -46,7 +46,7 @@ const DF = {
     return {bosses:0, wins:0, cyclesCleared:0, contracts:{}, style:'signal', relic:null, mastery:{},
       armory:{owned:['Service pistol','Combat knife'], tracks:{}, blueprints:[]},
       loadout:{sidearm:'Service pistol', primary:null, heavy:null, melee:'Combat knife', cards:[]},
-      tree:{ability:0,equipment:0,weapon:0}, coreMilestone:0,bossReceipt:null, commission:null, vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
+      tree:{ability:0,equipment:0,weapon:0}, seenControls:[],completedSessions:0,coreMilestone:0,bossReceipt:null, commission:null, vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
   },
   blankRecord() {
     return {best:0, total:0, credits:0, xp:0, scores:[], career:this.blankCareer()};
@@ -82,6 +82,9 @@ const DF = {
       career.bosses = Number.isSafeInteger(incoming.bosses) && incoming.bosses >= 0 ? incoming.bosses : 0;
       career.wins = Number.isSafeInteger(incoming.wins) && incoming.wins >= 0 ? incoming.wins : 0;
       career.cyclesCleared = Number.isSafeInteger(incoming.cyclesCleared) && incoming.cyclesCleared >= 0 ? incoming.cyclesCleared : career.wins;
+      career.seenControls=Array.isArray(incoming.seenControls) ? [...new Set(incoming.seenControls.filter(id=>typeof id==='string'))] : [];
+      career.completedSessions=Number.isSafeInteger(incoming.completedSessions) ? Math.max(0,incoming.completedSessions) :
+        (Array.isArray(incoming.runs)?incoming.runs.filter(row=>row?.finished).length:0);
       career.coreMilestone=Number.isSafeInteger(incoming.coreMilestone) && incoming.coreMilestone>=0 ? incoming.coreMilestone : Math.floor((incoming.bestDepth || 0)/5);
       career.cores = Number.isSafeInteger(incoming.cores) && incoming.cores >= 0 ? incoming.cores : 0;
       career.bestDepth = Number.isSafeInteger(incoming.bestDepth) && incoming.bestDepth >= 0 ? incoming.bestDepth : 0;
