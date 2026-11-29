@@ -586,3 +586,23 @@ body.combat-layout .radio-dock{min-height:0;order:2}
   body.duo-field.combat-layout .stage{height:auto;aspect-ratio:7/4}
   body.duo-field.combat-layout #arena{height:auto;aspect-ratio:7/4}
 }
+
+.operator-brief{display:flex;gap:.7rem;text-align:left;padding:.65rem;background:linear-gradient(110deg,#192c29,#131e22);border:1px solid #57726a;margin:.6rem 0}
+.operator-brief>.roster-portrait{width:54px;height:54px;flex:none}
+.operator-brief>div{min-width:0}
+.operator-brief strong{font-size:1.1rem;color:#f2dbad}
+.operator-brief p{font:400 .84rem/1.4 system-ui,sans-serif;margin:.25rem 0;color:#d7ded6}
+.operator-brief summary{cursor:pointer;font-size:.88rem;color:#a3dace}
+.operator-brief details p{padding-left:.5rem;border-left:2px solid #52766b}
+.operator-brief .build-plan{border-top:1px solid #3f5a50;padding-top:.4rem;color:#f2ead9}
+.build-chip{display:inline-flex;gap:4px;align-items:center;margin:.1rem .4rem .1rem 0}
+.build-chip canvas{width:40px;height:23px;pointer-events:none}
+.kit-choices button>canvas{width:52px;height:30px;pointer-events:none}
+#kitBrief{margin-top:0}
+@media(max-width:640px){
+ .operator-brief{padding:.5rem;gap:.5rem}
+ .operator-brief>.roster-portrait{width:42px;height:42px}
+ .operator-brief p{font-size:.8rem}
+}
+body[data-screen=outpost] #stationActions{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(820px,calc(100vw - 32px));padding:.5rem;z-index:10;background:#142018;border-top:1px solid #506452}
+body[data-screen=outpost] #intermission{padding-bottom:80px}

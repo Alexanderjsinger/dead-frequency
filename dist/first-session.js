@@ -98,6 +98,7 @@ function refreshRoster() {
     button.setAttribute('aria-pressed',String(id===selectedHero));
   }
   if (mode !== 'title') return;
+  showOperatorBrief($('operatorBrief'),selectedHero,record.career.tree);
   if (treeLab) $('eyebrow').textContent='TREE TEST · Separate practice careers';
   const checkpoint = checkpointFor();
   $('continueButton').hidden = true;
@@ -331,7 +332,15 @@ function refreshShopStatus(isBunker = false) {
     ...(!isBunker ? [['Ammo · loaded / reserve',magazineReadout()]] : []),
     ...(!isBunker && hasUnlimitedReserve() && !equippedGuns(run).every(hasUnlimitedReserve) ? [['Other guns’ reserve',run.reserve]] : []),
     [isBunker?'Cores':'Inventory', isBunker ? record.career.cores : stock,isBunker?'ui.core':null]]);
-  $('outpostSlots').textContent = loadoutSummary(loadout);
+  showOperatorBrief($('stationBuild'),isBunker?selectedHero:run.hero,isBunker?record.career.tree:run.tree,isBunker?null:run);
+  const kit=$('outpostSlots');
+  kit.replaceChildren();
+  for(const name of [...gunRoles.map(slot=>loadout[slot]),loadout.melee].filter(Boolean)){
+    const chip=document.createElement('span');chip.className='build-chip';
+    chip.append(shopArt(name),document.createTextNode((Object.hasOwn(weapons,name)?(gunRoles.indexOf(gunRole(name))+1)+' · ':'V · ')+bladeName(name)));
+    kit.append(chip);
+  }
+  kit.title='Change equipment · three gun slots and one melee weapon';
   $('stationOwned').textContent = isBunker ? stock : '';
 }
 
@@ -460,6 +469,7 @@ function renderSessionExtras(next) {
     const {spec,blocked} = DFOverhaul.resupplyStatus(run,record);
     $('airdropHelp').textContent = `Buy ${spec.rounds} reserve rounds for ${spec.cost} credits. They arrive in ${spec.delay}s and top up loaded magazines. ${blocked || 'Ready to call.'}`;
   }
+  $('operatorBrief').hidden=next!=='title';
   const station = ['outpost','armory','bunker'].includes(next);
   $('intermission').hidden = !station;
   $('stationResults').hidden = next !== 'outpost';
@@ -654,6 +664,7 @@ function renderKit() {
   const slots = career ? record.career.loadout : run.loadout;
   $('kitScope').textContent = career ? `${heroes[selectedHero].name} · Next deployment` : 'Current run';
   $('kitTitle').textContent = career ? 'Starting loadout' : 'Field loadout';
+  showOperatorBrief($('kitBrief'),career?selectedHero:run.hero,career?record.career.tree:run.tree,career?null:run);
   const values = pauseKit ? {active:run.weapon,throwable:throwables[run.secondary].name} :
     {...Object.fromEntries(gunRoles.map(role=>[role,slots[role] ?? 'Empty'])),
       melee:bladeName(career ? slots.melee : run.meleeId),
@@ -702,6 +713,9 @@ function renderKit() {
       $('kitStatus').textContent = `${label} · ${pressed && kitTab==='artifacts' ? 'unequipped' : 'set'}`;
       $('kitChoices').children[choices.indexOf(choose)]?.focus({preventScroll:true});
     },pressed,!!lock);
+    if(Object.hasOwn(weapons,label) || DFArmory.melee.some(item=>(item.name || item.id)===label)){
+      choose.prepend(shopArt(label));
+    }
     choices.push(choose);
   }
   if (kitTab === 'artifacts') {
@@ -714,7 +728,7 @@ function renderKit() {
       add(item.name,`${run.throwStock[id]} on belt · G to throw`,run.secondary===id,()=>{run.secondary=id;});
     }
   } else if (kitTab === 'active') {
-    for (const name of equippedGuns(run)) add(name,'Select as active weapon',run.weapon===name,()=>equipWeapon(name));
+    for (const name of equippedGuns(run)) add(name,weaponChoiceDetail(name,run.weapon,true),run.weapon===name,()=>equipWeapon(name));
   } else if (kitTab === 'melee') {
     const collection = career ? owned : run.meleeOwned;
     for (const item of DFArmory.melee.filter(item=>item.id==='Combat knife' || collection.includes(item.id))) {
@@ -731,9 +745,9 @@ function renderKit() {
     };
     const design=DFCharacters.roster[career ? selectedHero : run.hero];
     const sig=design.branches.weapon.title;
-    if (kitTab===design.slot && owned.includes(sig)) add(sig,'Signature weapon · upgrades in Growth',slots[kitTab]===sig,()=>apply(sig));
+    if (kitTab===design.slot && owned.includes(sig)) add(sig,weaponChoiceDetail(sig,slots[kitTab]),slots[kitTab]===sig,()=>apply(sig));
     for (const item of DFArmory.guns.filter(item=>item.slot===kitTab && owned.includes(item.id) && Object.hasOwn(weapons,item.id))) {
-      add(item.id,item.trait,slots[kitTab]===item.id,()=>apply(item.id));
+      add(item.id,weaponChoiceDetail(item.id,slots[kitTab]),slots[kitTab]===item.id,()=>apply(item.id));
     }
     if (kitTab !== 'sidearm') add('Empty slot','Keep the weapon in storage',!slots[kitTab],()=>apply(null));
   }
@@ -805,4 +819,66 @@ function discoverControls() {
     break;
   }
   return seen;
+}
+
+
+const operatorApproaches={
+  0:{verb:'Control the crowd',ability:'Dead air stuns the field. Use the opening to move or finish enemies.',growth:'Dodge whistles and staggered-target finishes'},
+  1:{verb:'Move and chain hits',ability:'Feedback makes shots chain between nearby enemies.',growth:'Lightning dodges and a hidden opening shot'},
+  2:{verb:'Get close and get out',ability:'Blackout hides you and turns melee hits into executions.',growth:'Melee lunges and collecting loot on the move'},
+  3:{verb:'Hold your ground',ability:'Last stand grants invulnerability and unlimited firing.',growth:'Close-range defense and knockback'}
+};
+const weaponApproaches={
+  'Service pistol':'Keep moving and fire between attacks. Infinite reserve; reload the magazine.',
+  'Rivet SMG':'Work close to an isolated enemy. Sustained hits build damage; use the knife to finish.',
+  'Scout rifle':'Line enemies up for a piercing shot. Break line of sight while reloading.',
+  'Breach shotgun':'Let a group close, fire the spread, then disengage to reload.'
+};
+function weaponChoiceDetail(name,current,active=false){
+  const gun=DFArmory.guns.find(item=>item.id===name);
+  const signature=Object.values(DFCharacters.roster).find(d=>d.branches.weapon.title===name);
+  const effect=weaponApproaches[name] || gun?.trait || signature?.branches.weapon.nodes[0].detail || '';
+  const ammo=hasUnlimitedReserve(name)?'Infinite reserve':'Shared reserve';
+  const swap=current && current!==name ? 'Replaces '+current+'. ' : '';
+  return swap+effect+' '+ammo+(active?' · Switch now.':' · '+gunRole(name)+' slot.');
+}
+
+function showOperatorBrief(container,hero,tree,state=null){
+  if(!container)return;
+  const design=DFCharacters.roster[hero],approach=operatorApproaches[hero];
+  const face=document.createElement('span');
+  face.className='roster-portrait '+heroes[hero].name.toLowerCase();face.setAttribute('aria-hidden','true');
+  const copy=document.createElement('div');
+  const heading=document.createElement('strong');heading.textContent=design.name+' · '+approach.verb;
+  const ability=document.createElement('p');ability.textContent=approach.ability+' Kills charge your Overload.';
+  copy.append(heading,ability);
+  if(state){
+    const plan=document.createElement('p');plan.className='build-plan';
+    const gun=state.loadout.primary || state.loadout.heavy || state.loadout.sidearm;
+    plan.textContent=weaponApproaches[gun] || weaponChoiceDetail(gun,null);
+    copy.append(plan);
+    const perks=document.createElement('p');
+    perks.textContent=(state.bands || []).map(id=>DFArmory.bandFamilies[id]?.name+' band · '+({ward:'Kills give 2 armor, up to 60',signal:'Kills extend your combo',static:'Hits briefly stun',ember:'Hits burn',hollow:'Hits can deal bonus damage'})[id]).join(' · ');
+    if(perks.textContent)copy.append(perks);
+    const artifacts=Object.keys(state.cards || {}).filter(id=>state.cards[id]).map(id=>DFArmory.cards.find(card=>card.id===id)?.name).filter(Boolean);
+    if(artifacts.length){
+      const active=document.createElement('p');active.textContent='Artifacts · '+artifacts.join(' · ');copy.append(active);
+    }
+  }
+  const learned=[];
+  for(const [branch,section] of Object.entries(design.branches)){
+    learned.push(...section.nodes.slice(0,tree?.[branch] || 0));
+  }
+  const training=document.createElement('details');
+  const title=document.createElement('summary');
+  title.textContent=learned.length?learned.length+' learned talents':'Growth path · '+approach.growth;
+  training.append(title);
+  if(learned.length){
+    for(const node of learned){
+      const line=document.createElement('p');line.textContent=node.name+' · '+node.detail;training.append(line);
+    }
+  }else{
+    const hint=document.createElement('p');hint.textContent='Earn a level for a Growth point. Spend it in the Bunker between runs.';training.append(hint);
+  }
+  copy.append(training);container.replaceChildren(face,copy);
 }
