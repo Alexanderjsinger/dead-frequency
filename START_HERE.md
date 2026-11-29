@@ -10,7 +10,7 @@ This folder is a kit for building Dead Frequency in Cursor. It gives Cursor's ag
 2. In Cursor, open your `dead-frequency` project.
 3. Drag everything inside the unzipped folder (`AGENTS.md`, `.cursor`, `data`, `docs`, `tools`, this file) onto the top level of the project in Cursor's file panel. If Cursor asks about replacing an existing `.cursor` folder, choose to merge or keep both. Do not delete anything you already have there.
    - The `.cursor` folder starts with a dot, so your computer may hide it. On a Mac, press Cmd + Shift + . in Finder to show hidden files. On Windows, turn on "Hidden items" in File Explorer's View menu.
-4. Check that Cursor sees the kit: open **Cursor Settings → Rules**. The six rules (`00-project-core` through `40-content-and-ip`, including `35-accessibility`) and the ten skills should be listed.
+4. Check that Cursor sees the kit: open **Cursor Settings → Rules**. The six rules (`00-project-core` through `40-content-and-ip`, including `35-accessibility`) and the eleven skills should be listed.
 
 ## 2. Run the first phase
 
@@ -38,7 +38,7 @@ Useful things to say to Cursor at any point:
 |---|---|
 | `AGENTS.md` | The short guide Cursor reads every session |
 | `.cursor/rules/` | Rules: architecture, where tuning lives, keeping the game ready for a headless sim and mobile, accessibility, content rules |
-| `.cursor/skills/` | Procedures: add an enemy, design a wave, add a weapon, run the balance loop, add an arena hazard, game feel, design room, design decision, design audit, close a phase |
+| `.cursor/skills/` | Procedures: add an enemy, design a wave, add a weapon, run the balance loop, add an arena hazard, game feel, design room, design decision, design audit, first-session check, close a phase |
 | `docs/DESIGN_CORE.md` | What the game is for: identity, fantasy, loop, pillars, player, mood. Approved |
 | `docs/CONTROLS.md` | Every binding for keyboard, duo keyboard, touch and gamepad |
 | `docs/UNKNOWNS.md` | Open risks and the cheap experiments that answer them |

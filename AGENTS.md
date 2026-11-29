@@ -21,6 +21,7 @@ A **horror** top-down shooter that runs in the browser, built for keyboard now a
 | `progression.js` | `DF`: broadcasts (visual styles), contracts, relics, save hydration, mastery |
 | `net.js` | `DFNet` relay client (host/guest) |
 | `data/waves.js` | The 25-wave cycle, enemy costs, elites, scaling, economy, endless cycles and Distortions. Single source of truth for difficulty |
+| `data/onboarding.js` | The first-session ladder: when a fresh profile first meets each system, and the line that teaches it. Budgets are checked by `tools/first-session-check.mjs` |
 | `data/armory.js` | Everything ownable: guns, melee, throwables, airdrops, bands, combo, Overloads, upgrade tracks, insertion, vitals, Cores, cards |
 | `tools/curve.mjs` | Checks and charts the difficulty curve over three cycles, and the economy and armory pacing |
 | `docs/` | Roadmap, audit, wave plan, balance targets, balance log |
@@ -45,7 +46,8 @@ The agent runs these itself. Do not ask the user to run terminal commands.
 5. **Bump the cache string.** Script and style tags use `?v=<name>`. When any JS or CSS file changes, change the version string on every tag in `index.html`.
 6. **No new third-party characters, logos or film quotes.** See `.cursor/rules/40-content-and-ip.mdc`.
 7. **Serve the design.** Every change serves a pillar in `docs/DESIGN_CORE.md`. Real design choices go through the `design-decision` skill. Changing what the game is about is the owner's call.
-8. **Prove it.** After each change: `npm test`, `node tools/curve.mjs --check`, then load the game and play the affected waves (`?autostart` works).
+8. **Prove it.** After each change: `npm test`, `node tools/curve.mjs --check`, `node tools/first-session-check.mjs`, then load the game and play the affected waves (`?autostart` works).
+9. **Protect the first session.** A feature that passes on its own can still make the first run harder to understand. Every ticket declares its `first_session` impact; new systems ship hidden from fresh profiles until they have a slot on the ladder (`data/onboarding.js`) and a one-line teach prompt. See `docs/FIRST_SESSION.md`. Nothing goes live while the first session fails.
 
 ## Where to look next
 
@@ -56,6 +58,7 @@ The agent runs these itself. Do not ask the user to run terminal commands.
 - `.cursor/skills/`: step-by-step procedures (add an enemy, add a weapon, design a wave, run the balance loop, add an arena hazard, game feel, close a phase)
 - `THIRD_PARTY_NOTICES.md`: attribution for adapted material. Keep it updated when you adapt anything from outside the repo.
 - `docs/ARMORY.md`: Part 2 systems and where each is borrowed from
+- `docs/FIRST_SESSION.md`: what a brand-new player must get from their first session, the scorecard, and the release gate
 - `docs/DESIGN_CORE.md`: what the game is for (fantasy, core loop, pillars, player, emotional target). Read it before any design work
 - `docs/UNKNOWNS.md`: open risks and the spikes that test them
 - `docs/decisions/`: design decision records; `docs/design-reviews/`: weekly design audits

@@ -21,10 +21,12 @@ Run this before telling the user a phase is done.
    - Update the README if controls, modes or run length changed.
 8. **Content:** no new third-party names or lines (`.cursor/rules/40-content-and-ip.mdc`).
 9. **Debug flags:** any flag added in this phase is listed in `docs/DEBUG.md`.
+10. **First session:** run the `first-session` skill on a build that includes the whole phase. Every system the phase added is on the ladder in `data/onboarding.js` (or hidden from fresh profiles), and the scorecard passes. A phase that works on its own but breaks the first session is not closed: its fixes become integration tickets in the same phase.
 
 ## Report to the user
 Keep it short and plain:
 - What changed in the game, in player terms
 - What you measured (curve act averages, sim survival, or play notes)
+- First session: PASS or FAIL, and what a new player now meets, and when
 - Anything that did not pass or was left for later
 - The next phase and its first step

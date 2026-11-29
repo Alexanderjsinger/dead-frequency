@@ -25,6 +25,8 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 | `credits=<n>` | `?autostart&debug&credits=5000` | Sets credits for testing the armory and airdrops; blocks score saving | Phase 17 | no |
 | `ranks=<n>` | `?autostart&debug&ranks=10` | Sets every vital track to rank n for testing; blocks score saving | Phase 17b | no |
 | `cards=<ids>` | `?autostart&debug&cards=boom,abr,goodboy` | Equips these cards regardless of slots or ownership; blocks score saving | Phase 17b | no |
+| `fresh` | `?debug&fresh` | Plays on a temporary empty profile: the first-session ladder starts from zero and nothing is revealed. Your real save is not read or changed, and the run saves no score. Combines with `wave=<n>` for QA of a later ladder slot | Phase 1b | no |
+| `onboard` | `?debug&onboard` | Logs every ladder reveal to the console (id, slot, trigger, teach line) and lists hidden systems on the pause screen | Phase 1b | no |
 | `god` | `?autostart&debug&god` | Operators take no damage (for checking long waves and bosses quickly; QA never uses it for pass or fail on difficulty) | Phase 2 | no |
 
 ## Rules

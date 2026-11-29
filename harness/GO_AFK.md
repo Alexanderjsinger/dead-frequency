@@ -22,7 +22,7 @@ Rules for the agent running this runbook:
 
 5. Create the `staging` branch from `main` if it does not exist (`git push origin main:staging`).
 6. If the `gh` CLI is signed in, create the labels `needs-human` (red), `human-approved` (green) and `agent` (grey), and open the pinned issue "Harness log" (body: "Daily digests and merge notes from the build loop."). Note its number. If `gh` is not signed in, add these to the owner checklist instead.
-7. Check that `.github/workflows/` on `main` contains `ci.yml`, `agent-gate.yml`, `sync-staging.yml`, `deploy-live.yml` and `deploy-server.yml`, and that the "Sync main into staging" workflow ran green after the Stage 1 merge.
+7. Check that `.github/workflows/` on `main` contains `ci.yml`, `agent-gate.yml`, `sync-staging.yml`, `deploy-live.yml`, `deploy-server.yml` and `release-gate.yml`, and that the "Sync main into staging" workflow ran green after the Stage 1 merge.
 8. Write the owner checklist for Stage 3 from `harness/SETUP.md` Steps 2 to 6, leaving out anything already done in steps 5 to 7. Include the exact values to use (`ownerLogin` is `Alexanderjsinger`). Then stop and wait.
 
 ## Stage 3 · Accounts and automations (OWNER, about 40 minutes, all in a browser)
@@ -63,7 +63,7 @@ If anything looks wrong: set `"paused": true` in `harness/control.json` on `main
 17. **OWNER:** merge it. The loop is now unattended.
 
 ## While AFK, the owner's only jobs
-- Merge "Release" PRs you like (this publishes to the live site through `Deploy live`).
+- On "Release" PRs with player-facing changes, play the preview with `?debug&fresh` for ten minutes and tick the New player check (or leave a note). Then merge the ones you like (this publishes to the live site through `Deploy live`).
 - Answer playtest gates in `harness/BLUEPRINT.md` under "Gate answers".
 - Answer questions in `harness/STATE.md` and handle `needs-human` PRs.
 - Do Step 10 of `harness/SETUP.md` (Cloudflare) when the digest says Phase 22 is next.

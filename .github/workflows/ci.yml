@@ -42,6 +42,9 @@ jobs:
         run: |
           for p in low mid high; do node tools/curve.mjs --check --player=$p; done
 
+      - name: First-session ladder and ticket impact
+        run: node tools/first-session-check.mjs
+
       - name: Room templates (once Phase 16 exists)
         run: |
           if [ -f tools/rooms-check.mjs ]; then node tools/rooms-check.mjs; else echo "tools/rooms-check.mjs not built yet, skipping"; fi
@@ -56,14 +59,16 @@ jobs:
 
       - name: Guard rails
         if: github.event_name == 'pull_request' && github.base_ref == 'staging'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          APPROVED_RELEASE: ${{ startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && contains(github.event.pull_request.labels.*.name, 'human-approved') }}
         run: |
-          # Builders must not change the cache string. New tags may reuse the current value.
-          # Only release PRs into main bump it.
-          git show origin/staging:index.html > /tmp/base.html 2>/dev/null || cp index.html /tmp/base.html
+          # Agent PRs reuse the current cache value. Owner-approved releases may advance it.
+          git show "${BASE_SHA}:dist/index.html" > /tmp/base.html
           node -e '
           const fs=require("fs");
           const v=s=>new Set([...s.matchAll(/\?v=([\w.-]+)/g)].map(m=>m[1]));
-          const base=v(fs.readFileSync("/tmp/base.html","utf8")), head=v(fs.readFileSync("index.html","utf8"));
+          const base=v(fs.readFileSync("/tmp/base.html","utf8")), head=v(fs.readFileSync("dist/index.html","utf8"));
           const added=[...head].filter(x=>!base.has(x));
-          if(added.length){console.error("::error::New ?v= cache value(s) "+added.join(", ")+". Reuse the current value; the Publisher bumps it in release PRs.");process.exit(1);}
-          console.log("Cache strings unchanged.");'
+          if(added.length && process.env.APPROVED_RELEASE!=="true"){console.error("::error::New ?v= cache value(s) "+added.join(", ")+". Reuse the current value in agent PRs.");process.exit(1);}
+          console.log(added.length?"Owner-approved release cache change.":"Cache strings unchanged.");'

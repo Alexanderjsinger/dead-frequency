@@ -1,0 +1,42 @@
+name: Release gate
+
+# Keeps a release PR into main red until the first session passes (docs/FIRST_SESSION.md):
+# the Publisher's passing first-session report must be in the PR body, and when the release
+# includes player-facing tickets, every box in the owner's "New player check" must be ticked.
+# Add `release-gate` as a required check on main once it has run once.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    name: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the first-session report and the new player check
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          node -e '
+          const body = process.env.BODY || "";
+          const ref = process.env.HEAD_REF || "";
+          if (!ref.startsWith("release/")) { console.log("Not a release PR (" + ref + "). Nothing to check."); process.exit(0); }
+          const fail = (m) => { console.error("::error::" + m); process.exit(1); };
+          if (/<!--\s*df-first-session:fail/.test(body)) fail("The first-session report in this PR failed. Fix it on staging; the Publisher opens a new release after a pass.");
+          if (!/<!--\s*df-first-session:pass sha=[0-9a-f]{40}\s*-->/.test(body)) fail("No passing first-session report in the PR body. The Publisher adds it (see .cursor/skills/first-session).");
+          const m = /###\s*New player check([\s\S]*?)(\n##|$)/.exec(body);
+          if (m) {
+            const open = (m[1].match(/^\s*[-*]\s*\[ \]/gm) || []).length;
+            if (open) fail(open + " unticked item(s) in New player check. Play the preview with ?debug&fresh, then tick each true line or leave a note.");
+            console.log("New player check: all ticked.");
+          } else {
+            console.log("No player-facing tickets in this release, so no New player check is required.");
+          }
+          console.log("Release gate passed.");'

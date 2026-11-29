@@ -4,6 +4,10 @@
 ## What changed (player terms)
 <!-- One to three sentences a player would understand. -->
 
+## First session
+<!-- The ticket's first_session value, and what a brand-new player sees now: nothing, nothing until <slot>, or the prompt "<teach line>" at <trigger>. -->
+first_session: none
+
 ## How it was built
 <!-- Files touched and why. Mention any data/waves.js knobs changed with old → new. -->
 
@@ -11,6 +15,7 @@
 - [ ] `npm test`
 - [ ] `node tools/curve.mjs --check` (low, mid, high)
 - [ ] `node --check` on changed scripts
+- [ ] `node tools/first-session-check.mjs`
 - [ ] Headless smoke (`node sim/headless.mjs`) if it exists
 - [ ] Played the affected waves locally (`?debug&wave=N`)
 

@@ -45,7 +45,8 @@ In the Cursor automations page, make sure all five are switched off. Then paste 
 | C2 · Builder | Within 2 hours: one `[T-0001]` PR with every template section filled, including the QA plan with exact URLs |
 | C3 · Full loop | QA and review on that PR, at most 3 fix rounds, then merged. If the Builder is asked to fix something, its next push shows "Fix round: 1" in the PR body |
 | C4 · Publisher on merge | A `df/smoke` status on the staging commit, and a comment on the Harness log issue with the preview link |
-| C5 · Nightly | At about 9:45 pm: a digest on the Harness log issue, and a "Release YYYY-MM-DD" PR into main if smoke passed |
+| C5 · Nightly | At about 9:45 pm: a first-session report on the Harness log issue and a `df/first-session` status on the staging head; a digest with its "First session" line; and a "Release YYYY-MM-DD" PR into main only if smoke and the first session passed. Expect the first report to FAIL until Phase 1b lands: that is the point. The Planner's next run should then be in integration mode |
+| C5b · Release gate | On the release PR, the `release-gate` check is red until the New player check is ticked (when the release has player-facing tickets), then green |
 | C6 · Go live | Play the preview link. If you like it, merge the release PR. "Deploy live" pushes to the Cursor repo (or shows the manual step), and dead-frequency.apps.grok.bot updates |
 | C7 · Spend | Next morning, Cursor Dashboard → Spending. Note the day's cost. Under $25 with 3 builder runs means the full caps will run somewhere between there and about double |
 

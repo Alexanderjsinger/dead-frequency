@@ -26,11 +26,13 @@
      5c. Once Phase 16b exists: wave 4 scrolls and every off-screen hit is preceded by an edge marker.
      6. Once Phase 17 exists: reload the page; owned items, upgrades and credits are still there. Once Phase 17b exists, vital ranks, Cores and cards too.
      7. Threat cues: every new telegraph or elite in this PR can be told apart without color (shape, motion or icon). Missing is S2.
+     7b. First session: `node tools/first-session-check.mjs` passes. Once `?debug&fresh` exists, load `?debug&fresh` and play wave 1 to the first break: at most 5 HUD elements, nothing visible that the ladder hides, and if the ticket is `hidden`, the new system does not appear. If the ticket is `introduces: <id>`, reach its slot (with `?debug&fresh&wave=N` where that is allowed) and confirm the prompt shows once, at its trigger, with its teach line. Failures here are S2.
      8. Once Phase 6b exists: with "Reduce motion and flashing" on, no full-screen flash and shake is small; charge lines and windup rings stay readable during a large shake
    - If the ticket touched a wave, play that wave for at least 90 seconds or to the end. Use the flags in `docs/DEBUG.md`. Once `?debug&hud` exists, include its fps and update/draw ms in the report for any wave you played. Never use `?debug&god` to judge difficulty or to pass an acceptance check about survival.
    - Take a screenshot of each acceptance check and attach them.
    - Spikes: confirm normal play is unchanged without the flag, then demonstrate the spike with `?debug&spike=<id>` and report what you saw against the ticket's success and failure signals.
    - Add one line, "Player view", saying whether the change supports its pillar from a player's point of view. If it clearly works against it, log an S3.
+   - Add one line, "New player view": would someone on their first run notice this change, and would they understand it without help? If they would notice it and not understand it, log an S2 when the ticket says `none` or `hidden`, otherwise an S3.
 6. Grade every problem you found:
 
 | Severity | Meaning | Examples |

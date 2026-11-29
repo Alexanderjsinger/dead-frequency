@@ -12,6 +12,11 @@
    1. **Does it do the ticket?** Every acceptance check is plausibly met by the code. Nothing missing.
    2. **Scope.** Nothing unrelated. No drive-by refactors or reformatting. Nothing from the "Postponed" list in STATE.
    2b. **Design.** The change serves the ticket's pillar and does not break what any pillar in `docs/DESIGN_CORE.md` sacrifices (for example, an effect that hides a telegraph breaks pillar 1). Tickets with `design_choice: true` include a decision record. Spikes change nothing without `?debug&spike=<id>`.
+   2c. **First session** (`docs/FIRST_SESSION.md`). The ticket has a `first_session` value and the diff honors it:
+      - `none`: nothing a fresh profile would notice changed (new HUD, prompt, input, menu, tab or rule).
+      - `hidden`: the new system is gated off for fresh profiles everywhere it appears, and veterans and `?debug` still see it.
+      - `introduces` or `changes`: the ladder entry in `data/onboarding.js` matches the ticket, the prompt is 12 words or fewer and shows the input, it fires once at its trigger, it never covers a telegraph, and first-time screens stay at 40 words or fewer.
+      A player-facing change with no first-session handling is a request for changes, even if everything else passes.
    3. **Rules** from `.cursor/rules/` on main:
       - Tuning numbers live in `data/waves.js` or the existing tables, not inline. No hardcoded wave numbers in logic.
       - No new DOM, audio or `Math.random()` calls inside simulation code, and no reads of `performance.now()` or frame time there (fixed timestep).
