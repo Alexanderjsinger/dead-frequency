@@ -33,6 +33,8 @@ for (const [index,name] of names.entries()) {
     label(552,355,98,14,'MACHETE ZOMBIE',7);
     label(651,355,55,14,'BLOATER',7);
     for (const cell of [[121,400,161,29],[392,369,74,61],[742,399,46,30],[789,399,82,30]]) recolour(...cell,true);
+    // Damage-frame thumbnails use neutral values, independent of attack timing.
+    recolour(36,573,926,24,'damage');
     g.fillStyle='#222225';g.fillRect(782,473,43,26);
     // Overhead raptor with snout, paired hind legs and a long tapered tail.
     g.fillStyle='#ac916c';g.beginPath();
@@ -60,7 +62,9 @@ for (const [index,name] of names.entries()) {
       if(!mask[i]) continue;
       const k=i*4,value=data[k];
       const edge=!mask[i-1]||!mask[i+1]||!mask[i-width]||!mask[i+width];
-      if(variant){
+      if(variant==='damage'){
+        const v=Math.round(45+value*.52);data.set([v,v+4,v+2],k);
+      } else if(variant){
         const v=Math.round(34+value*.35);
         data.set(edge?[115,230,220]:[v,v+3,v+1],k);
       } else data.set([value,Math.round(value*.94),Math.round(value*.42)],k);
