@@ -119,6 +119,7 @@ export function createRun(seedValue, options = {}) {
     'dist/terrain.js',
     'dist/progression.js',
     'dist/net.js',
+    'dist/art.js',
     'dist/game.js'
   ];
   for (const file of files) {

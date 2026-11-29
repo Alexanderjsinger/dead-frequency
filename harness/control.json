@@ -34,7 +34,9 @@
     "docs/EXTERNAL_REVIEWS.md",
     "docs/DESIGN_CORE.md",
     "tools/rooms-check.mjs",
-    "docs/ARMORY.md"
+    "docs/ARMORY.md",
+    "art/source/**",
+    "art/README.md"
   ],
   "fastLanePaths": [
     "harness/backlog/**",

@@ -1131,7 +1131,7 @@ function openOutpost() {
 }
 
 function renderShop(focusName) {
-  $('balance').textContent = record.credits;
+  paintCredits('balance', record.credits);
   $('spent').textContent = run.tripSpent;
   $('totalSpent').textContent = run.spent;
   const list = $('shop');
@@ -1738,10 +1738,12 @@ function drawBattlefield() {
   for (const barrel of run.barrels) {
     if (barrel.spent) continue;
     const {x,y} = barrel;
-    block(ctx,x-12,y-12,24,23,'#ad5136','#fbbb75','#69382d',4);
-    ctx.fillStyle = '#3a3530';
-    ctx.fillRect(x-12,y-7,24,3);
-    ctx.fillRect(x-12,y+5,24,3);
+    if (!(arena === arenas[1] && DFArt.draw(ctx, 'prop.barrel.fuel', x, y+11, {scale:.7}))) {
+      block(ctx,x-12,y-12,24,23,'#ad5136','#fbbb75','#69382d',4);
+      ctx.fillStyle = '#3a3530';
+      ctx.fillRect(x-12,y-7,24,3);
+      ctx.fillRect(x-12,y+5,24,3);
+    }
     ctx.fillStyle = '#ffd57f';
     ctx.font = 'bold 13px monospace';
     ctx.fillText('!',x-3,y+4);
@@ -1764,6 +1766,32 @@ function liveScore() {
 function updateHud() {
   if (inSim) { emit('hud'); return; }
   paintHud();
+}
+
+const creditBadges = new Map();
+let creditArtLoaded = false;
+
+function paintCredits(id, value) {
+  const target = $(id);
+  let badge = creditBadges.get(id);
+  if (!badge && creditArtLoaded && arena === arenas[1]) {
+    const icon = document.createElement('canvas');
+    icon.width = icon.height = 32;
+    if (DFArt.draw(icon.getContext('2d'), 'ui.credit', 16, 32)) {
+      icon.className = 'art-credit';
+      icon.setAttribute('aria-hidden', 'true');
+      badge = {icon, value:document.createTextNode('')};
+      creditBadges.set(id, badge);
+    }
+  }
+  if (badge && arena === arenas[1]) {
+    badge.value.nodeValue = value;
+    if (badge.icon.parentNode !== target) target.replaceChildren(badge.icon, badge.value);
+    target.classList.add('has-art-credit');
+  } else {
+    if (badge) target.classList.remove('has-art-credit');
+    target.textContent = value;
+  }
 }
 
 function paintHud() {
@@ -1792,7 +1820,7 @@ function paintHud() {
     : Math.ceil(p.hp) + ' / ' + p.max;
   $('hp').max = Math.max(...squad.map(op => op.p.max));
   $('hp').value = Math.max(0, ...squad.map(op => op.dead ? 0 : op.p.hp));
-  $('credits').textContent = `${record.credits.toLocaleString()}${run.armor ? ' · '+Math.ceil(run.armor)+' ARM' : ''}`;
+  paintCredits('credits', `${record.credits.toLocaleString()}${run.armor ? ' · '+Math.ceil(run.armor)+' ARM' : ''}`);
   $('score').textContent = liveScore().toLocaleString();
   $('combo').textContent = run.streak >= 2 ? `${run.streak}X` : '';
   $('streak').textContent = '';
@@ -2077,8 +2105,23 @@ function buildThemedArena(random) {
     if (theme === 1) {
       ctx.fillStyle = '#38462b';
       ctx.fillRect(x,y,w,h);
-      for (let i=0;i<90;i++) {
-        dot(x+random()*w,y+random()*h,4+random()*14,['#43562b','#55713c','#698849','#293e29'][i%4]);
+      const columns = Math.ceil(w/39);
+      const rows = Math.ceil(h/27);
+      const cell = w/columns;
+      if (DFArt.draw(ctx, 'prop.fern', x+cell/2, y+h*.8, {scale:cell/48})) {
+        for (let row=0;row<rows;row++) {
+          for (let col=0;col<columns;col++) {
+            const scale = cell/48*(.82+random()*.26);
+            const fernX = x+(col+.5+(random()-.5)*.32)*cell;
+            const fernY = y+Math.max(32*scale,(row+.85+random()*.15)*h/rows);
+            DFArt.draw(ctx, 'prop.fern', fernX, fernY,
+              {scale, flipX:(row+col)%2 === 1, alpha:.76+random()*.24});
+          }
+        }
+      } else {
+        for (let i=0;i<90;i++) {
+          dot(x+random()*w,y+random()*h,4+random()*14,['#43562b','#55713c','#698849','#293e29'][i%4]);
+        }
       }
     } else if (theme === 2) {
       ctx.fillStyle = '#456484';
@@ -2114,6 +2157,13 @@ function buildThemedArena(random) {
   scenery.getContext('2d').drawImage(canvas,0,0);
 }
 buildYard();
+DFArt.ready?.then(loaded => {
+  creditArtLoaded = loaded;
+  if (!loaded || arena !== arenas[1]) return;
+  buildYard();
+  if (run) paintHud();
+  if (mode === 'outpost') paintCredits('balance', record.credits);
+});
 
 function block(surface,x,y,w,h,front,top,side,depth) {
   surface.fillStyle = side;
@@ -2130,8 +2180,27 @@ function block(surface,x,y,w,h,front,top,side,depth) {
   surface.fill();
 }
 
+let hitSprite;
+function drawDrifterFlash(frame, scale, flipX, ground) {
+  if (!hitSprite) {
+    const layer = document.createElement('canvas');
+    layer.width = layer.height = 32;
+    hitSprite = layer.getContext('2d');
+  }
+  hitSprite.clearRect(0, 0, 32, 32);
+  DFArt.draw(hitSprite, 'enemy.drifter', 16, 32, {frame, flipX});
+  hitSprite.globalCompositeOperation = 'source-in';
+  hitSprite.fillStyle = '#fff0c9';
+  hitSprite.fillRect(0, 0, 32, 32);
+  hitSprite.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.globalAlpha *= .65;
+  ctx.drawImage(hitSprite.canvas, -16*scale, ground-32*scale, 32*scale, 32*scale);
+  ctx.restore();
+}
+
 function drawEnemy(enemy) {
-  const {x,y,r,angle,type,hit,phase,windup,female} = enemy;
+  const {x,y,r,angle,type,hit,phase,windup} = enemy;
   const guest = guestLooks[type];
   const boss = bosses.includes(type);
   const shock = type === 'gatekeeper' && !enemy.nextCharge;
@@ -2182,11 +2251,26 @@ function drawEnemy(enemy) {
   ctx.save();
   ctx.translate(x,y);
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
+  ctx.fillStyle = '#10171496';
+  ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
+  const jungleArt = DFArt.ready && arena === arenas[1] && run?.wave <= 5;
+  const ground = r*.96;
+  const frame = Math.floor(animation*6 + phase);
+  const scale = r*2.9/32;
+  const flipX = jungleArt && Math.cos(angle) < 0;
+  if (jungleArt && type === 'drifter' && DFArt.draw(ctx, 'enemy.drifter', 0, ground, {frame, scale, flipX})) {
+    if (hit) drawDrifterFlash(frame, scale, flipX, ground);
+  } else if (!(jungleArt && run.wave === 5 && type === 'gatekeeper' &&
+      DFArt.draw(ctx, 'boss.gatekeeper.bush', 0, ground, {scale:r*3.5/128}))) {
+    drawEnemyBody(enemy, guest, boss);
+  }
+  ctx.restore();
+}
+
+function drawEnemyBody({r,angle,type,hit,phase,female}, guest, boss) {
   const stride = Math.sin(animation * (type === 'runner' ? 16 : 11) + phase) * r*.2;
   const skin = hit ? '#fff0c9' : guest ? guest.face : boss ? '#a999ce' : type === 'spitter' ? '#a8cb70' : '#a2a77a';
   const coat = female ? '#a45f79' : enemyStats[type].color;
-  ctx.fillStyle = '#10171496';
-  ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
   for (const side of [-1,1]) {
     const arm = side*r*.78 - r*.18;
     block(ctx,arm,r*.02+side*stride,r*.32,r*.72,skin,'#c2c597','#52614f',2);
@@ -2271,7 +2355,6 @@ function drawEnemy(enemy) {
     line(-r*.45,-r*.48,r*.48,-r*.48,'#e497da',3);
   }
   if (type === 'spitter') glow(0,0,19,'#b8fb6548');
-  ctx.restore();
 }
 
 function drawPlayer(op) {
@@ -2294,7 +2377,17 @@ function drawPlayer(op) {
   const weaponName = run?.weapon ?? 'Service pistol';
   const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName];
   const heavy = weapons[weaponName].impact || weapons[weaponName].throw;
-  block(ctx,12,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
+  let pistolArt = false;
+  if (DFArt.ready && arena === arenas[1] && run && weaponName === 'Service pistol') {
+    ctx.save();
+    ctx.translate(12, 8.5);
+    ctx.rotate(Math.PI/2);
+    pistolArt = DFArt.draw(ctx, 'wpn.pistol.held', 0, 0, {scale:length/32});
+    ctx.restore();
+  }
+  if (!pistolArt) {
+    block(ctx,12,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
+  }
   if (op.flash) {
     ctx.fillStyle = '#ffe0a0';
     ctx.fillRect(12+length,3,11,9);

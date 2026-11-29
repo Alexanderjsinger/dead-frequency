@@ -7,6 +7,7 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 | `autostart` | `?autostart` | Starts a run immediately (exists) | shipped | yes |
 | `style=<id>` | `?autostart&style=noir` | Picks a broadcast style (exists) | shipped | yes |
 | `duo` | `?autostart&duo` | Starts in local duo (exists) | shipped | yes |
+| `art=new` | `?debug&art=new` | Loads the optional Jungle art test atlas. Omit `art` to compare with the original. | Jungle art test | yes |
 | `boss` | `?autostart&debug&boss` | Starts the current wave's boss immediately | shipped | yes, not in the kit's original table |
 | `hud` | `?autostart&debug&hud` | Overlay: fps, sim ticks per frame, ms in update vs draw, enemies alive, bullets, particles, budget left, seed | Phase 1 | no |
 | `hitbox` | `?autostart&debug&hitbox` | Draws enemy, player, bullet and cover collision shapes, and `clearShot` rays for the target lock | Phase 1 | no |

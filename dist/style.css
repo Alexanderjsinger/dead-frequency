@@ -96,6 +96,9 @@ canvas{width:100%;height:100%;display:block;cursor:crosshair;touch-action:none;o
   background:radial-gradient(circle at 30% 30%,#ffe9a8,#d39a2f 55%,#7a5412);
   box-shadow:inset 0 -2px 0 #0004;
 }
+.hud .coin.has-art-credit:before{content:none}
+.art-credit{width:.9em;height:.9em;vertical-align:-.04em}
+#balance .art-credit{margin-right:.35em}
 .hud .bars{display:grid;gap:4px}
 .hud .bar{
   display:grid;grid-template-columns:18px 1fr;align-items:center;gap:6px;
