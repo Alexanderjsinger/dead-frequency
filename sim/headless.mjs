@@ -89,6 +89,7 @@ export function createRun(seedValue, options = {}) {
     removeItem: key => store.delete(key)
   };
   sandbox.document = {
+    body: element('body'),
     documentElement: element('html'),
     getElementById(id) {
       if (!ids.has(id)) {
@@ -115,10 +116,16 @@ export function createRun(seedValue, options = {}) {
   vm.createContext(sandbox);
   const files = [
     'dist/data/waves.js',
+    'dist/data/armory.js',
+    'dist/data/rooms.js',
+    'dist/overhaul.js',
     'dist/field-systems.js',
     'dist/terrain.js',
     'dist/progression.js',
     'dist/net.js',
+    'dist/session-store.js',
+    'dist/first-session.js',
+    'dist/art.js',
     'dist/game.js'
   ];
   for (const file of files) {
@@ -142,6 +149,7 @@ function play(seedValue, options = {}) {
         fire: true
       });
       sandbox.DFSim.step(dt);
+      if (sandbox.DFSim.run.exit) sandbox.DFSim.enterFieldExit();
     } else if (sandbox.DFSim.mode === 'upgrade') {
       const offer = sandbox.DFSim.run.offers?.[0];
       if (offer) offer[2](sandbox.DFSim.run);
@@ -168,12 +176,11 @@ if (!isCli) {
   // imported by sim/run.mjs
 } else if (process.argv.includes('--sample')) {
   for (const wave of [1, 6, 7]) {
-    const seen = new Set();
     const sample = play(seed, {wave, frames: 60 * 20});
     const run = sample.sandbox.DFSim.run;
     const alive = {};
     for (const enemy of run.enemies) alive[enemy.type] = (alive[enemy.type] || 0) + 1;
-    console.log(`wave ${wave} ${run.region.name} intros ${Object.keys(run.introShown).join(',') || '-'} alive ${JSON.stringify(alive)}`);
+    console.log(`wave ${wave} ${run.region.name} alive ${JSON.stringify(alive)}`);
   }
   process.exit(0);
 } else if (process.argv.includes('--bosses')) {
@@ -186,6 +193,7 @@ if (!isCli) {
   const win = play(seed, {wave: 25, boss: true, frames: 1});
   for (const enemy of win.sandbox.DFSim.run.enemies) enemy.hp = 0;
   win.sandbox.DFSim.step(1 / 60);
+  win.sandbox.DFSim.enterFieldExit();
   console.log(`wave 25 clear mode: ${win.sandbox.DFSim.mode} wins ${win.sandbox.DFSim.run ? '' : ''}`);
   process.exit(win.sandbox.DFSim.mode === 'victory' ? 0 : 1);
 } else {

@@ -12,7 +12,8 @@ const types = {
   '.mp3': 'audio/mpeg',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg'
 };
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -25,15 +25,28 @@ const DFRelics = {
   mags:{name:'Linked magazines', detail:'+20 reserve rounds.'}
 };
 
-const DFHeroNames = ['Harrow', 'Vesper', 'Nox', 'Mack'];
+const DFHeroNames = ['Trainer', 'Hood', 'Mack', 'Toast', 'Harrow', 'Vesper', 'Nox'];
 const DFRetiredHeroes = {Popeye:'Harrow', 'Betty Boop':'Vesper', 'Felix the Cat':'Nox'};
 
 const DF = {
   styles: DFStyles,
   contracts: DFContracts,
   relics: DFRelics,
+  artifactLimit: 3,
+  fieldArtifacts: new Set(['quickdraw','abr','foodfight','resurrection','boom','steppedinit','goodboy',
+    'medic','scout','iron','flare','mags','cardio','nightlight','packrat','leftovers']),
+  artifactRank(career,id) {
+    const rank = career.cards?.[id];
+    return Number.isInteger(rank) && rank > 0 ? Math.min(3,rank) : this.relicOwned(career,id) ? 1 : 0;
+  },
+  selectedArtifacts(career, ids = career.loadout.cards) {
+    return [...new Set(ids)].filter(id => this.fieldArtifacts.has(id) && this.artifactRank(career,id)).slice(0,this.artifactLimit);
+  },
   blankCareer() {
-    return {bosses:0, wins:0, contracts:{}, style:'signal', relic:null, mastery:{}};
+    return {bosses:0, wins:0, cyclesCleared:0, contracts:{}, style:'signal', relic:null, mastery:{},
+      armory:{owned:['Service pistol','Combat knife'], tracks:{}, blueprints:[]},
+      loadout:{sidearm:'Service pistol', primary:null, heavy:null, melee:'Combat knife', cards:[]},
+      vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
   },
   blankRecord() {
     return {best:0, total:0, credits:0, xp:0, scores:[], career:this.blankCareer()};
@@ -58,6 +71,25 @@ const DF = {
     if (incoming && typeof incoming === 'object') {
       career.bosses = Number.isSafeInteger(incoming.bosses) && incoming.bosses >= 0 ? incoming.bosses : 0;
       career.wins = Number.isSafeInteger(incoming.wins) && incoming.wins >= 0 ? incoming.wins : 0;
+      career.cyclesCleared = Number.isSafeInteger(incoming.cyclesCleared) && incoming.cyclesCleared >= 0 ? incoming.cyclesCleared : career.wins;
+      career.cores = Number.isSafeInteger(incoming.cores) && incoming.cores >= 0 ? incoming.cores : 0;
+      career.bestDepth = Number.isSafeInteger(incoming.bestDepth) && incoming.bestDepth >= 0 ? incoming.bestDepth : 0;
+      career.friendlyFire = incoming.friendlyFire === true;
+      career.reducedMotion = incoming.reducedMotion === true;
+      if (incoming.armory && Array.isArray(incoming.armory.owned)) {
+        career.armory.owned = incoming.armory.owned.filter(id => typeof id === 'string' && id.length < 48).slice(0, 80);
+        if (!career.armory.owned.includes('Service pistol')) career.armory.owned.unshift('Service pistol');
+      }
+      if (incoming.armory && typeof incoming.armory === 'object') {
+        if (Array.isArray(incoming.armory.blueprints)) career.armory.blueprints = incoming.armory.blueprints.filter(id=>typeof id==='string');
+        if (incoming.armory.tracks && typeof incoming.armory.tracks === 'object') career.armory.tracks = incoming.armory.tracks;
+      }
+      if (incoming.loadout && typeof incoming.loadout === 'object') {
+        career.loadout = {...career.loadout, ...incoming.loadout, cards: Array.isArray(incoming.loadout.cards) ? incoming.loadout.cards : []};
+      }
+      if (incoming.vitals && typeof incoming.vitals === 'object') career.vitals = incoming.vitals;
+      if (incoming.cards && typeof incoming.cards === 'object') career.cards = incoming.cards;
+      if (Array.isArray(incoming.runs)) career.runs = incoming.runs.slice(-20);
       career.style = DFStyles.some(style => style.id === incoming.style) ? incoming.style : 'signal';
       if (incoming.contracts && typeof incoming.contracts === 'object') {
         for (const contract of DFContracts) {
@@ -71,7 +103,8 @@ const DF = {
           }
         }
       }
-      career.relic = this.relicOwned(career, incoming.relic) ? incoming.relic : null;
+      const legacy = this.relicOwned(career,incoming.relic) ? [incoming.relic] : [];
+      career.loadout.cards = this.selectedArtifacts(career,[...career.loadout.cards,...legacy]);
     }
     return {
       best: saved.best,
@@ -106,17 +139,18 @@ const DF = {
     career.mastery[weapon] = (career.mastery[weapon] || 0) + 1;
     if (boss) career.bosses = (career.bosses || 0) + 1;
   },
-  applyRelic(run, career) {
-    if (!this.relicOwned(career, career?.relic)) return;
-    if (career.relic === 'iron') run.damage += 8;
-    if (career.relic === 'mags') run.reserve += 20;
-    if (career.relic === 'medic') run.stock.z += 1;
-    if (career.relic === 'flare') run.throwStock.molotov += 1;
-    if (career.relic === 'scout') {
-      run.reserve += 40;
-      for (const op of run.squad || []) {
-        op.p.max += 10;
-        op.p.hp += 10;
+  applyRelic(run, career, id = career.relic) {
+    const rank = this.artifactRank(career,id);
+    if (!rank) return;
+    if (id === 'iron') run.damage += [8,10,12][rank-1];
+    if (id === 'mags') run.reserve += [20,30,40][rank-1];
+    if (id === 'medic') run.stock.z += [1,1,2][rank-1];
+    if (id === 'flare') run.throwStock.molotov += [1,2,2][rank-1];
+    if (id === 'scout') {
+      run.reserve += [40,50,60][rank-1];
+      for (const op of run.squad) {
+        op.p.max += [10,12,15][rank-1];
+        op.p.hp += [10,12,15][rank-1];
       }
     }
   }
@@ -165,31 +199,6 @@ function paintBroadcast() {
   ctx.restore();
 }
 
-function mountRelics() {
-  const box = document.getElementById('relicPick');
-  if (!box || typeof record === 'undefined') return;
-  box.replaceChildren();
-  const owned = Object.keys(DFRelics).filter(id => DF.relicOwned(record.career, id));
-  const onTitle = typeof mode === 'undefined' || mode === 'title' || mode === 'dead';
-  box.hidden = !onTitle || owned.length === 0;
-  if (!owned.length) return;
-  const none = document.createElement('button');
-  none.type = 'button';
-  none.textContent = 'No relic';
-  none.setAttribute('aria-pressed', String(!record.career.relic));
-  none.onclick = () => { record.career.relic = null; saveRecord(); mountRelics(); };
-  box.append(none);
-  for (const id of owned) {
-    const relic = DFRelics[id];
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.innerHTML = `<strong>${relic.name}</strong><small>${relic.detail}</small>`;
-    button.setAttribute('aria-pressed', String(record.career.relic === id));
-    button.onclick = () => { record.career.relic = id; saveRecord(); mountRelics(); };
-    box.append(button);
-  }
-}
-
 function mountCareerControls() {
   const styles = document.getElementById('stylePick');
   if (!styles || styles.childElementCount) return;
@@ -199,9 +208,8 @@ function mountCareerControls() {
     button.dataset.style = style.id;
     button.innerHTML = `<strong>${style.name}</strong><small>${style.detail}</small>`;
     button.onclick = () => {
-      record.career.style = style.id;
+      setDeviceStyle(style.id);
       applyBroadcast(style.id);
-      saveRecord();
       for (const peer of styles.children) peer.setAttribute('aria-pressed', String(peer === button));
     };
     styles.append(button);
@@ -209,7 +217,6 @@ function mountCareerControls() {
   applyBroadcast(record.career.style || 'signal');
   const current = [...styles.children].find(button => button.dataset.style === (record.career.style || 'signal'));
   if (current) current.setAttribute('aria-pressed', 'true');
-  mountRelics();
 }
 
 function fillCareerLists() {

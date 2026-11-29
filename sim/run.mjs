@@ -75,6 +75,7 @@ function one(seed) {
     if (sim.mode !== 'play') break;
     sim.setIntent(0, steer(run, policy, frame * dt));
     sim.step(dt);
+    if (sim.run.exit) sim.enterFieldExit();
     const hp = run.squad[0].p.hp;
     if (hp < lastHp) hpLost += lastHp - hp;
     lastHp = hp;

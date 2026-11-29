@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-Open the printed address. The default port is 8741.
+Open the local preview. The default port is 8741. Add `?debug&art=new` to play with the optional Jungle sprite atlas. Choose **Play Solo** to enter the Jungle, or open **Co-op & broadcast styles** for the other drop-in modes. See [PLAYTEST.md](PLAYTEST.md) for the first-session release checks.
 
 ### Controls
 
@@ -28,9 +28,13 @@ Open the printed address. The default port is 8741.
 | Barrel | F | Y | F |
 | Pause | P | — | — |
 
-`1`–`8` switch weapons. `E` cycles throwables, `G` throws. `Z`, `X`, and `C` use the medkit, armor, and ammo. The medkit goes to whoever is hurt worse. The host handles the outpost and upgrades.
+`1`–`3` select the sidearm, primary, or heavy slot. `V` swings your melee weapon. `E` cycles throwables, `G` throws. `Z`, `X`, and `C` use the medkit, armor, and ammo. The medkit goes to whoever is hurt worse. The host handles the outpost and upgrades. In safe rooms, press `E` beside the cache or trader, or tap the interaction. Local player two can interact with `H`.
 
-## Broadcasts, contracts, relics
+## Routes
+
+After a combat clear, walk into the lit exit or use Enter to leave. Open the map from the Outpost. Choose a route icon once to preview the encounter and payoff, then choose that icon again to enter. With a keyboard, use the arrow keys and Enter. Escape brings you back to the outpost. Merchant and Treasure are safe rooms with a trader or a cache to interact with.
+
+## Broadcasts, contracts, artifacts
 
 Six broadcasts are on the title screen from the first run: Field signal, Noir, Neon quay, Pulp ink, Bone church, and VHS relay. They change the color of the yard and the interface. Pick one before you begin.
 
@@ -42,7 +46,7 @@ Contracts sit on top of the existing level perks:
 - Outpost regular — spend 100 credits in a run. Unlocks the Flare rig.
 - Two frequencies — clear 3 waves with a partner in one run. Unlocks Linked magazines.
 
-Equip one owned relic on the title screen. Kills with a firearm also raise that gun’s damage permanently, one point per 40 kills, up to +6.
+Use **Loadout** before deploying to equip up to three owned artifacts. In the Outpost, use **Loadout** to swap run gear. In Pause, use it to switch the weapon in hand or the selected throwable. Kills with a firearm also raise that gun’s damage permanently, one point per 40 kills, up to +6.
 
 Careers save in this browser under `dead-frequency-v2`. An older `dead-frequency-v1` save is picked up the first time you play.
 

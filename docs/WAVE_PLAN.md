@@ -17,9 +17,9 @@ Data lives in `data/waves.js`. This file explains intent. A run is endless: thes
 |---|---|---|---|---|
 | 1 | 12 | Drifter | drifters | One edge. Learn moving and shooting |
 | 2 | 18 | Runner | drifters, runners | Two edges |
-| 3 | 24 | Skitter | + sprinters | Zigzag teaches patience |
+| 3 | 24 | Cleaver Zombie | drifters, runners, cleavers | Sidestep the lunge and punish the recovery |
 | 4 | 30 | Spitter | + spitters | Three edges. First ranged threat |
-| 5 | 22 + boss | **Gatekeeper** | escort of basics | Reward: next weapon |
+| 5 | 22 + boss | **Burning Bush** | drifters, runners, cleavers, spitters | Dodge across the charge lane, then fire during recovery |
 
 ## Act 2 · Harbor · "Range and shields" · waves 6-10
 
@@ -27,19 +27,19 @@ Data lives in `data/waves.js`. This file explains intent. A run is endless: thes
 |---|---|---|---|---|
 | 6 | 38 | Riot Guard | drifters, runners, guards | Teaches flanking |
 | 7 | 44 | Heavy | guards, heavies, spitter | Heavies finally spawn. Teaches sidestepping charges |
-| 8 | 50 | Maw | runners, sprinters, brawlers | Melee arcs punish face-tanking |
-| 9 | 58 | Spark Rat | mixed, 1 special alive | Four edges. First special |
-| 10 | 44 + boss | **Static Choir** | guards, spitters | Reward: next weapon |
+| 8 | 50 | Clown | runners, Skitters, clowns, drifters | The wide melee arc rewards a side exit |
+| 9 | 58 | Pumpkin Head | mixed, one Pumpkin Head guaranteed | Leave the marked blast circle after a kill |
+| 10 | 44 + boss | **Cheeseburger** | guards, spitters, drifters, Pumpkin Heads | Take cover or step between radial projectiles |
 
 ## Act 3 · Hospital · "You can't see them" · waves 11-15
 
 | Wave | Budget | New | Mix | Notes |
 |---|---|---|---|---|
-| 11 | 66 | Shade | shades, basics | Flicker hazard starts |
+| 11 | 66 | Dracula | Dracula, drifters, runners | Watch for the shimmer when the lights flicker |
 | 12 | 74 | Warden | guards, heavies, 1 guaranteed Warden | Mid-wave elite |
 | 13 | 82 | Giant Squirrel | fast mix, 2 specials alive | First special pack |
 | 14 | 90 | Elite: Armored | mixed, 8% elites | First elite modifier |
-| 15 | 60 + boss | **Furnace Ram** | shades, brawlers, sprinters | Reward: free Mk II |
+| 15 | 60 + boss | **Bigfoot** | Dracula, clowns, Skitters | Dodge the long charge |
 
 ## Act 4 · Tundra · "Elites everywhere" · waves 16-20
 
@@ -49,7 +49,7 @@ Data lives in `data/waves.js`. This file explains intent. A run is endless: thes
 | 17 | 110 | Mother-in-Law, Elite: Regenerating | ranged mix, 12% elites | Focus fire matters |
 | 18 | 120 | Elite: Splitting | crowd mix, 14% elites | Kills create runners |
 | 19 | 130 | Interior ambushes | everything, 2 Wardens, 16% elites | Spawns inside the map |
-| 20 | 80 + bosses | **Choir and Ram together** | guards, spitters, runners | Reward: pick a tier upgrade |
+| 20 | 80 + bosses | **Mother-in-Law and Raptor** | guards, spitters, runners, drifters | A radial volley and a long lunge come from different sides |
 
 ## Act 5 · Relay Yard · "The frequency answers" · waves 21-25
 
@@ -67,9 +67,9 @@ An original design: a towering relay mast that walks. It reuses existing attack 
 
 | Phase | HP | Pattern | Escort |
 |---|---|---|---|
-| 1 | 100% to 66% | Gatekeeper: five-shot cone volleys and charges | 40 points |
-| 2 | 66% to 33% | Static Choir: 14-way radial bursts, summons Shades | 50 points |
-| 3 | 33% to 0% | Furnace Ram: long charges, 25% faster | 60 points |
+| 1 | 100% to 66% | Burning Bush pattern with five-shot cone volleys and charges | 40 points |
+| 2 | 66% to 33% | Cheeseburger pattern with 14-way radial bursts and Dracula escorts | 50 points |
+| 3 | 33% to 0% | Bigfoot pattern with long charges, 25% faster | 60 points |
 
 ## After 25: the descent continues
 
