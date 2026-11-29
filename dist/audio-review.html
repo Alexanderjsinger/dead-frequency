@@ -4,12 +4,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dead Frequency · Audio review</title>
 <style>
-*{box-sizing:border-box}body{margin:0 auto;max-width:880px;padding:clamp(18px,4vw,44px);color:#f1efe2;background:#151b19;font:16px/1.5 system-ui}h1{font-size:clamp(28px,5vw,46px);margin:0}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));padding:0;gap:10px;list-style:none}a{color:#a2e9d8}li a{display:block;padding:14px;background:#26302d;border:1px solid #4e645d;text-decoration:none}a:focus-visible{outline:3px solid #f1c36f}kbd{color:#f7dd9c}
+*{box-sizing:border-box}body{margin:0 auto;max-width:880px;padding:clamp(18px,4vw,44px);color:#f1efe2;background:#151b19;font:16px/1.5 system-ui}h1{font-size:clamp(28px,5vw,46px);margin:0}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));padding:0;gap:10px;list-style:none}a{color:#a2e9d8}li a{display:block;padding:14px;background:#26302d;border:1px solid #4e645d;text-decoration:none}button{cursor:pointer;width:100%;padding:14px;background:#26302d;border:1px solid #4e645d;color:#a2e9d8;font:inherit;text-align:left}a:focus-visible,button:focus-visible{outline:3px solid #f1c36f}kbd{color:#f7dd9c}
 </style>
 <main>
 <h1>Audio review</h1>
 <p>Choose a practice, then press a key to enable sound.</p>
 <p><kbd>Space</kbd> fires, <kbd>R</kbd> reloads, <kbd>G</kbd> throws, <kbd>F</kbd> shoots a drum, and <kbd>P</kbd> pauses. Use <kbd>WASD</kbd> to move. Browser Back returns here.</p>
+<h2>Treasure, rewards and endings</h2>
+<p>Listen to the cues here, then test them in a run. A cache opens with F. Boss-clear music starts when the full fight ends and the portal appears.</p>
+<ul id="rewardPreviews"></ul>
+<button id="stopPreview" type="button">Stop preview</button>
 <h2>Enemies and environments</h2>
 <p>Press a key to enable sound, then move with WASD. Stand still to hear enemies call as they approach. Their attack warnings follow at close range. Creek and flooded Harbor edges use water footsteps. These practices protect you from damage.</p>
 <ul>
@@ -26,7 +30,35 @@
 <a href="/">Play a normal run</a>
 </main>
 <script src="data/audio.js?v=market-expansion-rc2"></script>
+<script src="audio-mixer.js?v=market-expansion-rc2"></script>
 <script>
+let previewMixer,previewContext,previewToken=0;
+const rewardPreviews={
+  'Chest and treasure':[['chest',0],['coin',DFAudio.rewards.coinDelay],['success',DFAudio.rewards.cacheSettle]],
+  'Credit payout':[['coin',0]],
+  'Purchase or reward claimed':[['success',0]],
+  'Player death':[['death',0]],
+  'Boss room cleared':[['victory',0]]
+};
+function stopPreview(){previewToken++;previewMixer?.stopAll();}
+for(const [label,sequence] of Object.entries(rewardPreviews)){
+  const li=document.createElement('li'),button=document.createElement('button');
+  button.type='button';button.textContent=label;
+  button.onclick=async()=>{
+    stopPreview();const token=previewToken;
+    const Audio=window.AudioContext || window.webkitAudioContext;
+    if(!Audio)return;
+    previewContext??=new Audio();
+    previewMixer??=new DFAudioMixer(previewContext,DFAudio);
+    await previewContext.resume();
+    await Promise.allSettled(sequence.map(([name])=>previewMixer.load(name)));
+    if(token!==previewToken)return;
+    for(const [name,delay] of sequence)previewMixer.play(name,{delay});
+  };
+  li.append(button);document.querySelector('#rewardPreviews').append(li);
+}
+document.querySelector('#stopPreview').onclick=stopPreview;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreview()});
 for(const name of Object.keys(DFAudio.weapons)){
   const li=document.createElement('li'),link=document.createElement('a');
   link.href='/?autostart&debug&seed=48291&wave=3&field&audio='+encodeURIComponent(name);

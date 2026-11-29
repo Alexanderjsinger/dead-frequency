@@ -45,3 +45,7 @@ The owner supplied twelve additional royalty-free recordings for weapon discharg
 ## Audio pass two
 
 Twelve additional owner-supplied recordings provide dog and squirrel calls, zombie vocals, surface footsteps, creek water and Harbor ambience. [The pass-two provenance table](dist/audio/pass-two/README.md) records original filenames, supplied creator handles and hashes. Playback excerpts and gain adjustments use the original MP3 bytes.
+
+## Audio pass three
+
+Five owner-supplied recordings provide chest opening, coin payout, reward confirmation, player collapse and boss-clear music. [The pass-three provenance table](dist/audio/pass-three/README.md) records original filenames, supplied creator handles and hashes. The game selects excerpts from the original MP3 bytes at runtime.

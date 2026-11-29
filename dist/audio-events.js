@@ -2,6 +2,7 @@
 
 let mixer;
 let audioSerial=0;
+let audioRunSerial=0;
 const audioStream=String(Date.now());
 const recentAudio=[];
 let receivedAudioStream=null,receivedAudioId=0;
@@ -27,7 +28,10 @@ function stopWeaponLoop(op){
 }
 
 function deliverSound(data){
-  if(DFNet.role==='host' && mode==='play'){
+  if(DFNet.role==='host' && data.menu){
+    const event={...data,id:++audioSerial,at:run?.elapsed || 0};
+    DFNet.send({t:'phase',audioOnly:true,audioStream,sounds:[event],elapsed:event.at});
+  }else if(DFNet.role==='host' && mode==='play'){
     recentAudio.push({...data,id:++audioSerial,at:run.elapsed});
     if(recentAudio.length>DFAudio.eventLimit)recentAudio.shift();
   }
@@ -46,7 +50,7 @@ function renderSound(data){
   if(!wasLoaded && mode==='play')mixer.tone(120,55,.09,.025);
 }
 
-function receiveSounds(packet){
+function receiveSounds(packet,allowMenu=false){
   if(!packet.audioStream || !packet.sounds)return;
   if(packet.audioStream!==receivedAudioStream){
     receivedAudioStream=packet.audioStream;receivedAudioId=0;
@@ -54,7 +58,7 @@ function receiveSounds(packet){
   for(const event of packet.sounds){
     if(event.id<=receivedAudioId)continue;
     receivedAudioId=event.id;
-    if(packet.elapsed-event.at<=DFAudio.eventAge && mode==='play')renderSound(event);
+    if(packet.elapsed-event.at<=DFAudio.eventAge && (mode==='play' || allowMenu))renderSound(event);
   }
 }
 
@@ -90,4 +94,16 @@ function startAudioPractice(){
   run.loadout[gunRole(name)]=name;
   run.reserve=300;
   equipWeapon(name);
+}
+
+
+function rewardSound(name,options={}){
+  sampleSound(name,null,{carry:true,menu:mode!=='play',...options});
+}
+
+function bossClearRewardSound(){
+  if(!DFWaves.wave(run.wave).boss || !run.bossStarted || run.audioBossClearWave===run.wave ||
+    run.enemies.some(enemy=>enemy.hp>0 && bosses.includes(enemy.type)))return;
+  run.audioBossClearWave=run.wave;
+  rewardSound('victory',{menu:true});
 }

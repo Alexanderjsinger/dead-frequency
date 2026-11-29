@@ -206,6 +206,7 @@ function loadGunSamples() {
 
 function changeCredits(amount) {
   record.credits += amount;
+  if(amount>0)rewardSound('coin',{delay:DFAudio.rewards.coinDelay});
   if (run && amount>0) run.creditsEarned = (run.creditsEarned || 0)+amount;
   saveRecord();
 }
@@ -315,7 +316,9 @@ function screen(next, eyebrow, title, description, action) {
 }
 
 function paintScreen({next, eyebrow, title, description, action}) {
-  if(next!=='play')mixer?.stopAll(['pause','final-hit','dead','debrief'].includes(next) ? 0:DFAudio.world.fade);
+  const audioMode=next==='linked' ? run?.hostPhase:next;
+  if(next!=='play')mixer?.stopAll(['pause','final-hit','dead','debrief'].includes(audioMode) ? 0:DFAudio.world.fade,
+    DFAudio.rewardScreens.includes(audioMode));
   const choosingRoute = next === 'route';
   document.body.classList.toggle('map-layout',choosingRoute);
   $('routeScreen').hidden = !choosingRoute;
@@ -397,6 +400,7 @@ function practiceSettings() {
 }
 
 function begin(options = {}) {
+  mixer?.stopAll();
   recentAudio.length=0;
   if (DFNet.role === 'guest') return;
   const practice = options.daily ? null : practiceSettings();
@@ -575,7 +579,7 @@ function prepareWaveRoom() {
 }
 
 function enterField() {
-  mixer?.stopAll();
+  mixer?.stopAll(0,true);
   buildYard();
   renderLoadout();
   run.streak = run.streakTime = run.comboKills = 0;
@@ -1120,6 +1124,7 @@ function claimRunWeaponReward(equip = true) {
     if (equip) slotWeapon(name);
     run.rewardWeapon = null;
     run.rewardAmmo = 0;
+    rewardSound('success');
   }
 }
 
@@ -1680,6 +1685,7 @@ function openRouteScreen() {
 
 function showCacheRoute() {
   screen('route','CACHE SECURED','','The host is choosing the next stop.');
+  if(run.cacheAudioPending){run.cacheAudioPending=false;rewardSound('success');}
 }
 
 function mountCacheRoute() {
@@ -1800,7 +1806,7 @@ function purchaseFieldOffer(item) {
   const result = blade || weapon ? 'equipped for this run' : 'added to your belt';
   $('shopStatus').textContent = `${bladeName(name)} ${result}${price ? ` · Paid ${price} credits · ${record.credits} left` : ''}.`;
   DFOverhaul.saveCheckpoint(run,record);
-  tone(270,470,.13,.045);
+  rewardSound('success');
   renderShop(name);
   $(run.pendingFight ? 'action' : 'routeFromArmory').focus({preventScroll:true});
 }
@@ -2522,6 +2528,7 @@ function openFieldExit() {
   DFOverhaul.saveCheckpoint(run,record);
   reactOnRadio('portal');
   tone(250,540,.28,.065,'triangle');
+  bossClearRewardSound();
   updateHud();
 }
 
@@ -2609,6 +2616,7 @@ function finishWave() {
     run.owned.add('Scout rifle');
     addReserve(run,32);
     slotWeapon('Scout rifle');
+    rewardSound('success');
   }
   if (run.wave<5 && globalThis.DFOverhaul) { openOutpost(); return; }
   if (reward === 'loop' && globalThis.DFOverhaul) {
@@ -4396,7 +4404,9 @@ $('records').textContent = careerLine();
 
 function publishShell() {
   if (DFNet.role !== 'host' || !run || run.daily) return;
+  run.audioRunToken??=audioStream+':'+(++audioRunSerial);
   DFNet.send({
+    audioRunToken:run.audioRunToken,
     t:'shell', rivalHunt:run.rivalHunt,seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
     visit:run.visit, vitals:run._vitals, tree:run.tree, cards:run.cards, god:run.god, practice:run.practice,
@@ -4446,6 +4456,7 @@ function publishMotion() {
 }
 
 function ghostFromShell(msg) {
+  mixer?.stopAll(0,!!msg.audioRunToken && run?.audioRunToken===msg.audioRunToken);
   const region = regionForWave(msg.wave);
   arena = region.arena;
   const squad = msg.squad.map(snap => {
@@ -4459,7 +4470,7 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    rivalHunt:msg.rivalHunt,hero:msg.hero, _vitals:msg.vitals, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
+    audioRunToken:msg.audioRunToken,rivalHunt:msg.rivalHunt,hero:msg.hero, _vitals:msg.vitals, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
@@ -4628,6 +4639,8 @@ DFNet.onInput = msg => {
 DFNet.onShell = ghostFromShell;
 DFNet.onMotion = applyMotion;
 DFNet.onPhase = msg => {
+  if(run && !msg.audioOnly)run.hostPhase=msg.mode;
+  if(msg.audioOnly){receiveSounds(msg,true);return;}
   if (msg.mode === 'play') {
     if (run && mode !== 'play') screen('play');
     return;

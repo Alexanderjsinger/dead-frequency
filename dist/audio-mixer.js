@@ -74,7 +74,7 @@ class DFAudioMixer {
     for(const voice of this.voices)if(voice.key===key)this.stop(voice);
   }
 
-  stopAll(ambientFade=0){
+  stopAll(ambientFade=0,keepRewards=false){
     if(!ambientFade){
       for(const voice of this.fading){
         voice.gain.gain.cancelScheduledValues(this.context.currentTime);
@@ -83,7 +83,10 @@ class DFAudioMixer {
       }
       this.fading.clear();
     }
-    for(const voice of this.voices)this.stop(voice,voice.group==='ambience' ? ambientFade:0);
+    for(const voice of this.voices){
+      if(keepRewards && voice.carry && voice.group==='rewards')continue;
+      this.stop(voice,voice.group==='ambience' ? ambientFade:0);
+    }
     this.lastPlayed.clear();
     this.duckUntil=0;
     this.update();
@@ -106,7 +109,7 @@ class DFAudioMixer {
     }
     const duck=now<this.duckUntil?this.config.duck.gain:1;
     for(const [name,gain] of Object.entries(this.groups)){
-      const volume=this.config.groups[name]*(['weapons','world','ambience','music'].includes(name)?duck:1);
+      const volume=this.config.groups[name]*(['weapons','world','rewards','ambience','music'].includes(name)?duck:1);
       gain.gain.setTargetAtTime(volume,now,this.config.fade);
     }
   }
@@ -118,6 +121,10 @@ class DFAudioMixer {
     // Loading never replays a stale shot after a pause, mute or room change.
     if(!buffer){void this.load(name).catch(()=>{});return false;}
     const now=this.context.currentTime;
+    if(spec.group==='rewards'){
+      if(!spec.exclusive && [...this.voices].some(voice=>voice.exclusive))return false;
+      if(spec.exclusive)for(const voice of this.voices)if(voice.group==='rewards')this.stop(voice);
+    }
     const spatial=this.spatial(options.point,listener);
     if(!spatial.volume)return false;
     const existing=options.key && [...this.voices].find(v=>v.key===options.key && !v.stopping);
@@ -159,7 +166,7 @@ class DFAudioMixer {
       pan=this.context.createStereoPanner();pan.pan.value=spatial.pan;
       gain.connect(pan);pan.connect(this.groups[group]);
     }else gain.connect(this.groups[group]);
-    const voice={name,source,gain,pan,group,key:options.key,lease:spec.lease,until:now+(spec.lease||0)};
+    const voice={name,source,gain,pan,group,carry:!!options.carry,exclusive:!!spec.exclusive,key:options.key,lease:spec.lease,until:now+(spec.lease||0)};
     this.voices.add(voice);
     source.onended=()=>{
       this.voices.delete(voice);this.fading.delete(voice);source.disconnect();gain.disconnect();pan?.disconnect();

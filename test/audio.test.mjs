@@ -151,3 +151,23 @@ test('sampled attack warnings duck ambience and ambience can fade during transit
   assert.equal(sea.source.stopped[0],context.currentTime);
   assert.equal(mix.voices.size,0);
 });
+
+test('reward tails survive continuation while mute and retry cancel them',()=>{
+  const {mix}=fixture();
+  mix.play('success',{carry:true});
+  mix.stopAll(0,true);
+  assert.equal(mix.voices.size,1);
+  mix.setEnabled(false);
+  assert.equal(mix.voices.size,0);
+  mix.setEnabled(true);mix.play('victory',{carry:true});mix.stopAll();
+  assert.equal(mix.voices.size,0);
+});
+
+test('coins coalesce and terminal stingers suppress smaller reward cues',()=>{
+  const {mix}=fixture();
+  for(let n=0;n<10;n++)mix.play('coin',{delay:.33,carry:true});
+  assert.equal(mix.voices.size,1);
+  mix.play('victory',{carry:true});
+  assert.equal([...mix.voices].filter(v=>v.group==='rewards').length,1);
+  assert.equal(mix.play('success'),false);
+});

@@ -243,6 +243,8 @@ function endRun(reason) {
     hitTimer = setTimeout(showDeathCard,1000);
   } else if (reason === 'death') screen('dead');
   else showDebrief();
+  if(reason==='death')sampleSound('death',null,{menu:true});
+  else if(reason==='extract')rewardSound('success');
 }
 
 function deathClue(killer = 'arena hazard') {
@@ -344,6 +346,7 @@ function renderBunkerOffers() {
   const change = (price,apply) => {
     record.credits -= price;
     apply();
+    if(price)rewardSound('success');
     saveRecord();
     renderBunkerOffers();
     $('action').focus();
@@ -374,7 +377,7 @@ function renderBunkerOffers() {
       const price = Math.round(spec.baseCredits*spec.growth**rank);
       add(spec.name,`${price} credits + 1 core`,`${spec.detail} Rank ${rank} → ${Math.min(rank+1,spec.ranks)}.`,
         !DFOverhaul.implementedVitals.has(id)?'Field effect pending':rank>=spec.ranks?'Max rank':!career.cores?'A core is required':record.credits<price?'More credits needed':'',
-        ()=>{ if (DFOverhaul.buyVital(record,id)) { saveRecord(); renderBunkerOffers(); $('action').focus(); } });
+        ()=>{ if (DFOverhaul.buyVital(record,id)) { rewardSound('success'); saveRecord(); renderBunkerOffers(); $('action').focus(); } });
     }
   } else {
     for (const card of DFArmory.cards) {
