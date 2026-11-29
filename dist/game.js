@@ -2708,7 +2708,7 @@ function paintHud() {
     teach ? (touchGuide ? ({reload:'Tap Reload',dodge:'Tap Dodge',melee:'Tap Melee',barrel:'Tap Use', 'weapon-swap':'Tap a gun on the belt', throwable:'Select a throwable, then tap Throw', overload:'Tap Overload', items:'Tap a supply on the belt', airdrop:'Tap the ammo drop to buy'})[teach.id] || teach.text : teach.text) :
     firstShot ? (touchGuide?'Hold Fire to shoot':'Hold Space to fire') : wave===1 && run.elapsed<8 ? (touchGuide?'Drag the move stick':'WASD or arrows to move') : '';
   for (const [button,id] of [['touchReload','reload'],['touchDodge','dodge'],['touchMelee','melee'],['touchBarrel','barrel']]) {
-    $(button).hidden=!seen.includes(id);
+    $(button).hidden=DFNet.role!=='guest' && !seen.includes(id);
   }
   document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
@@ -2767,7 +2767,7 @@ function paintHud() {
   overload.textContent = active ? `${run.overload.name} · ${Math.ceil(run.overloadTime)}s` : 'T · Overload ready';
   $('loadout').hidden = mode!=='play' || run.visit || (
     $('belt').hidden && $('combatSupplies').hidden && $('secondaryControls').hidden && overload.hidden &&
-    !$('powers').textContent && !notice
+    ammoDrop.hidden && !$('powers').textContent && !notice
   );
 }
 
