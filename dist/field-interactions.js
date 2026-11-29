@@ -98,7 +98,7 @@ function crossFieldWire(body,from,op){
   const t=dy ? (wire.y-from.y)/dy : -1;
   const crosses=t>=0 && t<=1 && Math.abs(from.x+(body.x-from.x)*t-wire.x)<=half;
   if(!body.onWire && (near || crosses)){
-    if(jungleFieldArt())wire.sprungUntil=run.elapsed+.36;
+    if(usesFieldArt())wire.sprungUntil=run.elapsed+.36;
     if(op)damagePlayer(fieldRules.wirePlayerDamage,op,'tripwire spikes',wire);
     else hurtEnemy(body,fieldRules.wireDamage);
     tone(650,180,.065,.035);
@@ -109,7 +109,10 @@ function crossFieldWire(body,from,op){
 
 function drawFieldObjects(){
   const wire=run.wire;
-  if(wire && jungleFieldArt())drawJungleWire(wire);
+  if(wire && usesFieldArt()){
+    if(run.region.name==='Harbor')drawHarborWire(wire);
+    else drawJungleWire(wire);
+  }
   else if(wire){
     const half=fieldRules.wireHalfWidth;
     line(wire.x-half,wire.y,wire.x+half,wire.y,'#e7dba3',2);
@@ -127,6 +130,7 @@ function drawFieldObjects(){
       block(ctx,x,y,w,h,'#6e7053','#989571','#484a39',4);
       for(let dx=18;dx<w;dx+=22)line(x+dx,y+2,x+dx-3,y+h-2,'#50543f',3);
     }
+    if(run.region?.name==='Harbor' && !run.visit)drawDockLashings(box);
     if(box.hp<(box.material==='crate'?fieldRules.crateHp:fieldRules.sandbagHp))
       line(x+w*.4,y,x+w*.55,y+h*.7,'#322d26',3);
   }
