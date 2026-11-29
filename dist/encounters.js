@@ -177,9 +177,12 @@ function stepEncounter(e,op,dt){
   }
   e.angle=a;
   if(e.type==='mime'){
+    const watched=mimeWatched(e);
+    if(watched!==e.watched)e.gazeUntil=run.elapsed+s.gazeCue;
+    e.watched=watched;
     if(gap<=s.reach && sight && !e.cooldown)startTell(e,'slap',s.slapTell,a);
     else if(!e.cooldown && sight && gap<s.range && !run.mimeWalls.length)startTell(e,'wall',s.tell,a);
-    else if(!mimeWatched(e))approachEncounter(e,a,speed,dt);
+    else if(!watched)approachEncounter(e,a,speed,dt);
     return;
   }
   if(!e.cooldown && gap<=s.range && sight){
@@ -291,7 +294,14 @@ function drawEncounterBody(e,surface=ctx){
     }else if(e.type==='mime'){
       for(const y of [0,5,10])stroke(-8,y,8,y,'#323743',3);
       block(surface,-10,-19,17,4,'#39354b','#75697c','#332e3b',1);
-      for(const x of [-18,18])circle(x,-6,6,'#e9e6db');
+      const frozen=e.watched && !e.intent;
+      for(const side of [-1,1]){
+        const x=frozen?side*17:side*12+8,y=frozen?-20:side*5+2;
+        stroke(side*6,-3,x,y,'#343541',5);
+        block(surface,x-4,y-4,9,frozen?12:7,'#fff3dc','#fffbea','#a8acac',2);
+        if(frozen)stroke(x-6,y+1,x-3,y+5,'#fff3dc',3);
+      }
+      if(!frozen){stroke(-6,10,-13,16,'#494955',5);stroke(4,10,13,13,'#494955',5);}
     }else{
       block(surface,-10,-18,20,17,'#b0a556','#d9cc87','#695f38',3);
       block(surface,-7,-14,14,6,'#374e50','#7e9792','#26393a',1);
@@ -347,16 +357,30 @@ function drawEncounterObjects(){
 
 // Draw after the flashlight and weather. Limit coaching to the closest relevant
 // enemy; every exposed part still gets its own visible marker.
-function drawWeakPoints(cam){
+function drawEncounterSignals(cam){
   let label=null, nearest=Infinity;
+  const scale=W/(canvas.clientWidth || W);
   ctx.save();
   for(const e of run.enemies){
-    if(e.hp<=0 || (e.type!=='influencer' && e.type!=='exterminator'))continue;
+    if(e.hp<=0)continue;
+    if(e.callEntry || e.lure)drawRoleResponse(e,cam,scale);
     if(e.x<cam.x || e.x>cam.x+W || e.y<cam.y || e.y>cam.y+H)continue;
-    const phone=e.type==='influencer', scale=W/Math.max(1,canvas.clientWidth || W);
-    const ink=phone?'#b2ffeb':'#ffe293';
+    const phone=e.type==='influencer';
+    let ink=phone?'#b2ffeb':'#ffe293';
     let message='';
-    if(phone && e.cutUntil>run.elapsed)message='STREAM CUT';
+    if(e.type==='brawler'){
+      ink='#ffce76';
+      if(e.intent==='honk')message='LURING HORDE';
+      else if(e.gatherUntil>run.elapsed)message='HORDE DRAWN IN';
+    }else if(e.type==='screamer'){
+      ink='#fbacd0';
+      if(e.intent==='call')message='INTERRUPT CALL';
+      else if(e.silencedUntil>run.elapsed)message='CALL CUT';
+      else if(e.answeredUntil>run.elapsed)message='BACKUP INBOUND';
+    }else if(e.type==='mime'){
+      ink='#ecede2';
+      if(!e.intent && !e.recovery && !e.stun && e.gazeUntil>run.elapsed)message=e.watched?'WATCHED · FROZEN':'UNWATCHED · CREEPING';
+    }else if(phone && e.cutUntil>run.elapsed)message='STREAM CUT';
     else if(phone && phoneExposed(e)){
       const p=phonePoint(e);
       if(e.liveUntil>run.elapsed){
@@ -373,7 +397,7 @@ function drawWeakPoints(cam){
       ctx.fillRect(p.x-w/2,p.y-h/2,w,h);ctx.strokeRect(p.x-w/2,p.y-h/2,w,h);
       dot(p.x,p.y,1.5*scale,ink);
       message=e.liveUntil>run.elapsed?'CUT THE FEED':'SHOOT PHONE';
-    }else if(!phone){
+    }else if(e.type==='exterminator'){
       const rearX=e.x-Math.cos(e.angle)*e.r, rearY=e.y-Math.sin(e.angle)*e.r;
       if(e.ventUntil>run.elapsed){
         for(const side of [-1,0,1])line(rearX+side*4,rearY,rearX+side*12,rearY-17,ink,2*scale);
@@ -385,8 +409,9 @@ function drawWeakPoints(cam){
         message=e.armorUntil>run.elapsed?'ARMORED · FLANK':'HIT REAR TANK';
       }
     }
+    if(!message)continue;
     const gap=distance(run.p,e);
-    if(message && gap<nearest){label={e,message,ink,scale};nearest=gap;}
+    if(gap<nearest){label={e,message,ink,scale};nearest=gap;}
   }
   if(label){
     const {e,message,ink,scale}=label;

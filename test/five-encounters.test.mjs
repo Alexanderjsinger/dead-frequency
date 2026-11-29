@@ -59,8 +59,8 @@ test('stream boosts, Frenzied healing, phone interruption and phone pickup',()=>
 
 test('Mime freezes in view, pursues outside view, blocks bullets temporarily and warns before a slap',()=>{
   const r=lab('mime');
-  r('const origin=e.x;e.cooldown=10;stepEncounter(e,op,.1)');assert(r('e.x===origin'));
-  r('op.p.angle=0;stepEncounter(e,op,.1)');assert(r('e.x>origin'));
+  r('const origin=e.x;e.cooldown=10;stepEncounter(e,op,.1)');assert(r('e.watched && e.gazeUntil>run.elapsed && e.x===origin'));
+  r('op.p.angle=0;stepEncounter(e,op,.1)');assert(r('!e.watched && e.gazeUntil>run.elapsed && e.x>origin'));
   r("e.intent='wall';resolveEncounter(e,op)");assert(r('encounterBullet(run.mimeWalls[0])'));
   r('advanceEncounterObjects(s.wallLife)');assert.equal(r('run.mimeWalls.length'),0);
   r('op.p.x=e.x+25;e.recovery=e.cooldown=0;stepEncounter(e,op,.01)');

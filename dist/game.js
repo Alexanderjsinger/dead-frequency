@@ -4169,7 +4169,7 @@ function draw() {
     for (const cue of run.combatCues || []) drawCombatCue(cue);
     drawEncounterObjects();
     drawBossField();
-    drawWeakPoints(cam);
+    drawEncounterSignals(cam);
     for (const enemy of run.enemies) drawAttackWarning(enemy);
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
@@ -4463,6 +4463,7 @@ function publishMotion() {
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       rival:enemy.rival,tauntUntil:enemy.tauntUntil,angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
+      lure:enemy.lure,callEntry:enemy.callEntry,gatherUntil:enemy.gatherUntil,answeredUntil:enemy.answeredUntil,silencedUntil:enemy.silencedUntil,watched:enemy.watched,gazeUntil:enemy.gazeUntil,
       actorId:enemy.actorId,streamOwner:enemy.streamOwner,cutUntil:enemy.cutUntil,armorUntil:enemy.armorUntil,ventUntil:enemy.ventUntil,liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
       burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
       fern:enemy.fern,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
