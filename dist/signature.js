@@ -209,12 +209,12 @@ function bankCommission() {
   changeCredits(tuning.commission);
   record.career.commission=receipt;
   if (globalThis.DF_HEADLESS || run.daily || run.practice || DFNet.role==='guest') return;
-  const doc=DFSessionStore.latest(localStorage,sessionSave);
+  const doc=DFSessionStore.latest(profileStorage,sessionSave);
   const bank=DFSessionStore.clone(doc.operators[run.hero].record);
   if (bank.career.commission?.serial===serial && bank.career.commission.kills>=run.kills) return;
   bank.credits+=tuning.commission;
   bank.career.commission=receipt;
-  DFSessionStore.commit(localStorage,sessionSave,run.hero,bank);
+  DFSessionStore.commit(profileStorage,sessionSave,run.hero,bank);
 }
 
 function bandChoices(state) {

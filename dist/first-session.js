@@ -57,7 +57,7 @@ function showMetrics(host,rows) {
 
 function setDeviceStyle(id) {
   record.career.style = id;
-  DFSessionStore.setStyle(localStorage,sessionSave,id);
+  DFSessionStore.setStyle(profileStorage,sessionSave,id);
 }
 
 function checkpointFor(id = selectedHero) {
@@ -70,7 +70,7 @@ function selectCareer(id) {
 
 function persistCheckpoint(snapshot,activeRecord) {
   if (!run?.daily && !run?.practice && !run?.god && !globalThis.DF_HEADLESS && DFNet.role !== 'guest') {
-    DFSessionStore.commit(localStorage,sessionSave,snapshot.hero,activeRecord,snapshot);
+    DFSessionStore.commit(profileStorage,sessionSave,snapshot.hero,activeRecord,snapshot);
   }
 }
 
@@ -86,7 +86,7 @@ function refreshRoster() {
     const checkpoint = checkpointFor(id);
     const depth = Math.max(profile.best,checkpoint?.wave || 0);
     button.querySelector('.operator-progress').textContent = depth || profile.xp || profile.credits || sessionSave.careerMenuUnlocked ?
-      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : id===3?'Recommended for a first run':'';
+      `${checkpoint?'Continue · ':''}W${depth} · ${profile.credits} cr · LV ${rankAt(profile.xp)}` : id===3?DFOnboarding.ladder.find(entry=>entry.id==='starter-mack').teach:'';
     button.setAttribute('aria-pressed',String(id===selectedHero));
   }
   if (mode !== 'title') return;
@@ -204,19 +204,20 @@ function endRun(reason) {
   const accounted = run.runStats || statsForRun();
   const score = liveScore();
   if (daily) {
-    DFSessionStore.saveDaily(localStorage,sessionSave,{hero:heroes[run.hero].name,score,wave:run.wave,kills:run.kills,seed:run.seed});
+    DFSessionStore.saveDaily(profileStorage,sessionSave,{hero:heroes[run.hero].name,score,wave:run.wave,kills:run.kills,seed:run.seed});
     selectCareer(selectedHero);
   } else if (run.practice) {
     selectCareer(selectedHero);
   } else {
     record.best = Math.max(record.best,run.wave);
     record.total += run.kills;
+    record.career.completedSessions++;
     saveRunResult();
     if (reason === 'extract') DFOverhaul.extract(run,record);
     else DFOverhaul.onDeath(run,record);
     sessionSave.careerMenuUnlocked = true;
     if (reason === 'death') sessionSave.firstDeathSeen = true;
-    DFSessionStore.commit(localStorage,sessionSave,run.hero,record,null);
+    DFSessionStore.commit(profileStorage,sessionSave,run.hero,record,null);
   }
   lastDebrief = {reason,firstDeath,unsecured,lost,depth,hint,credits,gained,previousBest,score,stats:accounted,
     seconds:Math.floor(run.elapsed || 0), wave:run.wave, daily, practice:run.practice, seed:run.seed,
@@ -755,4 +756,37 @@ function openFieldNotes() {
   DFArt.ready?.then(()=>{ if (dialog.open) fill(); });
   dialog.showModal();
   $('closeFieldNotes').focus();
+}
+
+function discoverControls() {
+  const seen=record.career.seenControls;
+  if (mode!=='play' || run.visit || run.exit || DFNet.role==='guest' || run.lesson?.until>run.elapsed) return seen;
+  const op=run.squad[0];
+  const triggers={
+    magEmpty:()=>op.reload>0 || op.ammo===0,
+    firstTelegraph:()=>run.enemies.some(e=>e.windup>0 || (e.type==='runner' && distance(e,op.p)<220)),
+    enemyClose:()=>run.enemies.some(e=>distance(e,op.p)<100),
+    nearBarrel:()=>run.barrels.some(e=>!e.spent && distance(e,op.p)<200),
+    secondWeapon:()=>equippedGuns(run).length>1,
+    firstThrowable:()=>Object.values(run.throwStock).some(Boolean),
+    comboPeak:()=>run.meter>=DFArmory.combo.meterFull,
+    firstItem:()=>Object.values(run.stock).some(Boolean),
+    firstAirdropOwned:()=>equippedGuns(run).some(name=>!hasUnlimitedReserve(name))
+  };
+  for (const entry of DFOnboarding.ladder) {
+    if (entry.kind!=='verb' || entry.status!=='live' || seen.includes(entry.id)) continue;
+    const [slot,number]=entry.when.split(':');
+    const reached=slot==='run1.wave' ? run.wave>=Number(number) : slot==='run' && record.career.completedSessions+1>=Number(number);
+    if (!reached || !triggers[entry.trigger]?.()) continue;
+    seen.push(entry.id);
+    run.lesson={id:entry.id,text:entry.teach,until:run.elapsed+4};
+    if (!run.practice && !run.daily && !run.god) {
+      const latest=DFSessionStore.latest(profileStorage,sessionSave);
+      const saved=DFSessionStore.clone(latest.operators[run.hero].record);
+      saved.career.seenControls=[...new Set([...(saved.career.seenControls || []),entry.id])];
+      DFSessionStore.commit(profileStorage,sessionSave,run.hero,saved);
+    }
+    break;
+  }
+  return seen;
 }
