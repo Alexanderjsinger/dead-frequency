@@ -46,3 +46,25 @@ Use the field practice link in DEBUG.md to compare the fuel blast and water spla
 Section 9.3 coverage for each row includes timed warning and recovery tests, the first group and its counter, a named lethal action (including an Influencer assist), and a Field Notes entry. Boss criteria do not apply to these five. Each room was cleared separately using the starting pistol and knife. Chrome rendered each tell at 1280 × 800 and 390 × 844. Compare the [phone silhouettes](qa/step-6-phone.png) or play the five scheduled rooms from role-review.html. The silhouettes are placeholders. First-time players naming each role after one encounter is still a human acceptance check.
 
 Enemy definitions and gameplay tuning are in dist/data/enemies.js under newEncounters. The focused test is test/five-encounters.test.mjs and wave order is covered by test/encounter-tiers.test.mjs.
+
+## Step 7 boss phase review
+
+The first five fights keep their scheduled waves. Each boss changes at 65% and 30% of its **own** health. The chip beside its health bar uses Band 04 frames 0, 1 and 2. Frame 3 remains on the floor briefly after defeat. The 20 neutral silhouettes in the served marker atlas are cuts of the owner's sheet in art/source/sheet-02-currency-weapons-enemies-bosses.png. The Broadcast has no Band 04 row and uses numbered signal markers.
+
+| Wave and personality | Phase story and tells | Opening and reward |
+| --- | --- | --- |
+| 5 · Burning Bush wants the forest to burn. Low crackle. | A marked fern ignites. The burn spreads into an expanding ring. Its heart shines through the branches. | Cross the ring with dodge. Splash the heart for a longer, stronger damage window. Pistol and knife also work while it is dry. Drops amber. |
+| 10 · Cheeseburger wants to be eaten. A short, falling chirp. | The top bun absorbs shots and threatens a bash. With the bun gone the patty takes extra bullet damage and cheese pools form. Grease ignites outward under a fan of pickle shots. | Step between the fan lines. Collect the meal for a full heal. |
+| 15 · Bigfoot wants to stay hidden. Low knock. | Log shadows mark its throws from concealment. It returns on the flank and charges between cover. Rage carries the charge across open ground. | Shoot during recovery or interrupt rage with an explosion. Drops fossilised bone. |
+| 20 · Mother-in-Law wants to criticise you. Sharp two-pitch nag. | The pin swing and aura give way to marked casserole lobs, then a committed pin charge. | Leave the marker, sidestep, then fire. Drops the rare Iron Choir passive card. |
+| 20 · Raptor wants a pack hunt. High answering calls. | Rustling ferns mark its charge. It calls two smaller raptors to flank. The surviving pack lines up a simultaneous pounce. | Eliminate flankers or dodge across the intersecting lanes. Drops amber and fossil. |
+| 25 · The Broadcast wants to keep transmitting. Signal sting. | The carrier fan gives way to the chorus and its escorts, then the overdriven ram. The first cycle summons Drifters, later cycles summon Dracula. | Use the gaps, then punish the ram recovery. The existing cycle reward follows the clear. |
+
+Amber and fossils use the existing run inventory. The Archaeologist trade belongs to a later step. The ordinary boss core and route/extraction flow still apply.
+
+### Verification
+
+- Use **Boss practice** in role-review.html for the five rooms. Move with WASD, fire with Space, dodge with Shift. F uses a nearby barrel. The two W20 health bars advance independently.
+- The focused boss tests cover the health gates, defeat frames, field interactions, pair summons and rewards. The existing field tests cover fixed spike damage across the roster.
+- Chrome checked each phase at 1280 × 800 and 390 × 844. The fresh keyboard Jungle check reached the W5 clear screen with the starting pistol.
+- Run `node sim/boss-timing.mjs` for a repeatable first-cycle timing sample. It uses seed 48291, the mid-power damage model, pistol fire, movement and melee. Incoming player damage is disabled for the measurement. All six bosses cleared. The longest phase was The Broadcast's chorus at 40.3 seconds. This measures scripted pacing. First-time player recognition, perceived fairness of the W20 overlap, and typical human clear times still need playtesting.

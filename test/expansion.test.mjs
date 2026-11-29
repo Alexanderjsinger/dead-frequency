@@ -68,7 +68,7 @@ test('Mother-in-Law and Raptor start on different sides of the wave 20 arena', (
   const mother = threats.find(enemy=>enemy.type==='inlawBoss');
   const raptor = threats.find(enemy=>enemy.type==='raptor');
   assert(mother && raptor);
-  assert.equal(mother.pattern,'choir');
-  assert(raptor.lunge);
+  assert.equal(mother.pattern,'swing');
+  assert.equal(raptor.pattern,'rustle');
   assert(Math.hypot(mother.x-raptor.x,mother.y-raptor.y)>=130);
 });

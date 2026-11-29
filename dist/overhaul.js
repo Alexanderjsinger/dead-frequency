@@ -784,7 +784,7 @@ const DFOverhaul = {
   },
 
   routePreview(run, node) {
-    if (run.wave === 4 && node.type === 'boss') return 'Burning Bush · Shock bolts and a charge · Weapon and access to Harbor on clear.';
+    if (run.wave === 4 && node.type === 'boss') return 'Burning Bush · Burning ferns, fire rings and a vulnerable heart · Weapon and access to Harbor on clear.';
     if (run.wave === 3 && node.type === 'wild') {
       const primary = run.loadout?.primary;
       const slot = primary && primary !== 'Scout rifle' ? `replaces ${primary}` :

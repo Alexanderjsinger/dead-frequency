@@ -99,7 +99,7 @@ function resolveEncounter(e,op){
 function stepEncounter(e,op,dt){
   const s=newEncounters[e.type],gap=distance(e,op.p),a=Math.atan2(op.p.y-e.y,op.p.x-e.x);
   const boost=e.streamUntil>run.elapsed?newEncounters.influencer.boost:1;
-  const speed=e.speed*boost;
+  const speed=e.speed*boost*(e.nagUntil>run.elapsed?bossRules.auraBoost:1);
   if(e.away>0){
     e.away=Math.max(0,e.away-dt);
     if(!e.away){
@@ -207,9 +207,9 @@ function advanceEncounterObjects(dt){
     for(const op of livingOps())if(distance(op.p,b)<op.p.r+s.boxRadius)damagePlayer(b.damage,op,'Pizza Delivery Zombie returning box',b);
     return t<1;
   });
-  for(const zone of run.zones.filter(z=>z.hostile)){
+  for(const zone of run.zones.filter(z=>z.hostile && z.kind!=='ember')){
     for(const op of livingOps())if(!op.p.wet && distance(op.p,zone)<zone.r && clearShot(zone,op.p))
-      damagePlayer(newEncounters.exterminator.stats.damage*dt,op,'The Exterminator floor fire',zone,true);
+      damagePlayer((zone.dps ?? newEncounters.exterminator.stats.damage)*dt,op,zone.source || 'The Exterminator floor fire',zone,true);
   }
 }
 function encounterBullet(b){

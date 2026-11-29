@@ -92,3 +92,25 @@ const newEncounters = {
     tip:'Circle past the pilot light and hit the backpack. Leave the blast circle.',line:'Guaranteed to remove all pests. All of them.'}
 };
 Object.assign(enemyRoles,newEncounters);
+
+// Boss cues share the same timing contract as ordinary attacks. Distances are world pixels.
+const bossRules = {
+  gates:[.65,.30], defeatSeconds:1.6, tell:.85, recovery:1.05, pace:.74,
+  reach:82, impact:47, chargeSpeed:415, chargeTime:.86, chargeRange:390,
+  patchRadius:35, patchLife:4, fireDps:12, ringSpeed:153, ringRange:345, ringWidth:12,
+  bunTaken:.88, pattyTaken:1.55, heartTaken:1.25, wetTaken:2.6,
+  pickleAngles:[-.44,-.22,0,.22,.44], shotSpeed:215, shotLife:2,
+  coverCharge:.72, rageCharge:2.6, stalkFlank:195, broadcastEscort:[40,50,44], broadcastRecoveryTaken:1.5, stalkTime:.85, stalkChanceEvery:2, coverReach:310, greaseSpread:3, spreadDelay:.34, fernSpacing:94, stagger:1.7,
+  auraRadius:155, auraBoost:1.28, packCount:2, flank:85, packCharge:.55,
+  cueHz:{gatekeeper:142,choir:190,ram:74,inlawBoss:290,raptor:460,packRaptor:380},
+  pup:{r:14,hp:34,speed:124,damage:12,color:'#998455'},
+   rareCard:'iron'
+};
+const bossSheets = {
+  gatekeeper:{want:'Burn the forest.',beats:['Kindling','Fire ring','Open heart'],moves:['fern','ring','heart'],loot:['amber'],tip:'Leave the burning fern. Dodge across the ring and splash the exposed heart with water.'},
+  choir:{want:'Be eaten.',beats:['Top bun','Exposed patty','Grease fire'],moves:['bun','cheese','pickles'],loot:['meal'],tip:'Shoot the bun away, then hit the exposed patty. Step between the pickle shots.'},
+  ram:{want:'Stay hidden.',beats:['Log shadow','Cover charge','Rage'],moves:['log','cover','rage'],loot:['fossil'],tip:'Leave the log shadow. Dodge across its charge. Explosions interrupt its rage.'},
+  inlawBoss:{want:'Criticise you.',beats:['Nagging aura','Casserole','Rolling pin'],moves:['swing','dish','pin'],loot:['card'],tip:'Back out of the swing, leave the casserole marker, and dodge across the rolling-pin charge.'},
+  raptor:{want:'Hunt as a pack.',beats:['Fern ambush','Flanking pair','Pack hunt'],moves:['rustle','call','hunt'],loot:['amber','fossil'],tip:'Move across the fern lane. Take out the flankers before the pack charges together.'},
+  broadcast:{want:'Keep the signal alive.',beats:['Carrier','Chorus','Overdrive'],tip:'Break sight on the carrier, move through the chorus gaps, then sidestep the ram.'}
+};

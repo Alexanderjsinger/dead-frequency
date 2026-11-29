@@ -50,6 +50,10 @@ function roleBulletDamage(enemy,bullet) {
 }
 
 function roleBlast(enemy,damage) {
+  if(enemy.type==='ram' && enemy.bossPhase===2){
+    enemy.stun=bossRules.stagger;enemy.windup=enemy.charge=0;enemy.intent=null;
+    enemy.recovery=bossRules.recovery;
+  }
   if (enemy.type==='guard' && !enemy.shieldGone && damage>=roleRules.shieldBreakDamage) {
     enemy.shieldGone=true;
     sampleSound('casing',enemy,{duration:.15,gain:.5});

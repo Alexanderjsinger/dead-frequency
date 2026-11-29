@@ -35,6 +35,7 @@ globalThis.DFArt = (() => {
   const ready = params && current !== 'old' ? (() => {
     const root = new URL('assets/art/', document.currentScript.src);
     const packs = current === 'new' ? ['manifest.json','enemy-expansion.json'] : ['enemy-expansion.json'];
+    packs.push('boss-markers.json');
     return Promise.all(packs.map(name=>load(new URL(name,root)).catch(()=>false))).then(results=>results.some(Boolean));
   })() : null;
   return {draw, ready};
