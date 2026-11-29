@@ -279,7 +279,7 @@ const DFOverhaul = {
       run.noise -= dt;
       const player = living[0]?.p;
       for (const enemy of run.enemies) {
-        if (enemy.hp <= 0 || enemy.stun>0 || enemy.speed >= 160) continue;
+        if (enemy.hp <= 0 || enemy.stun>0 || newEncounters[enemy.type] || enemy.speed >= 160) continue;
         const dx = run.noiseAt.x - enemy.x;
         const dy = run.noiseAt.y - enemy.y;
         const len = Math.hypot(dx, dy) || 1;
