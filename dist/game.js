@@ -4180,7 +4180,8 @@ function draw() {
     drawBossField();
     drawFieldCues(cam);
     drawEncounterSignals(cam);
-    for (const enemy of run.enemies) drawAttackWarning(enemy);
+    if(DFWaves.wave(run.wave).boss?.partner==='raptor')drawPairWarnings(cam);
+    else for(const enemy of run.enemies)drawAttackWarning(enemy);
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
       const tailY = shot.y-shot.dy*.048;
@@ -4476,7 +4477,7 @@ function publishMotion() {
       lure:enemy.lure,callEntry:enemy.callEntry,gatherUntil:enemy.gatherUntil,answeredUntil:enemy.answeredUntil,silencedUntil:enemy.silencedUntil,watched:enemy.watched,gazeUntil:enemy.gazeUntil,
       actorId:enemy.actorId,streamOwner:enemy.streamOwner,cutUntil:enemy.cutUntil,armorUntil:enemy.armorUntil,ventUntil:enemy.ventUntil,liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
       burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
-      fern:enemy.fern,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
+      fern:enemy.fern,flankSites:enemy.flankSites,rushName:enemy.rushName,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
       attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,
       frenzied:!!enemy.frenzied, charge:enemy.charge, elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0

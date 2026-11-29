@@ -57,6 +57,10 @@ function tellBossMove(e,move,p) {
     const plants=(run.bossFerns||[]).filter(f=>!run.zones.some(z=>z.kind==='fire' && distance(f,z)<bossRules.patchRadius));
     if(plants.length)e.marker={...plants.sort((a,b)=>distance(a,p)-distance(b,p))[0]};
   }
+  if(move==='call'){
+    e.flankSites=Array.from({length:bossRules.packCount},(_,i)=>
+      nearBossPoint(e,e.attackAngle+(i%2?1:-1)*Math.PI/2,bossRules.flank));
+  }
   if(move==='rustle')e.fern={x:e.x,y:e.y};
 }
 
@@ -72,11 +76,11 @@ function launchBossMove(e) {
     run.bossRings.push({killer:threatOwner(e),x:e.x,y:e.y,r:0,damage:e.damage});
   }else if(action==='call'){
     for(let i=0;i<bossRules.packCount;i++){
-      const angle=e.attackAngle+(i%2?1:-1)*Math.PI/2;
-      const pos=nearBossPoint(e,angle,bossRules.flank);
+      const pos=e.flankSites[i];
       addEnemy('packRaptor',pos.x,pos.y,true);
       const pup=run.enemies.at(-1);pup.packId=e.actorId;if(e.rival)pup.killer=threatOwner(e);pup.flankSide=i%2?1:-1;
     }
+    e.flankSites=null;
     e.packCalled=true;
   }else if(action==='pickles'){
     bossPatch(e,e,'fire');
@@ -289,4 +293,103 @@ function drawBossField(){
     ctx.strokeStyle=enemySignals.fire;ctx.lineWidth=5;ctx.beginPath();ctx.arc(wave.x,wave.y,wave.r,0,TAU);ctx.stroke();
   }
   for(const pose of run.bossPoses||[])drawBossMarker(pose.type,3,pose.x,pose.y+pose.r,pose.r*2.4);
+}
+
+// The W20 pair shares a floor. Paint the broad impact footprint first, then
+// overlay open tracks so the flank direction survives where both shapes cross.
+function drawPairWarnings(cam){
+  const active=e=>e.hp>0 && (e.windup>0 || e.charge>0);
+  const k=Math.max(1,W/(canvas.clientWidth || W));
+  ctx.save();
+  for(const e of run.enemies){
+    if(e.type==='inlawBoss'){
+      if(active(e))drawKitchenTell(e,k);
+    }else if(e.type!=='raptor' && e.type!=='packRaptor')drawAttackWarning(e);
+  }
+  for(const e of run.enemies){
+    if((e.type==='raptor' || e.type==='packRaptor') && active(e))drawPackTell(e,cam,k);
+  }
+  ctx.restore();
+}
+
+function pairRushLength(e,action){
+  const duration=e.charge>0?e.charge:action==='pounce'?bossRules.packCharge:bossRules.chargeTime;
+  const length=duration*bossRules.chargeSpeed;
+  const end={x:e.x+Math.cos(e.attackAngle)*length,y:e.y+Math.sin(e.attackAngle)*length};
+  let fraction=1;
+  for(const box of obstacles){
+    const hit=coverEntry(e,end,box);
+    if(Number.isFinite(hit))fraction=Math.min(fraction,Math.max(0,hit-e.r/length));
+  }
+  return length*fraction;
+}
+
+function drawKitchenTell(e,k){
+  const action=e.charge>0?e.rushName:e.intent;
+  if(!e.marker || !['pin','swing','dish'].includes(action))return;
+  const ink='#ff9675',rim='#391e23';
+  ctx.save();
+  if(action==='pin'){
+    const len=pairRushLength(e,action);
+    ctx.translate(e.x,e.y);ctx.rotate(e.attackAngle);
+    ctx.fillStyle='#ff84552e';ctx.fillRect(0,-e.r,len,2*e.r);
+    for(const side of [-1,1]){
+      line(0,side*e.r,len,side*e.r,rim,4*k);
+      line(0,side*e.r,len,side*e.r,ink,1.6*k);
+    }
+    for(let x=e.r;x<len;x+=14*k)line(x,-e.r,x,e.r,ink,1.3*k);
+  }else{
+    ctx.translate(e.marker.x,e.marker.y);
+    ctx.beginPath();ctx.arc(0,0,bossRules.impact,0,TAU);
+    ctx.fillStyle='#ff765939';ctx.fill();
+    ctx.strokeStyle=rim;ctx.lineWidth=5*k;ctx.stroke();
+    ctx.strokeStyle=ink;ctx.lineWidth=2*k;ctx.stroke();
+  }
+  // A handled casserole dish or rolling pin stays legible with motion disabled.
+  if(action==='dish'){
+    line(-9*k,0,9*k,0,rim,6*k);
+    ctx.fillStyle='#ffb690';ctx.fillRect(-6*k,-3*k,12*k,6*k);
+    line(-5*k,-4*k,5*k,-4*k,'#fff0d0',1.6*k);
+  }else{
+    if(action==='swing')ctx.rotate(e.attackAngle-.65);
+    line(-9*k,0,9*k,0,rim,4*k);line(-9*k,0,9*k,0,ink,1.8*k);
+    line(-5*k,0,5*k,0,'#ffd1a0',5*k);
+  }
+  ctx.restore();
+}
+
+function drawPackTell(e,cam,k){
+  const action=e.charge>0?e.rushName:e.intent;
+  const grass='#d6eb9b',dark='#202d25';
+  if(action==='call'){
+    for(const site of e.flankSites || []){
+      const x=clamp(site.x,cam.x+9*k,cam.x+W-9*k),y=clamp(site.y,cam.y+9*k,cam.y+H-9*k);
+      const spread=record.career.reducedMotion ? 1 : 1+.15*Math.sin(run.elapsed*23);
+      for(const side of [-1,0,1]){
+        line(x,y,x+side*6*k*spread,y-(side?5:8)*k,dark,4*k);
+        line(x,y,x+side*6*k*spread,y-(side?5:8)*k,grass,1.8*k);
+      }
+    }
+    return;
+  }
+  if(!['hunt','rustle','pounce'].includes(action))return;
+  const len=pairRushLength(e,action);
+  ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.attackAngle);
+  ctx.save();ctx.translate(0,-e.r*.72);
+  for(const toe of [-1,0,1]){
+    const x=(toe===0?7:5)*k,y=toe*4*k;
+    line(-2*k,0,x,y,dark,4*k);line(-2*k,0,x,y,grass,1.8*k);
+  }
+  ctx.restore();
+  for(const side of [-1,1]){
+    ctx.setLineDash([4*k,4*k]);
+    line(0,side*e.r,len,side*e.r,dark,3*k);
+    line(0,side*e.r,len,side*e.r,grass,1.3*k);
+  }
+  ctx.setLineDash([]);
+  for(let x=Math.min(e.r,len);x<=len && len>0;x+=20*k){
+    roleChevron(x,0,0,4*k,dark,4*k);
+    roleChevron(x,0,0,4*k,grass,1.8*k);
+  }
+  ctx.restore();
 }
