@@ -415,7 +415,7 @@ function clearInput() {
 function practiceSettings() {
   if (globalThis.DF_HEADLESS) return null;
   const params = new URLSearchParams(location.search);
-  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard'].some(flag=>params.has(flag)) ? params : null;
+  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard','frenzied'].some(flag=>params.has(flag)) ? params : null;
 }
 
 function begin(options = {}) {
@@ -847,6 +847,8 @@ function addEnemy(type,x,y,splitChild = false) {
   const growth = boss ? scaling.bossHpPerWave : scaling.hpPerWave;
   const eliteKey = boss || splitChild ? null : (forcedElite() || ((entry.eliteChance && entry.eliteTypes.length && roll() < entry.eliteChance) ? entry.eliteTypes[Math.floor(roll() * entry.eliteTypes.length)] : null));
   const elite = eliteKey ? DFWaves.elites[eliteKey] : null;
+  const chance = frenziedChance(run.wave);
+  const isFrenzied = !!run.practiceParams?.has('frenzied') || (chance > 0 && roll() < chance);
   const power = 1 + scaling.powerCoupling * (run.damage / scaling.baseDamage - 1);
   let hp = stats.hp * scaling.difficulty * (1 + growth * (run.wave - 1)) * power * (elite?.hpMult || 1);
   if (bossSpec?.hpMult) hp *= bossSpec.hpMult;
@@ -855,7 +857,7 @@ function addEnemy(type,x,y,splitChild = false) {
   const speed = (stats.speed + Math.min(scaling.speedCap, run.wave * scaling.speedPerWave)) * (elite?.speedMult || 1);
   const guest = guests.includes(type);
   run.enemies.push({...stats, damage, x, y, type, hp, maxHp: hp, angle: 0, hit: 0, windup: 0, charge: 0,
-    speed, cooldown: .6 + roll(),
+    frenzied:isFrenzied, speed:speed * (isFrenzied ? frenzied.speedMultiplier : 1), cooldown: .6 + roll(),
     female: !guest && !boss && roll() < .45,
     steer: roll() < .5 ? 1 : -1, phase: roll() * TAU,
     elite: eliteKey || null, splitChild: !!splitChild, regenDelay: 0, shieldFront: !!elite?.frontShield,
@@ -2143,7 +2145,7 @@ function step(dt) {
     enemy.angle = a;
     const chargeSpeed = enemy.lunge?.speed ?? {ram:475,squirrel:365,gatekeeper:315}[enemy.type] ?? 260;
     const speed = (enemy.windup || enemy.recovery > 0 || (holdRange && gapToPlayer >= 145) ? 0 :
-      groundSlow(enemy.x, enemy.y) * (enemy.charge ? chargeSpeed : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
+      groundSlow(enemy.x, enemy.y) * (enemy.charge ? chargeSpeed * (enemy.frenzied ? frenzied.speedMultiplier : 1) : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
     const {x,y} = enemy;
     const charging = enemy.charge > 0;
     move(enemy,(enemy.charge?Math.cos(a):dx)*speed*dt*slowing,
@@ -2254,6 +2256,7 @@ function step(dt) {
   run.bullets = run.bullets.filter(bullet => bullet.life > 0);
   run.blastRings = run.blastRings.filter(ring=>(ring.life-=dt)>0);
   if (mode !== 'play') return;
+  const splitSpawns = [];
   run.enemies = run.enemies.filter(enemy => {
     if (enemy.hp > 0) return true;
     run.kills++;
@@ -2300,7 +2303,7 @@ function step(dt) {
     }
     if (enemy.elite === 'splitting' && !enemy.splitChild) {
       const spec = DFWaves.elites.splitting;
-      for (let i = 0; i < spec.splitCount; i++) addEnemy(spec.splitInto, enemy.x + (i - .5) * 16, enemy.y, true);
+      for (let i = 0; i < spec.splitCount; i++) splitSpawns.push({type:spec.splitInto, x:enemy.x + (i - .5) * 16, y:enemy.y});
     }
     const deathBlast = enemy.deathBlast || (enemy.elite === 'volatile' && DFWaves.elites.volatile.deathBlast);
     if (deathBlast) {
@@ -2315,12 +2318,16 @@ function step(dt) {
       const options = Object.keys(powers);
       run.drops.push({x:enemy.x,y:enemy.y,power:options[Math.floor(roll()*options.length)],ttl:15});
     }
+    if (enemy.frenzied) {
+      for (let i=0; i<frenzied.bonusAmmoDrops; i++) run.drops.push({x:enemy.x,y:enemy.y,heal:false});
+    }
     if (run.kills % 4 === 0 || enemy.type === 'warden') {
       const heal = run.kills % 12 === 0 && !run.route?.noHeal;
       run.drops.push({x:enemy.x,y:enemy.y,heal});
     }
     return false;
   });
+  for (const child of splitSpawns) addEnemy(child.type,child.x,child.y,true);
   collectFieldDrops(dt);
   if (run.drops.length > 60) run.drops.splice(0, run.drops.length - 60);
   run.particles = run.particles.filter(part => {
@@ -3142,7 +3149,8 @@ function drawAttackWarning(enemy) {
     ctx.stroke();
   }
   const color = enemySignals.attack;
-  const length = enemy.lunge ? enemy.lunge.speed*enemy.lunge.seconds+r : (shock ? 355 : type === 'spitter' ? 320 : boss ? 205 : 111);
+  const chargeScale = enemy.frenzied ? frenzied.speedMultiplier : 1;
+  const length = enemy.lunge ? enemy.lunge.speed*enemy.lunge.seconds*chargeScale+r : (shock ? 355 : type === 'spitter' ? 320 : boss ? 205*chargeScale : 111*chargeScale);
   if (type === 'gatekeeper' && !shock) {
     const ax = Math.cos(angle), ay = Math.sin(angle);
     ctx.fillStyle = '#e85a2940';
@@ -3161,7 +3169,7 @@ function drawAttackWarning(enemy) {
     const ax = Math.cos(angle), ay = Math.sin(angle);
     for (const side of [-1,1]) {
       const x0 = x-ay*r*side, y0 = y+ax*r*side;
-      const span = enemy.lunge ? length : 360;
+      const span = enemy.lunge ? length : 360*chargeScale;
       line(x0,y0,x0+ax*span,y0+ay*span,'#ffae6e',2);
     }
   }
@@ -3276,6 +3284,24 @@ function drawEnemy(enemy) {
   ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
   const canDraw = DFArt.ready && run && !enemy.lost && !enemy.flayed;
   const ground = r*.96;
+  if (enemy.frenzied) {
+    // A broken, angular contour stays legible with motion and sound disabled.
+    ctx.save();
+    ctx.strokeStyle = frenzied.outlineColor;
+    ctx.lineWidth = frenzied.outlineWidth;
+    ctx.beginPath();
+    for (const side of [-1,1]) {
+      ctx.moveTo(side*r*.45,-r*2.45);
+      ctx.lineTo(side*r*1.1,-r*2.1);
+      ctx.lineTo(side*r*1.36,-r*.97);
+      ctx.lineTo(side*r*1.13,-r*.9);
+      ctx.moveTo(side*r*1.46,-r*.72);
+      ctx.lineTo(side*r*1.26,r*.7);
+      ctx.lineTo(side*r*.55,r);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   if (!boss && type !== 'shade') {
     ctx.strokeStyle = '#829a8652';
     ctx.lineWidth = 2;
@@ -3678,7 +3704,7 @@ function drawEnemyHealth(enemy, cam, boss = false) {
   ctx.fillStyle = color;
   ctx.fillRect(left,top,width*clamp(hp/maxHp,0,1),height);
   const name = enemyNames[type] ?? type;
-  const label = elite && DFWaves.elites[elite] ? `${DFWaves.elites[elite].name} ${name}` : name;
+  const label = [enemy.frenzied && 'Frenzied', DFWaves.elites[elite]?.name, name].filter(Boolean).join(' ');
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = `bold ${boss ? (canvas.clientWidth < 550 ? 24 : 17) : 11}px monospace`;
@@ -4221,7 +4247,7 @@ function publishMotion() {
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
       attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,
-      elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
+      frenzied:!!enemy.frenzied, charge:enemy.charge, elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
     })),
     combatCues:run.combatCues || [],

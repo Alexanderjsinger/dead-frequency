@@ -16,3 +16,20 @@ const enemySignals = Object.freeze({
   outlineWidth: 2,
   outlineDash: [4, 3]
 });
+
+const frenzied = Object.freeze({
+  firstWave: 9,
+  initialChance: 0.05,
+  chancePerWave: 0.01,
+  maximumChance: 0.30,
+  speedMultiplier: 1.25,
+  bonusAmmoDrops: 1,
+  outlineColor: '#73e6dc',
+  outlineWidth: 2.5
+});
+
+function frenziedChance(wave) {
+  if (wave < frenzied.firstWave) return 0;
+  return Math.min(frenzied.maximumChance,
+    frenzied.initialChance + (wave - frenzied.firstWave) * frenzied.chancePerWave);
+}
