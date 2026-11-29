@@ -1,6 +1,6 @@
 'use strict';
 
-const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra', 'Laboratory', 'Midnight Pizza']);
+const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra', 'Laboratory', 'Midnight Pizza', 'Rail Depot']);
 
 function usesFieldArt(){
   return !run?.visit && fieldArtRegions.has(run?.region?.name);
@@ -394,5 +394,67 @@ function drawPizzaCover({x,y,w,h,material}){
     for(const dy of [.24,.36])line(x+2,y+h*dy,x+w-2,y+h*dy,'#79624f',2);
     fillFieldShape([[x+w*.58,y+h*.53],[x+w*.83,y+h*.63],[x+w*.72,y+h*.66],
       [x+w*.8,y+h*.78],[x+w*.61,y+h*.68]],'#6a5c51');
+  }
+}
+
+function drawRailDrum(barrel){
+  ctx.save();
+  ctx.translate(barrel.x,barrel.y);
+  if(barrel.kind==='water'){
+    // Trackside water tower on splayed trestle legs, with a swing spout.
+    for(const side of [-1,1])line(side*8,6,side*14,18,'#937653',4);
+    line(-10,7,12,15,'#574737',3);
+    block(ctx,-14,-15,28,24,'#397788','#9eb9bd','#2c454a',3);
+    fillFieldShape([[-18,-15],[-4,-23],[12,-20],[17,-15]],'#687475','#263b41',2);
+    fillFieldShape([[0,-12],[6,-4],[6,0],[1,4],[-4,3],[-6,-1]],'#d2fcf4');
+    line(13,0,21,2,'#acada0',5);
+    line(21,1,20,9,'#acada0',4);
+  }else{
+    // A horizontal diesel bowser on a rusted, two-wheel service trolley.
+    for(const dx of [-11,11]){dot(dx,12,5,'#292d31');dot(dx,12,2,'#ac9981');}
+    block(ctx,-18,7,36,4,'#766453','#ac9480','#423936',2);
+    fillFieldShape([[-18,-6],[-13,-14],[12,-14],[18,-8],[18,3],[13,7],[-14,7],[-18,3]],
+      '#9c5639','#4b3530',3);
+    block(ctx,-7,-18,8,4,'#645b52','#ab9980','#403a35',1);
+    ctx.fillStyle='#e9b747';ctx.fillRect(-14,-6,28,9);
+    for(const dx of [-10,0,10])fillFieldShape([[dx,-6],[dx+4,-6],[dx,3],[dx-5,3]],'#383735');
+    line(17,8,23,3,'#94816c',3);
+  }
+  ctx.restore();
+}
+
+function drawRailWire(wire){
+  const {x,y}=wire,half=fieldRules.wireHalfWidth,sprung=wire.sprungUntil>run.elapsed;
+  line(x-half,y,x+half,y,'#20262a',7);
+  line(x-half,y-1,x+half,y-1,sprung?'#fff1b9':'#d9b779',3);
+  for(let dx=-half+7;dx<half;dx+=14){
+    fillFieldShape([[x+dx-4,y+4],[x+dx+2,y-(sprung?19:6)],[x+dx+4,y+4]],
+      sprung?'#fff0ba':'#aab7b6','#384046',2);
+  }
+  // Switch stands with opposing semaphore paddles frame the actual trigger line.
+  for(const side of [-1,1]){
+    const px=x+side*half;
+    block(ctx,px-7,y+2,14,6,'#715544','#ae8c66','#3e3831',2);
+    line(px,y+3,px,y-15,'#68737a',4);
+    line(px,y-11,px+side*10,y-17,'#d19a46',5);
+    dot(px,y-11,3,'#c7c7af');
+  }
+}
+
+function drawRailCover({x,y,w,h,material}){
+  if(material==='crate'){
+    block(ctx,x,y,w,h,'#856447','#b89167','#493b32',3);
+    for(let dx=16;dx<w-4;dx+=18)line(x+dx,y+2,x+dx,y+h-2,'#624a37',2);
+    line(x+3,y+h-4,x+w-4,y+3,'#b68d5f',5);
+    for(const fraction of [.18,.82])block(ctx,x+w*fraction-2,y,5,h,'#5b6569','#a6a7a0','#374044',2);
+    ctx.fillStyle='#e2cca2';ctx.fillRect(x+w*.42,y+h*.3,Math.min(13,w*.22),Math.min(8,h*.25));
+  }else{
+    block(ctx,x,y,w,h,'#625247','#95806e','#362e2a',3);
+    for(let dy=10;dy<h-3;dy+=12)line(x+2,y+dy,x+w-3,y+dy,'#392f29',3);
+    for(const fraction of [.22,.77]){
+      const px=x+w*fraction;
+      line(px,y+2,px,y+h-2,'#97a2a1',4);
+      block(ctx,px-3,y+h*.5,7,5,'#806e51','#c5ae83','#4a453b',1);
+    }
   }
 }

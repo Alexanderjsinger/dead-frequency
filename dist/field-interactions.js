@@ -120,7 +120,8 @@ function crossFieldWire(body,from,op){
 function drawFieldObjects(){
   const wire=run.wire;
   if(wire && usesFieldArt()){
-    if(run.region.name==='Midnight Pizza')drawPizzaWire(wire);
+    if(run.region.name==='Rail Depot')drawRailWire(wire);
+    else if(run.region.name==='Midnight Pizza')drawPizzaWire(wire);
     else if(run.region.name==='Laboratory')drawLabWire(wire);
     else if(run.region.name==='Tundra')drawTundraWire(wire);
     else if(run.region.name==='Hospital')drawHospitalWire(wire);
@@ -137,7 +138,8 @@ function drawFieldObjects(){
   for(const box of run.fieldCover||[]){
     if(box.hp<=0)continue;
     const {x,y,w,h}=box;
-    if(run.region?.name==='Midnight Pizza' && !run.visit)drawPizzaCover(box);
+    if(run.region?.name==='Rail Depot' && !run.visit)drawRailCover(box);
+    else if(run.region?.name==='Midnight Pizza' && !run.visit)drawPizzaCover(box);
     else if(run.region?.name==='Laboratory' && !run.visit)drawLabCover(box);
     else if(run.region?.name==='Tundra' && !run.visit)drawTundraCover(box);
     else if(run.region?.name==='Hospital' && !run.visit)drawHospitalCover(box);
