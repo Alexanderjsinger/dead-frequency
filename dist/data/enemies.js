@@ -82,14 +82,14 @@ const newEncounters = {
     tip:'Step off the skid lines. Shoot the car when it parks to unload.',line:'Seats two. Carries nineteen.'},
   influencer:{name:'The Influencer',role:'Support',wave:12,stats:{r:15,hp:62,speed:70,damage:0,color:'#94799b'},
     tell:.8,recover:1,period:6,range:260,hold:190,boost:1.3,duration:5,heal:.1,stun:2,phoneCoins:5,phoneRadius:10,sound:1050,
-    tip:'Shoot the raised phone to stun her and cancel the hearts.',line:'Smash that like button. Please. Smash it.'},
+    tip:'Shoot the lit phone to stun her and cut the speed boost to linked enemies.',line:'Smash that like button. Please. Smash it.'},
   mime:{name:'The Mime',role:'Ambusher',wave:13,stats:{r:15,hp:54,speed:165,damage:15,color:'#d6d9c9'},
     tell:.6,recover:.9,slapTell:.45,reach:52,range:295,wallLife:3,wallLength:90,wallOffset:36,wallWidth:7,aimArc:.67,swap:1.65,
     tip:'Face the Mime to freeze it. Flank the shimmering wall or use your knife.',line:'...'},
   exterminator:{name:'The Exterminator',role:'Tank',wave:14,stats:{r:20,hp:120,speed:62,damage:14,color:'#afaa68'},
-    tell:.7,recover:1.2,spray:1.5,range:170,cone:.48,turn:.94,frenzyTurn:1.6,frontTaken:.22,rearArc:.85,fuse:1,blast:112,blastDamage:80,
+    tell:.7,recover:1.2,spray:1.5,range:170,cone:.48,turn:.94,frenzyTurn:1.6,frontTaken:.22,armorCue:1.2,rearArc:.85,fuse:1,blast:112,blastDamage:80,
     patchRadius:25,patchLife:2.4,patchInterval:.32,sound:145,
-    tip:'Circle past the pilot light and hit the backpack. Leave the blast circle.',line:'Guaranteed to remove all pests. All of them.'}
+    tip:'Front armor absorbs most shots. Circle the flame cone, shoot the gold tank from behind, then clear the blast.',line:'Guaranteed to remove all pests. All of them.'}
 };
 Object.assign(enemyRoles,newEncounters);
 

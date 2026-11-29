@@ -1888,7 +1888,7 @@ function stepOperators(dt) {
     const facing = {x: op.p.x + Math.cos(op.p.angle) * 480, y: op.p.y + Math.sin(op.p.angle) * 480};
     const coverAim=intent.fire && !op.target && !intent.aim && !jammed ? aimThroughFieldCover(op) : null;
     const box=!intent.aim && intent.fire && run.boxes?.find(b=>distance(op.p,b)<distance(op.p,op.target||facing) && clearShot(op.p,b));
-    const phone=op.target?.type==='influencer' && (op.target.windup || op.target.liveUntil>run.elapsed);
+    const phone=op.target?.type==='influencer' && phoneExposed(op.target);
     const target = barrel ?? (box || null) ?? (intent.aim ? {x: op.p.x + intent.aim.x * 480, y: op.p.y + intent.aim.y * 480} :
       jammed ? facing : (phone ? phonePoint(op.target) : op.target) ?? coverAim ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
     const trackingMime=run.enemies.some(e=>e.type==='mime' && e.hp>0);
@@ -4142,6 +4142,7 @@ function draw() {
     for (const cue of run.combatCues || []) drawCombatCue(cue);
     drawEncounterObjects();
     drawBossField();
+    drawWeakPoints(cam);
     for (const enemy of run.enemies) drawAttackWarning(enemy);
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
@@ -4435,7 +4436,7 @@ function publishMotion() {
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       rival:enemy.rival,tauntUntil:enemy.tauntUntil,angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
-      liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
+      actorId:enemy.actorId,streamOwner:enemy.streamOwner,cutUntil:enemy.cutUntil,armorUntil:enemy.armorUntil,ventUntil:enemy.ventUntil,liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
       burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
       fern:enemy.fern,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
       attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,

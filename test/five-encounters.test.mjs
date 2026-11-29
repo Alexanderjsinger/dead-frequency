@@ -53,7 +53,7 @@ test('stream boosts, Frenzied healing, phone interruption and phone pickup',()=>
   const r=lab('influencer');
   r("addEnemy('drifter',445,250);const ally=run.enemies.at(-1);ally.hp=20;e.frenzied=true;e.intent='stream';resolveEncounter(e,op)");
   assert(r('ally.hp>20 && ally.streamUntil===run.elapsed+5 && ally.streamOwner===e.actorId'));
-  r('encounterHit(e,phonePoint(e))');assert(r('e.stun===2 && ally.streamUntil===0'));
+  r('encounterHit(e,phonePoint(e))');assert(r('e.stun===2 && ally.streamUntil===0 && e.cutUntil>run.elapsed && !phoneExposed(e)'));
   assert(r("const balance=record.credits;encounterDefeat(e);collectFieldDrops(.01,true);record.credits===balance+s.phoneCoins"));
 });
 
@@ -78,8 +78,9 @@ test('Exterminator fire lights fuel, water clears it, rear shots prime one delay
   assert(r('run.barrels[0].spent && run.zones.some(z=>z.hostile)'));
   r('splashWater(e)');assert.equal(r('run.zones.length'),0);
   assert.equal(r('encounterHit(e,{dx:-1,dy:0})'),.22);
+  assert(r('e.armorUntil>run.elapsed && !e.packGone'));
   r("addEnemy('drifter',e.x+15,e.y);const other=run.enemies.at(-1);other.hp=150;encounterHit(e,{dx:1,dy:0});encounterDefeat(e)");
-  assert(r('e.packGone && run.fuses.length===1 && run.fuses[0].fuse===1'));
+  assert(r('e.packGone && e.ventUntil===run.elapsed+s.fuse && run.fuses.length===1 && run.fuses[0].fuse===1'));
   r('detonate(run.fuses[0])');assert(r('other.burning>0 && other.hp<150'));
 });
 

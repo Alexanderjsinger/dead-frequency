@@ -41,6 +41,9 @@ function mimeWatched(e){
 function phonePoint(e){
   const scale=e.r/16;return {x:e.x+(Math.cos(e.angle)<0?-1:1)*16*scale,y:e.y-10*scale};
 }
+function phoneExposed(e){
+  return e.intent==='stream' || e.liveUntil>run.elapsed;
+}
 function endStream(e){
   for(const other of run.enemies)if(other.streamOwner===e.actorId)other.streamUntil=0;
   e.liveUntil=0;
@@ -228,18 +231,21 @@ function encounterBullet(b){
 function primePack(e){
   if(e.packGone)return;
   const s=newEncounters.exterminator;
-  e.packGone=true;endAct(e);
+  e.packGone=true;e.ventUntil=run.elapsed+s.fuse;endAct(e);
   run.fuses.push({killer:threatOwner(e),x:e.x,y:e.y,r:e.r,radius:s.blast,fuse:s.fuse,duration:s.fuse,damage:s.blastDamage,ignite:true,waitForExit:true,source:'The Exterminator backpack'});
 }
 function encounterHit(e,b){
-  if(e.type==='influencer' && (e.intent==='stream' || e.liveUntil>run.elapsed) && distance(b,phonePoint(e))<=newEncounters.influencer.phoneRadius){
+  if(e.type==='influencer' && phoneExposed(e) && distance(b,phonePoint(e))<=newEncounters.influencer.phoneRadius){
     endStream(e);endAct(e);e.stun=newEncounters.influencer.stun;
-    combatCue('block',e,e.angle);
+    e.cutUntil=run.elapsed+newEncounters.influencer.stun;
   }
   if(e.type==='exterminator' && !e.packGone){
     const rear=Math.cos(Math.atan2(b.dy,b.dx)-e.angle);
     if(rear>=Math.cos(newEncounters.exterminator.rearArc)){primePack(e);return 1;}
-    if(rear<0)return newEncounters.exterminator.frontTaken;
+    if(rear<0){
+      e.armorUntil=run.elapsed+newEncounters.exterminator.armorCue;
+      return newEncounters.exterminator.frontTaken;
+    }
   }
   return 1;
 }
@@ -289,14 +295,24 @@ function drawEncounterBody(e,surface=ctx){
     }else{
       block(surface,-10,-18,20,17,'#b0a556','#d9cc87','#695f38',3);
       block(surface,-7,-14,14,6,'#374e50','#7e9792','#26393a',1);
-      if(!e.packGone)block(surface,-21,-15,12,24,'#618d90','#b3c3af','#465f60',3);
+      // The rear cylinder is drawn in world space so north/south flanks also read.
+      block(surface,7,-12,7,21,'#536470','#cadae1','#313f49',2);
       stroke(4,2,20,-1,'#beb58d',5);
     }
   }
   surface.restore();
+  if(e.type==='exterminator' && !e.packGone){
+    const a=e.angle, offset=r*1.03;
+    surface.save();surface.translate(-Math.cos(a)*offset,-Math.sin(a)*offset);
+    surface.rotate(a);surface.scale(r/16,r/16);
+    block(surface,-8,-12,14,24,'#dda740','#ffea94','#805222',3);
+    for(const y of [-7,5])block(surface,-9,y,16,3,'#303c40','#5b6561','#20282b',1);
+    surface.restore();
+  }
 }
 
 function drawEncounterTell(e){
+  if(e.intent==='stream')return; // The phone and its recipients show who the cast affects.
   const s=newEncounters[e.type], a=e.attackAngle;
   ctx.save();ctx.translate(e.x,e.y);ctx.rotate(a);
   ctx.strokeStyle=e.intent==='wall'?'#d4e5dc':enemySignals.attack;
@@ -327,4 +343,60 @@ function drawEncounterObjects(){
     block(ctx,-9,-7,18,14,'#c47b39','#ffbf70','#855127',2);
     line(-5,-3,4,2,'#ffda93',2);ctx.restore();
   }
+}
+
+// Draw after the flashlight and weather. Limit coaching to the closest relevant
+// enemy; every exposed part still gets its own visible marker.
+function drawWeakPoints(cam){
+  let label=null, nearest=Infinity;
+  ctx.save();
+  for(const e of run.enemies){
+    if(e.hp<=0 || (e.type!=='influencer' && e.type!=='exterminator'))continue;
+    if(e.x<cam.x || e.x>cam.x+W || e.y<cam.y || e.y>cam.y+H)continue;
+    const phone=e.type==='influencer', scale=W/Math.max(1,canvas.clientWidth || W);
+    const ink=phone?'#b2ffeb':'#ffe293';
+    let message='';
+    if(phone && e.cutUntil>run.elapsed)message='STREAM CUT';
+    else if(phone && phoneExposed(e)){
+      const p=phonePoint(e);
+      if(e.liveUntil>run.elapsed){
+        for(const ally of run.enemies){
+          if(ally.streamOwner!==e.actorId || !(ally.streamUntil>run.elapsed) || ally.hp<=0)continue;
+          const end={x:ally.x,y:ally.y-ally.r};
+          line(p.x,p.y,end.x,end.y,'#6be6c4a8',2*scale);
+          const t=record.career.reducedMotion ? .65 : (run.elapsed*1.6)%1;
+          dot(p.x+(end.x-p.x)*t,p.y+(end.y-p.y)*t,2*scale,ink);
+        }
+      }
+      ctx.fillStyle='#152c30';ctx.strokeStyle=ink;ctx.lineWidth=2*scale;
+      const w=Math.max(13,6*scale),h=w*1.5;
+      ctx.fillRect(p.x-w/2,p.y-h/2,w,h);ctx.strokeRect(p.x-w/2,p.y-h/2,w,h);
+      dot(p.x,p.y,1.5*scale,ink);
+      message=e.liveUntil>run.elapsed?'CUT THE FEED':'SHOOT PHONE';
+    }else if(!phone){
+      const rearX=e.x-Math.cos(e.angle)*e.r, rearY=e.y-Math.sin(e.angle)*e.r;
+      if(e.ventUntil>run.elapsed){
+        for(const side of [-1,0,1])line(rearX+side*4,rearY,rearX+side*12,rearY-17,ink,2*scale);
+        message='TANK RUPTURED';
+      }else if(!e.packGone && (e.intent==='spray' || e.armorUntil>run.elapsed)){
+        ctx.save();ctx.translate(rearX,rearY);ctx.rotate(e.angle);
+        ctx.strokeStyle=ink;ctx.lineWidth=2.2*scale;ctx.beginPath();
+        ctx.moveTo(-4,-9);ctx.lineTo(-12,0);ctx.lineTo(-4,9);ctx.stroke();ctx.restore();
+        message=e.armorUntil>run.elapsed?'ARMORED · FLANK':'HIT REAR TANK';
+      }
+    }
+    const gap=distance(run.p,e);
+    if(message && gap<nearest){label={e,message,ink,scale};nearest=gap;}
+  }
+  if(label){
+    const {e,message,ink,scale}=label;
+    ctx.font='bold '+Math.max(13,10*scale)+'px monospace';ctx.textAlign='center';ctx.textBaseline='top';
+    const w=ctx.measureText(message).width+8*scale;
+    const x=clamp(e.x,cam.x+w/2,cam.x+W-w/2);
+    const above=e.y-e.r*3.1-25-14*scale;
+    const y=above>=cam.y ? above : e.y+e.r+4*scale;
+    ctx.fillStyle='#10171bed';ctx.fillRect(x-w/2,y,w,14*scale);
+    ctx.fillStyle=ink;ctx.fillText(message,x,y+scale);
+  }
+  ctx.restore();
 }
