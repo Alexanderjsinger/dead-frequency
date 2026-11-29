@@ -1,7 +1,9 @@
 'use strict';
 
+const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital']);
+
 function usesFieldArt(){
-  return !run?.visit && (run?.region?.name==='Jungle' || run?.region?.name==='Harbor');
+  return !run?.visit && fieldArtRegions.has(run?.region?.name);
 }
 
 const fieldGunLengths={'Service pistol':19,'Rivet SMG':27,'Breach shotgun':42};
@@ -144,5 +146,71 @@ function drawDockLashings(box){
   for(const dy of [h*.27,h*.72]){
     line(x+2,y+dy,x+w-2,y+dy,'#564e40',4);
     line(x+2,y+dy-1,x+w-2,y+dy-1,'#c3a577',2);
+  }
+}
+
+function drawHospitalCanister(barrel){
+  const {x,y}=barrel;
+  ctx.save();
+  ctx.translate(x,y);
+  // Both units are wheeled. The tall blue reservoir and squat amber fuel can
+  // retain their field symbols even when the ward lights flicker.
+  for(const dx of [-10,10])dot(dx,15,4,'#26343b');
+  if(barrel.kind==='water'){
+    block(ctx,-13,-19,26,32,'#4088a2','#bce9eb','#2b5365',4);
+    block(ctx,-8,-23,16,5,'#d4e0d7','#f3efe1','#617875',2);
+    fillFieldShape([[0,-14],[7,-4],[7,0],[3,4],[-2,5],[-7,1],[-7,-4]],'#e4fffa');
+    for(const level of [-11,-5,1])line(-11,level,-8,level,'#c0e2df',1.5);
+    block(ctx,-14,8,28,5,'#abc6bf','#e7ece2','#637d7b',2);
+    line(12,4,19,4,'#c8d6c8',4);
+    line(19,3,19,10,'#c8d6c8',4);
+  }else{
+    block(ctx,-17,-15,34,28,'#ad633a','#de9b60','#523d36',4);
+    block(ctx,-7,-21,15,6,'#354349','#b8c9c4','#293236',2);
+    block(ctx,9,-19,6,4,'#5e6462','#c9c6b4','#424543',1);
+    ctx.fillStyle='#f7bf4f';ctx.fillRect(-15,-5,30,11);
+    for(const dx of [-11,-1,9])fillFieldShape([[dx,-5],[dx+5,-5],[dx,6],[dx-5,6]],'#353c3a');
+  }
+  ctx.restore();
+}
+
+function drawHospitalWire(wire){
+  const {x,y}=wire,half=fieldRules.wireHalfWidth,sprung=wire.sprungUntil>run.elapsed;
+  line(x-half,y,x+half,y,'#253337',7);
+  line(x-half,y-1,x+half,y-1,sprung?'#fff5ba':'#d9d7b4',3);
+  for(let dx=-half+8;dx<half;dx+=14){
+    fillFieldShape([[x+dx-4,y+4],[x+dx+2,y-(sprung?19:6)],[x+dx+5,y+4]],
+      sprung?'#fff1bb':'#c2cfcc','#38464c',2);
+  }
+  // Rolling IV stands, with the cable clipped just above their weighted bases.
+  for(const sign of [-1,1]){
+    const px=x+sign*half;
+    block(ctx,px-8,y+4,16,5,'#668185','#c6d0c5','#344a50',2);
+    line(px,y+4,px,y-19,'#d6dcd6',3);
+    line(px-6,y-18,px+6,y-18,'#d6dcd6',3);
+    block(ctx,px-6,y-16,5,8,'#89aaa6','#d9e6d8','#526e70',1);
+    block(ctx,px-4,y-4,8,5,'#dbb054','#f8d680','#745d35',1);
+  }
+}
+
+function drawHospitalCover({x,y,w,h,material}){
+  if(material==='crate'){
+    block(ctx,x,y,w,h,'#7b9592','#c1d0c1','#495f60',3);
+    // A teal pharmacy badge distinguishes the cabinet from fixed ward lockers.
+    const badge=Math.min(16,w*.28,h*.24);
+    ctx.fillStyle='#27645e';
+    ctx.fillRect(x+4,y+3,badge,badge);
+    ctx.fillStyle='#dcefe4';
+    ctx.fillRect(x+4+badge*.4,y+3+badge*.18,badge*.2,badge*.64);
+    ctx.fillRect(x+4+badge*.18,y+3+badge*.4,badge*.64,badge*.2);
+    for(const fraction of [.34,.67]){
+      const top=y+h*fraction;
+      line(x+3,top,x+w-3,top,'#455e61',2);
+      line(x+w*.42,top-3,x+w*.58,top-3,'#e4e7d8',3);
+    }
+  }else{
+    block(ctx,x,y,w,h,'#839e9b','#d0d9ca','#536e6e',4);
+    for(let dx=16;dx<w-4;dx+=19)line(x+dx,y+4,x+dx-2,y+h-4,'#526f72',3);
+    for(const fraction of [.25,.75])line(x+2,y+h*fraction,x+w-2,y+h*fraction,'#c2c6aa',3);
   }
 }
