@@ -176,12 +176,11 @@ if (!isCli) {
   // imported by sim/run.mjs
 } else if (process.argv.includes('--sample')) {
   for (const wave of [1, 6, 7]) {
-    const seen = new Set();
     const sample = play(seed, {wave, frames: 60 * 20});
     const run = sample.sandbox.DFSim.run;
     const alive = {};
     for (const enemy of run.enemies) alive[enemy.type] = (alive[enemy.type] || 0) + 1;
-    console.log(`wave ${wave} ${run.region.name} intros ${Object.keys(run.introShown).join(',') || '-'} alive ${JSON.stringify(alive)}`);
+    console.log(`wave ${wave} ${run.region.name} alive ${JSON.stringify(alive)}`);
   }
   process.exit(0);
 } else if (process.argv.includes('--bosses')) {

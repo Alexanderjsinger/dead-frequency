@@ -201,6 +201,7 @@ function endRun(reason) {
     mastery:Object.values(record.career.mastery).reduce((sum,kills)=>sum+kills,0),
     vitals:Object.values(record.career.vitals).reduce((sum,value)=>sum+value,0),cards:Object.keys(record.career.cards).length};
   if (reason === 'abandon') return;
+  if (reason === 'death') reactOnRadio('death');
 
   if (reason === 'death' && !globalThis.DF_HEADLESS) {
     screen('final-hit','SIGNAL LOST','','');

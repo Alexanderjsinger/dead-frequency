@@ -291,7 +291,10 @@ function playTone(from, to, duration, volume, type = 'triangle') {
 
 function screen(next, eyebrow, title, description, action) {
   mode = next;
-  if (DFNet.role === 'host' && !run?.daily) DFNet.send({t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || ''});
+  if (DFNet.role === 'host' && !run?.daily) DFNet.send({
+    t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || '',
+    radio:next === 'dead' ? currentRadio() : undefined
+  });
   clearInput();
   const payload = {next, eyebrow, title, description, action};
   if (inSim) { emit('screen', payload); return; }
@@ -304,6 +307,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
   document.body.classList.toggle('map-layout',choosingRoute);
   $('routeScreen').hidden = !choosingRoute;
   $('gameShell').inert = choosingRoute;
+  paintRadio();
   if (choosingRoute) return;
   document.body.classList.toggle('menu-layout',!['play','pause','final-hit'].includes(next));
   $('overlay').scrollTop = 0;
@@ -325,7 +329,6 @@ function paintScreen({next, eyebrow, title, description, action}) {
   document.body.classList.toggle('field-cleared',next==='play' && !!run?.exit);
   document.body.dataset.screen = next;
   $('recordButton').disabled = inRun;
-  $('speech').hidden = true;
   $('visitAction').hidden = true;
   $('exitAction').hidden = true;
   $('combatKeys').hidden = next !== 'play';
@@ -389,7 +392,7 @@ function begin(options = {}) {
     armor:rank>=2?15:0, cleared:0,bestStreak:0,startXp:record.xp,
     seed: Number.isFinite(options.seed ?? requestedSeed) ? ((options.seed ?? requestedSeed) >>> 0) : (Math.random()*0xffffffff)>>>0,
     secondary:'grenade',throwStock:{grenade:rank>=6?3:2,molotov:rank>=6?1:0,brick:2,stink:0},
-    thrown:[],zones:[],throwDelay:0,dialogue:'',dialogueTime:0,perkNotice:'',perkTime:0,
+    thrown:[],zones:[],throwDelay:0,perkNotice:'',perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
     squad:[lead], p:lead.p,
     wave: 0, kills: 0, score:0, streak:0, streakTime:0, powers:lead.powers, enemies: [], bullets: [], acid: [], target: null, particles: [], drops: [],
@@ -453,15 +456,13 @@ function nextWave(sector = 1) {
   run.fightStats = statsForRun();
   run.meleeFuel = 100;
   run.bossStarted = false;
-  run.endBark = false;
   run.region = regionForWave(run.wave);
   run.sector = sector;
   run.route = run.pendingRoute || DFWaves.routes.none;
   run.pendingRoute = null;
   guestInput.interact = false;
   run.visit = DFRooms.visits[run.route.visit] && !DFWaves.wave(run.wave).boss ? {kind:run.route.visit} : null;
-  run.dialogueTime = 0;
-  run.dialogueEvent = null;
+  run.radioCall = null;
   arena = run.region.arena;
   obstacles = buildWaveCover();
   run.glide = {x:0,y:0};
@@ -478,9 +479,6 @@ function nextWave(sector = 1) {
     run.iceCracks = [];
     run.surgeIn = run.jam = run.flicker = 0;
     run.weather = 'clear';
-    run.dialogue = visitRoom().bark;
-    run.dialogueTime = 4.4;
-    run.dialogueSpeaker = run.visit.kind === 'merchant' ? 'trader' : 'operator';
     enterField();
     return;
   }
@@ -500,8 +498,6 @@ function nextWave(sector = 1) {
   }
   syncLeft();
   run.reserve += 14;
-  if (run.wave === 1) bark('opening',true);
-  else if (run.wave % 3 === 0) bark('ambush');
   enterField();
 }
 
@@ -510,6 +506,7 @@ function enterField() {
   renderLoadout();
   run.streak = run.streakTime = 0;
   screen('play');
+  if (run.route?.unknown) reactOnRadio('lost');
   updateHud();
   tone(125,55,.65,.075,'sawtooth');
   publishShell();
@@ -637,7 +634,6 @@ function openDirector() {
   run.spawn = entry.interval;
   run.guaranteed = [...(entry.guaranteed || [])];
   if (run.distortions?.includes('hunted') && !entry.boss) run.guaranteed.push('warden');
-  run.introShown = run.introShown || {};
   if (run.route.extra) for (const type of run.route.extra) directorSpawn(type, true);
   if (run.route.extraBarrels) run.extraBarrels = run.route.extraBarrels;
   if (run.route.cache && !run.route.visit) changeCredits(run.route.cache);
@@ -709,16 +705,6 @@ function spawnPoint(entry, radius) {
   return point;
 }
 
-function announce(type) {
-  const line = DFWaves.intros[type];
-  if (!line || run.introShown[type]) return;
-  run.introShown[type] = true;
-  run.dialogue = line;
-  run.dialogueTime = 4.2;
-  run.dialogueEvent = 'intro';
-  run.dialogueSpeaker = 'relay';
-}
-
 function directorSpawn(forced, freePoint, authoredPoint) {
   const entry = DFWaves.wave(run.wave);
   const type = forced || ((run.budgetStart - run.budget) >= run.budgetStart * .5 && run.guaranteed.length ? run.guaranteed.shift() : pickMix(entry));
@@ -730,7 +716,6 @@ function directorSpawn(forced, freePoint, authoredPoint) {
   if (!point) return false;
   addEnemy(type, point.x, point.y);
   if (!forced || guests.includes(type)) run.budget = Math.max(0, run.budget - cost);
-  announce(type);
   return true;
 }
 
@@ -809,7 +794,7 @@ function startBoss() {
   if (spec.partner) spawnAt(spec.partner);
   for (const op of livingOps()) op.p.hp = Math.min(op.p.max, op.p.hp + 25);
   run.reserve += 42;
-  bark('boss',true);
+  reactOnRadio(spec.type === 'gatekeeper' ? 'gatekeeper' : 'boss');
   tone(65,30,1.1,.15,'sawtooth');
 }
 
@@ -1066,7 +1051,6 @@ function advanceBoss(enemy) {
 
 function telegraphBoss(enemy, pattern) {
   enemy.flashPhase = .6;
-  bark('boss', true);
   tone(90, 40, .4, .1, 'sawtooth');
   emit('hud');
   enemy.pattern = pattern;
@@ -1180,12 +1164,14 @@ function shoot(op, target) {
   if (!op || op.fire || op.reload || op.p.hp <= 0 || run.heatLock > 0) return;
   const heated = heatSpec();
   if (heated && (run.reserve || 0) <= 0 && op.ammo <= 0) {
+    reactOnRadio('ammo');
     op.fire = .25;
     return;
   }
   if (!op.ammo && !heated) {
     reload(op);
     if (!run.reserve) {
+      reactOnRadio('ammo');
       op.fire = .25;
       const p = op.p;
       for (const enemy of run.enemies) {
@@ -1781,9 +1767,6 @@ function stepHazards(dt) {
     if (!run.jam && run.hazardClock > 25) {
       run.jam = 4;
       run.hazardClock = 0;
-      run.dialogue = 'The radio jams. Aim by facing.';
-      run.dialogueTime = 2.4;
-      run.dialogueSpeaker = 'relay';
     }
   } else run.jam = 0;
   if (hazard === 'ice') {
@@ -1820,7 +1803,6 @@ function step(dt) {
   if (mode !== 'play' || !run) return;
   if (!globalThis.DF_LOCK_INTENT) captureIntents();
   run.elapsed += dt;
-  run.dialogueTime = Math.max(0,run.dialogueTime-dt);
   if (run.exit) { stepExit(dt); return; }
   if (run.visit) { stepVisit(dt); return; }
   if (globalThis.DFOverhaul) DFOverhaul.act(run, dt, livingOps());
@@ -2015,8 +1997,9 @@ function step(dt) {
     const combo = globalThis.DFOverhaul ? DFOverhaul.comboMult(run) : 1;
     run.score = (run.score || 0) + Math.round((25 * Math.max(1, run.streak) + (bosses.includes(enemy.type) ? 500 : guests.includes(enemy.type) || specials.includes(enemy.type) ? 80 : 0)) * combo * (run.scoreMult || 1));
     if (globalThis.DFOverhaul) DFOverhaul.noteKill(run, enemy, !!enemy.meleeKill);
-    if (run.streak===5) bark('streak');
-    if (enemy.female && run.streak===3 && run.wave%2===0) bark('ambush');
+    if (enemy.type === 'inlaw') reactOnRadio('familiar');
+    if (enemy.type === 'shade') reactOnRadio('shade');
+    if (run.streak === 5) reactOnRadio('streak');
     const bossKill = bosses.includes(enemy.type);
     DF.noteKill(record.career, run.weapon, bossKill);
     awardExperience((bossKill?85:guests.includes(enemy.type)||specials.includes(enemy.type)?15:6) * (enemy.elite ? 3 : 1));
@@ -2085,11 +2068,6 @@ function step(dt) {
   });
   maybeBoss();
   syncLeft();
-  const remaining = run.left+run.enemies.length;
-  if (!run.endBark && run.wave%3===2 && remaining>0 && remaining<=4 && !run.dialogueTime) {
-    run.endBark = true;
-    bark('break');
-  }
   updateHud();
   const entry = DFWaves.wave(run.wave);
   if (run.budget <= 0 && !run.enemies.length && (!entry.boss || run.bossStarted)) openFieldExit();
@@ -2116,7 +2094,7 @@ function openFieldExit() {
   run.target = null;
   run.bullets.length = run.acid.length = run.thrown.length = run.fuses.length = run.zones.length = 0;
   run.bolt = null;
-  run.dialogueTime = 0;
+  reactOnRadio('portal');
   tone(250,540,.28,.065,'triangle');
   updateHud();
 }
@@ -2242,6 +2220,7 @@ function explodeBarrel(first) {
   }
   tone(78,28,.38,.18,'sawtooth');
   for (const [op,barrel] of hurt) damagePlayer(28,op,'barrel blast',barrel);
+  if (queue.length > 1) reactOnRadio('barrel');
 }
 
 function drawBattlefield() {
@@ -2387,8 +2366,8 @@ function paintHud() {
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
   const standing = pitUnder(p.x,p.y,8);
   const striking = run.bolt && !run.bolt.hit;
-  $('alert').hidden = !!run.exit || !(standing || striking || run.flicker>0);
-  $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':'';
+  $('alert').hidden = !!run.exit || !(standing || striking || run.flicker>0 || run.jam>0);
+  $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':run.jam>0?'Aim jammed · Face your target':'';
   $('weapon').textContent = run.weapon;
   $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${reserve}`;
   paintMagazine(ammo);
@@ -3462,7 +3441,7 @@ function draw() {
   }
   ctx.restore();
   paintBroadcast();
-  positionSpeech(cam);
+  paintRadio();
   positionVisitAction(cam);
 }
 
@@ -3691,7 +3670,7 @@ function publishMotion() {
   DFNet.send({
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
     left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
-    dialogue:run.dialogueTime > 0 ? run.dialogue : '', dialogueSpeaker:run.dialogueSpeaker, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
+    radio:currentRadio(), visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
       ammo:op.ammo, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
@@ -3730,7 +3709,7 @@ function ghostFromShell(msg) {
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
-    thrown:[], zones:[], throwDelay:0, dialogue:'', dialogueTime:0, perkNotice:'', perkTime:0,
+    thrown:[], zones:[], throwDelay:0, perkNotice:'', perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
     squad, p:squad[0].p, wave:msg.wave, sector:msg.sector, region, visit:msg.visit || null, cards:msg.cards || {},
     kills:0, score:0, streak:0, streakTime:0, powers:squad[0].powers,
@@ -3792,10 +3771,8 @@ function applyMotion(msg) {
   run.acid = msg.acid;
   run.drops = msg.drops.map(drop => ({...drop, ttl:8}));
   run.barrels = msg.barrels.map(barrel => ({...barrel, r:15}));
-  run.dialogue = msg.dialogue || '';
-  run.dialogueTime = msg.dialogue ? .4 : 0;
-  run.dialogueSpeaker = msg.dialogueSpeaker;
-  positionSpeech(DFOverhaul.camera(run,W,H));
+  run.radioCall = msg.radio || null;
+  paintRadio();
   updateHud();
 }
 
@@ -3819,7 +3796,6 @@ function publishGuestInput() {
 function showLinked(label, detail, dead = false) {
   mode = dead ? 'dead' : 'linked';
   $('overlay').hidden = false;
-  $('speech').hidden = true;
   $('visitAction').hidden = true;
   $('exitAction').hidden = true;
   $('panel').classList.add('compact');
@@ -3883,7 +3859,9 @@ DFNet.onPhase = msg => {
     if (run && mode !== 'play') screen('play');
     return;
   }
+  if (run) run.radioCall = msg.radio || null;
   showLinked(msg.label, msg.detail, msg.mode === 'dead' || msg.mode === 'debrief');
+  paintRadio();
 };
 for (const button of $('squadPick').querySelectorAll('[data-play]')) {
   button.onclick = () => setPlayMode(button.dataset.play);

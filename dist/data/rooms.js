@@ -44,11 +44,9 @@
   const creekCenter = x => 313 + Math.sin((x - 110) / 157) * 22;
   const visits = {
     merchant:{name:'Trading Post', start:[560,478], point:{x:560,y:273}, reach:76, action:'Trade',
-      cover:[wall(424,194,272,53),wall(232,315,112,80),wall(773,308,116,95)],
-      bark:'You buying, or just bleeding on my rug?'},
+      cover:[wall(424,194,272,53),wall(232,315,112,80),wall(773,308,116,95)]},
     treasure:{name:'Signal Cache', start:[560,510], point:{x:560,y:263}, reach:72, action:'Open cache',
-      cover:[wall(514,215,92,40),wall(196,162,92,259),wall(832,162,92,259)],
-      bark:'Either that is a payday or the worst lunchbox in the world.'}
+      cover:[wall(514,215,92,40),wall(196,162,92,259),wall(832,162,92,259)]}
   };
   globalThis.DFRooms = {biomes, jungleRoom, creekCenter, visits};
 })();

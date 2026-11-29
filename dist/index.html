@@ -8,19 +8,19 @@
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=field-kit-rc1">
-<script src="data/waves.js?v=field-kit-rc1" defer></script>
-<script src="data/armory.js?v=field-kit-rc1" defer></script>
-<script src="data/rooms.js?v=field-kit-rc1" defer></script>
-<script src="overhaul.js?v=field-kit-rc1" defer></script>
-<script src="field-systems.js?v=field-kit-rc1" defer></script>
-<script src="terrain.js?v=field-kit-rc1" defer></script>
-<script src="progression.js?v=field-kit-rc1" defer></script>
-<script src="net.js?v=field-kit-rc1" defer></script>
-<script src="session-store.js?v=field-kit-rc1" defer></script>
-<script src="first-session.js?v=field-kit-rc1" defer></script>
-<script src="art.js?v=field-kit-rc1" defer></script>
-<script src="game.js?v=field-kit-rc1" defer></script>
+<link rel="stylesheet" href="style.css?v=frequency-radio-rc1">
+<script src="data/waves.js?v=frequency-radio-rc1" defer></script>
+<script src="data/armory.js?v=frequency-radio-rc1" defer></script>
+<script src="data/rooms.js?v=frequency-radio-rc1" defer></script>
+<script src="overhaul.js?v=frequency-radio-rc1" defer></script>
+<script src="field-systems.js?v=frequency-radio-rc1" defer></script>
+<script src="terrain.js?v=frequency-radio-rc1" defer></script>
+<script src="progression.js?v=frequency-radio-rc1" defer></script>
+<script src="net.js?v=frequency-radio-rc1" defer></script>
+<script src="session-store.js?v=frequency-radio-rc1" defer></script>
+<script src="first-session.js?v=frequency-radio-rc1" defer></script>
+<script src="art.js?v=frequency-radio-rc1" defer></script>
+<script src="game.js?v=frequency-radio-rc1" defer></script>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
@@ -28,6 +28,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <body class="menu-layout" data-screen="title">
 <main class="shell" id="gameShell">
 <header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="false">Sound off</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
+<div class="field-telemetry">
 <div class="hud" id="hud" aria-label="Combat status" hidden>
   <div class="hud-vitals">
     <div class="health-readout"><span aria-hidden="true">♥</span><strong id="health"></strong><small id="armorStatus"></small></div>
@@ -47,6 +48,20 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     <span id="ammoPips" class="ammo-pips" aria-hidden="true"></span>
     <small id="status"></small>
   </div>
+</div>
+<div class="radio-dock" id="radioDock" hidden>
+  <div id="speech" class="radio-call" aria-hidden="true" hidden>
+    <div class="radio-avatar"><span id="speechPortrait" class="roster-portrait"></span></div>
+    <div class="radio-copy">
+      <div class="radio-display">
+        <span class="radio-signal"><i></i><i></i><i></i><i></i></span>
+        <strong id="speechOperator"></strong><span id="speechEvent"></span>
+      </div>
+      <p id="speechText"></p>
+    </div>
+  </div>
+</div>
+<p id="radioLive" class="radio-live" role="status" aria-live="polite" aria-atomic="true"></p>
 </div>
 <section class="stage" aria-label="Survival arena">
 <canvas id="arena" tabindex="-1" width="1120" height="640" aria-label="Top-down combat arena"></canvas>
@@ -141,7 +156,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 </section>
 </div>
 <button type="button" id="visitAction" class="visit-action" aria-keyshortcuts="E" hidden></button>
-<div id="speech" class="speech" role="status" aria-live="polite" hidden><span id="speechText"></span></div>
 </section>
 <div id="exitActionRow" class="exit-row"><button id="exitAction" type="button" hidden>Enter portal <kbd>Enter</kbd></button></div>
 <footer id="combatKeys" class="combat-keys" aria-label="Keyboard shortcuts" hidden>

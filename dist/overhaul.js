@@ -291,6 +291,7 @@ const DFOverhaul = {
         if (execute) {
           run.reserve += 8;
           combatCue('execute',enemy,angle);
+          reactOnRadio('execution');
         }
       } else combatCue('hit',enemy);
       hit = true;
@@ -434,6 +435,7 @@ const DFOverhaul = {
       runStats: run.runStats,
       lastRoom: run.lastRoom,
       elapsed: run.elapsed,
+      radioMemory: run.radioMemory,
       cleared: run.cleared,
       bestStreak: run.bestStreak,
       duoClears: run.duoClears,
@@ -504,7 +506,7 @@ const DFOverhaul = {
       sector: snap.sector ?? 1, pendingBoss:!!snap.pendingBoss, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
       runStats:snap.runStats || {shots:0,hits:0,kills:snap.kills || 0,streak:0,dealt:0,taken:0}, lastRoom:snap.lastRoom,
       secondary: snap.secondary || 'grenade', throwStock: {grenade: 2, molotov: 0, brick: 2, stink: 0, ...snap.throwStock},
-      thrown: [], zones: [], throwDelay: 0, dialogue: '', dialogueTime: 0, perkNotice: '', perkTime: 0,
+      thrown: [], zones: [], throwDelay: 0, radioMemory: snap.radioMemory, perkNotice: '', perkTime: 0,
       bossStarted: false, barrels: [], stains: [], bodies: [], blastRings: [],
       squad, p: lead.p, mapPath:snap.mapPath, route:snap.route, wave: snap.wave, kills: snap.kills || 0, score: snap.score || 0,
       streak: 0, streakTime: 0, powers: lead.powers, enemies: [], bullets: [], acid: [], target: null,
@@ -850,6 +852,7 @@ const DFOverhaul = {
     }
     run.mapPath = [...(run.mapPath || []), node.id];
     const route = this.routeFor(kind);
+    if (node.type === 'random') route.unknown = true;
     if (run.wave === 3 && node.type === 'wild') {
       route.clearReward = 'Scout rifle';
       route.detail = 'Extra runners and a Warden · Clear for a Scout rifle and 32 rounds.';
