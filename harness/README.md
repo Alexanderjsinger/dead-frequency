@@ -42,6 +42,7 @@ Five Cursor automations keep building Dead Frequency, a horror top-down shooter 
 ## Design layer
 - `docs/DESIGN_CORE.md` says what the game is for: fantasy, core loop, five pillars (with what each sacrifices), player, mood. Every ticket names a pillar, and the Reviewer checks it.
 - **Playtest gates** on six phases. When one finishes, the loop asks you to play and answer proceed, tune or rethink in the blueprint, and holds work that depends on it. Everything else keeps going.
+- **The first session is a gate.** Every ticket says whether a new player would notice it. New systems ship hidden until they have a slot on the ladder (`data/onboarding.js`) and a one-line teach prompt. Every night an agent plays a fresh profile blind and scores the session (`docs/FIRST_SESSION.md`). A failing score, or four player-facing merges without a pass, switches the loop to integration work only, and a release cannot go live without a pass plus your New player check.
 - **Spikes** test the riskiest unknowns cheaply before the phases they could derail.
 - A **weekly design audit** (Sunday) scores the pillars, names one thing to remove and one bold move, and sends them to you as proposals. Agents never act on them without your approval.
 

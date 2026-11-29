@@ -28,6 +28,7 @@ The 25-wave director, bosses, elites, scaling, routes, hazards, headless sim, tw
 - Every ticket names the pillar it serves from `docs/DESIGN_CORE.md`.
 - Tickets with a real design choice use the `design-decision` skill first.
 - The riskiest open questions in `docs/UNKNOWNS.md` get cheap spike tickets before the phases they block.
+- **The whole session, not just the ticket.** Every ticket declares its `first_session` impact, new systems ship hidden from fresh profiles until they have a ladder slot, and nothing goes live while the first session fails. See `docs/FIRST_SESSION.md`. Each phase below that adds a player-facing system also adds its ladder entries; a phase is not closed until the first session passes with it.
 
 ## Playtest gates
 Some phases end with a **gate**: the owner plays the staging preview and answers the gate questions. Building on top of an unproven layer is the most expensive mistake an unattended loop can make, so:
@@ -81,6 +82,30 @@ Some phases end with a **gate**: the owner plays the staging preview and answers
 
 **Prompt**
 > Read AGENTS.md, docs/ROADMAP.md and .cursor/rules/20-sim-render-split.mdc. Do Phase 1. Work in small commits: event bus first, then seeded rng, then input intents, then the fixed timestep, then sim/headless.mjs, then replays. After each commit run npm test and load the game to check duo still works. Report the headless run output twice with the same seed to prove it is deterministic.
+
+---
+
+## Phase 1b · First-session foundation `[ ]`
+
+**Goal:** the loop can see the game the way a new player does, and a fresh profile meets one thing at a time. This comes before more features: everything after it is checked against it.
+
+**Work**
+- Load `data/onboarding.js` in `index.html` after `data/armory.js`, with the current `?v=` value.
+- `?debug&fresh` and `?debug&onboard` from `docs/DEBUG.md`. `fresh` swaps the save store for an in-memory one for that page load only.
+- A reveal registry: `DFOnboarding.revealed(id)` and a once-only teach prompt (`emit('teach', {id})`, drawn by the frame loop, never over a telegraph). Add `onboarding: {seen: []}` to `DF.blankCareer()` with a hydrate check and a test. Saves that existed before this phase are veterans: on first load, every `live` ladder id is marked seen.
+- Gate every `live` ladder system on its slot for fresh profiles: title screen shows one Start action (solo), with duo and link one step away; broadcast, relic and contract pickers hidden until their run; reload, dodge, barrel, weapon swap, throwable and item prompts at their triggers; the route map from its slot.
+- Sim events for the triggers the ladder names (`magEmpty`, `firstTelegraph`, `nearBarrel`, `secondWeapon`, `firstThrowable`, `firstElite`, `firstItem`), emitted once per run.
+- A first death screen with cause, depth and what you keep (the Phase 2 death recap, pulled forward; keep it under 40 words).
+
+**Acceptance**
+- `node tools/first-session-check.mjs` passes. `npm test` passes, including the veteran migration test.
+- The `first-session` skill passes on the preview with `?debug&fresh` (desktop), and the Publisher has set `df/first-session` to success on staging.
+- An existing save loads with everything visible as before.
+
+**Playtest gate:** the owner plays `?debug&fresh` for ten minutes. Questions: did you know what to do within 30 seconds? Did anything appear before you needed it? Did your first death tell you what you keep?
+
+**Prompt**
+> Do Phase 1b from docs/ROADMAP.md using docs/FIRST_SESSION.md and data/onboarding.js. Start with ?debug&fresh and the reveal registry with its save field and test, then gate the live ladder systems one slot at a time, then the death screen. Run the first-session skill at the end and report the scorecard.
 
 ---
 

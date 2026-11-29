@@ -16,17 +16,23 @@ After the `_common.md` start steps:
 3. **Scheduled run.** Count open PRs into staging on `agent/` branches that are not `[PLAN]`. If there are `loop.maxOpenBuilderPRs` or more, stop: "Waiting on review." Otherwise start a new ticket.
 
 ## Starting a ticket
-1. From `origin/staging`, among tickets in `harness/backlog/` with `status: ready`, `needs_owner` not true, every `depends_on` done, and no open or merged PR with its id: pick `type: bug` first, then `type: spike`, then the lowest-numbered.
+1. From `origin/staging`, among tickets in `harness/backlog/` with `status: ready`, `needs_owner` not true, every `depends_on` done, and no open or merged PR with its id: pick `type: bug` first, then `type: integration`, then `type: spike`, then the lowest-numbered.
+   - **Integration mode** (same test as the Planner's step 3b: `df/first-session` failing on staging, or `firstSession.maxPlayerFacingMergesWithoutPass` player-facing merges since the last pass): pick only `bug` and `integration` tickets. If there are none, stop: "Integration mode, no integration tickets ready."
 2. If none, stop: "No ready tickets."
 3. Branch `agent/T-XXXX-short-slug` from `origin/staging`.
 4. Read the ticket, the roadmap phase it belongs to, and the skills it names in `.cursor/skills/`. Use the skills' steps.
    - If QA attached or described a replay, run it headless first (`node sim/headless.mjs --replay=<file>`) and confirm you can reproduce the bug before fixing it, then confirm the replay no longer reproduces it.
 5. Design choices: if the ticket has `design_choice: true`, or you are about to invent behavior the ticket does not specify, run the `design-decision` skill first and add the record to the PR. If the recommendation needs the owner (see the skill), stop, open no PR, and say so in your run summary.
    Spikes (`type: spike`): everything new runs only behind `?debug&spike=<id>` and normal play is unchanged. End the PR body with a "Finding" section: what you tried, what you saw, and proceed, tune or rethink.
+5b. First session: follow the ticket's `first_session` value and `docs/FIRST_SESSION.md`.
+   - `hidden`: a fresh profile must not see the system anywhere (title, HUD, outpost, pause, bunker) until its ladder entry is wired. Veterans and `?debug` see it. Check with `?debug&fresh` once it exists.
+   - `introduces: <id>`: add or update the entry in `data/onboarding.js` in this PR, with the slot, trigger and teach line from the ticket, and wire the reveal so the prompt shows once, at the trigger. `node tools/first-session-check.mjs` must pass.
+   - `none`: if you find a fresh profile would notice your change after all, stop and say so in the run summary; the Planner re-labels the ticket.
 6. Build the smallest change that meets every acceptance check. No drive-by refactors. No scope creep. If you find something else worth doing, note it in the PR's "Risks and follow-ups".
 7. Checks before opening the PR, all must pass:
    - `npm test`
    - `node tools/curve.mjs --check` with `--player=low`, `mid`, `high`
+   - `node tools/first-session-check.mjs`
    - `node --check` on every changed `.js`
    - `node sim/headless.mjs` if it exists
    - Start the game (`npm start`) and run each acceptance URL from the ticket in the browser. Watch the console.

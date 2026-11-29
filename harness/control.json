@@ -34,7 +34,9 @@
     "docs/EXTERNAL_REVIEWS.md",
     "docs/DESIGN_CORE.md",
     "tools/rooms-check.mjs",
-    "docs/ARMORY.md"
+    "docs/ARMORY.md",
+    "docs/FIRST_SESSION.md",
+    "tools/first-session-check.mjs"
   ],
   "fastLanePaths": [
     "harness/backlog/**",
@@ -50,6 +52,11 @@
     "readyTicketTarget": 3,
     "maxChangedLinesPerPR": 450
   },
+  "firstSession": {
+    "statusContext": "df/first-session",
+    "maxPlayerFacingMergesWithoutPass": 4,
+    "phoneCheckWhenTouchChanged": true
+  },
   "dailyRunCaps": {
     "planner": 2,
     "builder": 10,
@@ -57,6 +64,6 @@
     "reviewer": 14,
     "publisher": 4
   },
-  "previewUrl": "https://REPLACE_WITH_NETLIFY_SITE.netlify.app",
-  "harnessLogIssue": 0
+  "previewUrl": "http://127.0.0.1:8753/",
+  "harnessLogIssue": 1
 }

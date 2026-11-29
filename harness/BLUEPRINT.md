@@ -11,6 +11,7 @@ Dead Frequency is a horror top-down shooter for keyboard and twin-stick mobile. 
 
 ## Goals, in priority order
 1. **Make the loop safe.** Finish Phase 1: fixed timestep and replays (needed for QA, for the sim, and later for a cheat-resistant leaderboard).
+1b. **A first session that works.** Phase 1b: fresh-profile testing, one thing at a time, a first death that explains what you keep. Do this before any new player-facing system. From then on it is a standing gate (`docs/FIRST_SESSION.md`): new systems arrive hidden until they have a place on the ladder, and nothing goes live while the first session fails.
 2. **Endless descent.** Phase 13: the run continues past wave 25 into harder cycles with Distortions; depth on the leaderboard. Then Phase 13b: resume a run at the outpost.
 3. **Melee and style.** Phases 14 and 15: a real melee option, the combo multiplier and Overloads.
 4. **Wealth and an operator that keep building.** Phase 7b (persistent credits, earning shaped by act and cycle), then Phase 17 (bunker, armory, loadout, blueprints, upgrade tracks, deep insertion), then Phase 17b (Vitality and Plating ranks earned with Cores, and passive cards with 1 to 3 slots).
@@ -57,6 +58,7 @@ Write one line per gate when you have played it, for example:
 - **Cards:** all approved: the owner's seven, the five relic cards and the fifteen new ones (27 in total).
 - **Server: Cloudflare.** The online leaderboard runs on Cloudflare Workers with a D1 database (free tier). Link mode's realtime relay moves to Cloudflare Durable Objects, which need the Workers Paid plan (about $5 a month). Set up from the Cloudflare dashboard; deploys run from GitHub Actions (`harness/SETUP.md` Step 10).
 - **Mk tiers are permanent** armory upgrades bought once in the bunker. Outposts stop selling tiers once the armory exists.
+- **First-session release gate (2026-11-28):** the whole first session is a gate, not just each ticket. A new player must be playing in 15 seconds, learn one thing at a time when they need it, understand their first death, and want a second run. Agents score it nightly; I tick the New player check on any release with player-facing changes. The ladder in `data/onboarding.js` is a starting proposal; I tune it from playtests.
 - **Loadout of 3 guns only:** sidearm, primary, heavy (plus melee). Swap a slot at outposts with another owned gun, a boss reward or the black-market trial. No extra slots.
 - **Installable phone web app: yes**, in Phase 11.
 - **ABR drawback:** try overheating. With ABR equipped, rapid-fire weapons build heat instead of reloading and lock up briefly when they overheat (Phase 17b).
@@ -65,6 +67,7 @@ Write one line per gate when you have played it, for example:
 - None right now. New questions from the agents appear in `harness/STATE.md`.
 
 ## Changelog of this blueprint
+- 2026-11-28: first-session release gate (goal 1b, Phase 1b, `docs/FIRST_SESSION.md`).
 - 2026-11-28: owner decisions: Cloudflare server, permanent Mk tiers, 3-gun loadout, phone web app.
 - 2026-11-28: owner decisions recorded (design core approved; haul at risk; global and personal leaderboards; friendly fire setting; scrolling maps after wave 3; resume at outpost; all vital tracks; all cards; ABR overheat).
 - 2026-11-28: first version.
