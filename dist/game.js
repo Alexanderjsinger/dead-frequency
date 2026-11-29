@@ -2749,7 +2749,8 @@ function drawBattlefield() {
     if (barrel.spent) continue;
     const {x,y} = barrel;
     if(usesFieldArt()){
-      if(run.region.name==='Harbor')drawHarborDrum(barrel);
+      if(run.region.name==='Hospital')drawHospitalCanister(barrel);
+      else if(run.region.name==='Harbor')drawHarborDrum(barrel);
       else drawJungleDrum(barrel);
       continue;
     }

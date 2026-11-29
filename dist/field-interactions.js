@@ -110,7 +110,8 @@ function crossFieldWire(body,from,op){
 function drawFieldObjects(){
   const wire=run.wire;
   if(wire && usesFieldArt()){
-    if(run.region.name==='Harbor')drawHarborWire(wire);
+    if(run.region.name==='Hospital')drawHospitalWire(wire);
+    else if(run.region.name==='Harbor')drawHarborWire(wire);
     else drawJungleWire(wire);
   }
   else if(wire){
@@ -122,7 +123,8 @@ function drawFieldObjects(){
   for(const box of run.fieldCover||[]){
     if(box.hp<=0)continue;
     const {x,y,w,h}=box;
-    if(box.material==='crate'){
+    if(run.region?.name==='Hospital' && !run.visit)drawHospitalCover(box);
+    else if(box.material==='crate'){
       block(ctx,x,y,w,h,'#886a45','#b39060','#4d3b2b',3);
       line(x+3,y+3,x+w-3,y+h-3,'#c09c6c',5);
       line(x+w-3,y+3,x+3,y+h-3,'#ad8658',5);
