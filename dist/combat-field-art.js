@@ -1,6 +1,6 @@
 'use strict';
 
-const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra', 'Laboratory']);
+const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra', 'Laboratory', 'Midnight Pizza']);
 
 function usesFieldArt(){
   return !run?.visit && fieldArtRegions.has(run?.region?.name);
@@ -329,5 +329,70 @@ function drawLabCover({x,y,w,h,material}){
     fillFieldShape([[x+w*.22,y+h*.32],[x+w*.56,y+h*.56],[x+w*.43,y+h*.54],
       [x+w*.55,y+h*.76],[x+w*.3,y+h*.56]],'#343842');
     line(x+3,y+h*.8,x+w-4,y+h*.8,'#aaa498',2);
+  }
+}
+
+function drawPizzaCanister(barrel){
+  ctx.save();
+  ctx.translate(barrel.x,barrel.y);
+  if(barrel.kind==='water'){
+    // The cracked counter dispenser retains the reservoir's blue drop and tap.
+    block(ctx,-15,-14,29,23,'#327889','#a0c9c5','#264651',3);
+    block(ctx,-16,-19,31,5,'#888982','#ddd5bc','#414648',2);
+    fillFieldShape([[-1,-11],[5,-3],[5,0],[1,4],[-3,4],[-7,0],[-6,-4]],'#d5fff0');
+    line(8,-13,5,-9,'#bdd9cf',2);
+    block(ctx,10,1,10,4,'#bbac86','#e3d8ba','#4c5050',1);
+    line(19,3,19,9,'#d5ceb6',4);
+    block(ctx,-16,9,32,6,'#524a47','#b5a99a','#353034',2);
+    for(const dx of [-12,-3,6])block(ctx,dx,10,4,3,'#d2c5a7','#e1d2b4','#776f66',1);
+  }else{
+    // Grease-blackened oven fuel bottle with a bent hose.
+    block(ctx,-7,-21,13,6,'#656367','#b9aa93','#343239',2);
+    line(4,-19,13,-21,'#bc9f72',3);
+    line(13,-21,18,-15,'#554847',4);
+    fillFieldShape([[-15,-8],[-10,-16],[8,-16],[15,-9],[15,10],[10,15],[-11,15],[-15,10]],
+      '#9c5536','#3e3230',3);
+    ctx.fillStyle='#efba47';ctx.fillRect(-13,-4,26,10);
+    for(const dx of [-9,0,9])fillFieldShape([[dx,-4],[dx+4,-4],[dx-1,6],[dx-5,6]],'#393635');
+    block(ctx,-11,12,22,4,'#534744','#84746a','#322e31',1);
+  }
+  ctx.restore();
+}
+
+function drawPizzaWire(wire){
+  const {x,y}=wire,half=fieldRules.wireHalfWidth,sprung=wire.sprungUntil>run.elapsed;
+  line(x-half,y,x+half,y,'#2c2729',7);
+  line(x-half,y-1,x+half,y-1,sprung?'#fff3b5':'#d4b684',3);
+  for(let dx=-half+7;dx<half;dx+=14){
+    fillFieldShape([[x+dx-4,y+4],[x+dx+2,y-(sprung?19:6)],[x+dx+4,y+4]],
+      sprung?'#fff1bf':'#b2b5ae','#403d40',2);
+  }
+  // Two jammed pizza peels hold the cable at the trigger line.
+  for(const side of [-1,1]){
+    const px=x+side*half;
+    line(px,y+6,px+side*3,y-16,'#885f40',5);
+    fillFieldShape([[px-7,y-18],[px+7,y-18],[px+6,y-10],[px,y-6],[px-6,y-10]],
+      '#aeb1a6','#474749',2);
+    line(px-4,y-1,px+4,y-3,'#dfb657',3);
+  }
+}
+
+function drawPizzaCover({x,y,w,h,material}){
+  if(material==='crate'){
+    // Water-stained delivery boxes. The lid carries a faded slice stamp.
+    block(ctx,x,y,w,h,'#aa8060','#d3ab82','#57443a',3);
+    for(const row of [.64,.82])line(x+2,y+h*row,x+w-2,y+h*row,'#624c41',2);
+    const cx=x+w*.49,cy=y+h*.32,size=Math.min(w*.24,h*.38);
+    fillFieldShape([[cx-size,cy-size*.45],[cx+size,cy-size*.45],[cx-size*.28,cy+size*.67]],
+      '#c29659','#815039',2);
+    line(cx-size,cy-size*.45,cx+size,cy-size*.45,'#87523f',3);
+    dot(cx-size*.25,cy,size*.16,'#8d543b');
+    fillFieldShape([[x+w-12,y],[x+w-2,y],[x+w-2,y+10]],'#725644');
+  }else{
+    block(ctx,x,y,w,h,'#b2a58c','#d8cab0','#6a5c50',3);
+    for(let dx=20;dx<w-3;dx+=23)line(x+dx,y+3,x+dx-4,y+h-3,'#887b69',3);
+    for(const dy of [.24,.36])line(x+2,y+h*dy,x+w-2,y+h*dy,'#79624f',2);
+    fillFieldShape([[x+w*.58,y+h*.53],[x+w*.83,y+h*.63],[x+w*.72,y+h*.66],
+      [x+w*.8,y+h*.78],[x+w*.61,y+h*.68]],'#6a5c51');
   }
 }
