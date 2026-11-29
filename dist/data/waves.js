@@ -143,9 +143,9 @@ eliteChance:.25, eliteTypes:['armored','hasted','regenerating','splitting','vola
 W({wave:25, act:5, budget:150, maxAlive:26, interval:.24, edges:4, interior:.15, mix:{drifter:2, runner:2, guard:1, brawler:1, spitter:1, cleaver:1}, specials:2,
 eliteChance:.2, eliteTypes:['armored','hasted','volatile','shielded'],
 boss:{type:'broadcast', hpMult:1.65, arriveAt:.25, reward:'loop', phases:[
-{at:1, pattern:'gatekeeper', escort:40},
-{at:.66, pattern:'choir', escort:50, summon:'shade', firstCycleSummon:'drifter'},
-{at:.33, pattern:'ram', escort:60, enrage:1.25}
+{pattern:'gatekeeper'},
+{pattern:'choir', summon:'shade', firstCycleSummon:'drifter'},
+{pattern:'ram', enrage:1.25}
 ]}})
 ];
 

@@ -40,3 +40,5 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 ## Character tree test careers
 
 Append `?tree-test` to open four level-13 sandbox careers. Select an operator and open **Bunker → Growth** to allocate points. Reloading preserves sandbox choices. A plain URL opens normal career storage. Daily broadcasts always use a temporary career.
+
+Boss practice links at /role-review.html open each scheduled fight on seed 48291 with the normal keyboard controls. W20 starts both bosses. For cue inspection, append &god to a practice URL.

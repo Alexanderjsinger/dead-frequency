@@ -11,13 +11,17 @@ function trackCombat(key,amount=1) {
 }
 
 function hurtEnemy(enemy,damage,shot,deadAirMultiplier=2) {
+  if(enemy.type==='gatekeeper' && enemy.bossPhase===2)damage*=enemy.wet>0?bossRules.wetTaken:bossRules.heartTaken;
+  if(enemy.type==='choir' && shot)damage*=enemy.bossPhase===0?bossRules.bunTaken:bossRules.pattyTaken;
+  if(enemy.stalking>0)return;
+  if(enemy.type==='broadcast' && enemy.bossPhase===2 && enemy.recovery>0)damage*=bossRules.broadcastRecoveryTaken;
   damage*=shot?.ambush || 1;
   if (enemy.elite && trained('scouting-report') && shot?.owner!==1) damage*=tuning.eliteDamage;
   if (run.overload?.name==='Dead air' && enemy.stun>0) damage*=deadAirMultiplier;
   const lost = Math.min(Math.max(0,enemy.hp),Math.max(0,damage));
   enemy.hp -= damage;
   if (!lost) return;
-  if(enemy.intent==='call' && enemy.windup>0){
+  if(enemy.type==='screamer' && enemy.intent==='call' && enemy.windup>0){
     enemy.intent=null;enemy.windup=0;enemy.recovery=enemyRoles.screamer.recover;
     combatCue('block',enemy,enemy.angle);
   }
@@ -252,7 +256,7 @@ function deathClue(killer = 'arena hazard') {
     'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
     'barrel blast':'Step away from red barrels before firing.',
     'pit damage':'Stay outside the lit rim of the pit.'
-  }[killer] || Object.values(enemyRoles).filter(role=>label.startsWith(role.name)).sort((a,b)=>b.name.length-a.name.length)[0]?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
+  }[killer] || Object.entries(bossSheets).find(([id])=>label.startsWith(enemyNames[id]))?.[1].tip || Object.values(enemyRoles).filter(role=>label.startsWith(role.name)).sort((a,b)=>b.name.length-a.name.length)[0]?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
 }
 
@@ -736,7 +740,7 @@ function renderKit() {
 function openFieldNotes() {
   const dialog = $('fieldNotes');
   const fill = () => {
-    const rows = [...Object.entries(enemyRoles).map(([id,role])=>[id,role.sprite && 'enemy.field.'+role.sprite]),['spitter','enemy.field.spitter'],['volt',null],['inlaw','enemy.field.inlaw']];
+    const rows = [...Object.entries(enemyRoles).map(([id,role])=>[id,role.sprite && 'enemy.field.'+role.sprite]),['spitter','enemy.field.spitter'],['volt',null],['inlaw','enemy.field.inlaw'],...Object.keys(bossSheets).map(id=>[id,'boss.marker.'+id])];
     $('fieldThreats').replaceChildren(...rows.map(([type,sprite])=>{
       const row = document.createElement('li');
       const icon = document.createElement('canvas');
@@ -749,7 +753,7 @@ function openFieldNotes() {
       const label = document.createElement('strong');
       const copy = document.createElement('small');
       label.textContent = enemyNames[type];
-      copy.textContent = newEncounters[type] ? newEncounters[type].tip+' '+newEncounters[type].line : enemyRoles[type]?.tip || DFWaves.intros[type];
+      copy.textContent = newEncounters[type] ? newEncounters[type].tip+' '+newEncounters[type].line : enemyRoles[type]?.tip || bossSheets[type]?.tip || DFWaves.intros[type];
       row.append(label,copy);
       return row;
     }));
