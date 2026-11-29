@@ -114,7 +114,7 @@ const overloads = {
 0:{hero:'Trainer', name:'Dead air', effect:'silence: every enemy on screen is stunned 3 s and takes double damage'},
 1:{hero:'Hood', name:'Feedback', effect:'8 s of chain lightning on every shot'},
 2:{hero:'Toast', name:'Blackout', effect:'6 s invisible to enemies, melee executes anything'},
-3:{hero:'Mack', name:'Last stand', effect:'8 s invulnerable, infinite ammo, double fire rate'},
+3:{hero:'Big Mac', name:'Last stand', effect:'8 s invulnerable, infinite ammo, double fire rate'},
 duo:{name:'Duet', effect:'both meters full at once: both Overloads trigger together and last 50% longer'}
 };
 

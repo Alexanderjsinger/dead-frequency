@@ -1,6 +1,6 @@
 'use strict';
 
-// Stable game IDs: Trainer 0, Hood 1, Toast 2, Mack 3.
+// Stable game IDs: Trainer 0, Hood 1, Toast 2, Big Mac 3.
 const operatorTrees = {
   "0": {
     "name": "Trainer",
@@ -167,7 +167,7 @@ const operatorTrees = {
     }
   },
   "3": {
-    "name": "Mack",
+    "name": "Big Mac",
     "role": "The closer",
     "slot": "heavy",
     "branches": {
