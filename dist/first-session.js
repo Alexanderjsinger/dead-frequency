@@ -17,6 +17,10 @@ function hurtEnemy(enemy,damage,shot,deadAirMultiplier=2) {
   const lost = Math.min(Math.max(0,enemy.hp),Math.max(0,damage));
   enemy.hp -= damage;
   if (!lost) return;
+  if(enemy.intent==='call' && enemy.windup>0){
+    enemy.intent=null;enemy.windup=0;enemy.recovery=enemyRoles.screamer.recover;
+    combatCue('block',enemy,enemy.angle);
+  }
   if (enemy.hp<=0 && enemy.elite && shot?.closer && trained('deal-closed')) enemy.dealOwner=shot.owner;
   trackCombat('dealt',lost);
   if (shot && !shot.hit) {
@@ -248,7 +252,7 @@ function deathClue(killer = 'arena hazard') {
     'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
     'barrel blast':'Step away from red barrels before firing.',
     'pit damage':'Stay outside the lit rim of the pit.'
-  }[killer] || DFWaves.intros?.[source] || 'Keep an exit open.';
+  }[killer] || Object.values(enemyRoles).find(role=>label.startsWith(role.name))?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
 }
 
@@ -732,12 +736,7 @@ function renderKit() {
 function openFieldNotes() {
   const dialog = $('fieldNotes');
   const fill = () => {
-    const rows = [
-      ['cleaver','enemy.field.cleaver'],
-      ['spitter','enemy.field.spitter'],
-      ['guard','enemy.field.guard'],
-      ['pumpkin','enemy.field.pumpkin']
-    ];
+    const rows = [...Object.entries(enemyRoles).map(([id,role])=>[id,role.sprite && 'enemy.field.'+role.sprite]),['spitter','enemy.field.spitter'],['volt',null],['inlaw','enemy.field.inlaw']];
     $('fieldThreats').replaceChildren(...rows.map(([type,sprite])=>{
       const row = document.createElement('li');
       const icon = document.createElement('canvas');
@@ -747,7 +746,7 @@ function openFieldNotes() {
       const label = document.createElement('strong');
       const copy = document.createElement('small');
       label.textContent = enemyNames[type];
-      copy.textContent = DFWaves.intros[type];
+      copy.textContent = enemyRoles[type]?.tip || DFWaves.intros[type];
       row.append(label,copy);
       return row;
     }));

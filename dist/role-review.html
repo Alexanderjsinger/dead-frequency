@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Frequency · Role practice</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:880px;padding:clamp(18px,4vw,44px);color:#f1efe2;background:#151b19;font:16px/1.5 system-ui}h1{font-size:clamp(28px,5vw,46px);margin:0}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));padding:0;gap:10px;list-style:none}a{color:#a2e9d8}li a{display:block;height:100%;padding:14px;background:#26302d;border:1px solid #4e645d;text-decoration:none}strong,small{display:block}small{color:#c0c6bb}a:focus-visible{outline:3px solid #f1c36f}kbd{color:#f7dd9c}
+</style><main><h1>Role practice</h1><p>Pick a threat. Move with <kbd>WASD</kbd>, fire with <kbd>Space</kbd>, and strike with <kbd>V</kbd>. Browser Back returns here.</p>
+<ul id="roster"></ul><a href="/?debug&fresh">Play a fresh Jungle run</a></main>
+<script src="data/enemies.js"></script><script>
+for(const [id,spec] of Object.entries(enemyRoles)){
+  const li=document.createElement('li'), link=document.createElement('a'), title=document.createElement('strong'), role=document.createElement('small');
+  link.href='/?autostart&debug&fresh&seed=48291&role='+id;
+  title.textContent=spec.name;role.textContent=spec.role;
+  if(['dog','office','screamer'].includes(id)) role.textContent+=' · placeholder silhouette';
+  link.append(title,role);li.append(link);document.querySelector('#roster').append(li);
+}
+</script></html>

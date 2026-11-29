@@ -15,6 +15,7 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 | `record` | `?autostart&debug&record` | "Download replay" on pause and death screens | Phase 1 | no |
 | `seed=<n>` | `?autostart&debug&seed=1234` | Fixed run seed, for comparing builds | Phase 1 | yes |
 | `wave=<n>` | `?autostart&debug&wave=12` | Starts the run at wave n | Phase 2 | yes |
+| `role=<id>` | `?autostart&debug&role=office` | Isolated role practice with the equipped starting kit. Open /role-review.html for all thirteen encounters. | Enemy step 3 | yes |
 | `frenzied` | `?autostart&debug&wave=4&frenzied` | Force Frenzied on every spawn in an isolated practice run, including bosses and split children. | Enemy step 2 | yes |
 | `elite=<key>` | `?autostart&debug&wave=14&elite=volatile` | Every spawn gets that elite modifier | Phase 5 | yes |
 | `nofeel` | `?autostart&debug&nofeel` | Disables shake, flashes, pops and hit-stop | Phase 6b | no |
