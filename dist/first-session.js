@@ -362,8 +362,8 @@ function renderBunkerOffers() {
       const rank = career.vitals[id] || 0;
       const price = Math.round(spec.baseCredits*spec.growth**rank);
       add(spec.name,`${price} credits + 1 core`,`${spec.detail} Rank ${rank} → ${Math.min(rank+1,spec.ranks)}.`,
-        rank>=spec.ranks?'Max rank':!career.cores?'A core is required':record.credits<price?'More credits needed':'',
-        ()=>change(price,()=>{ career.cores--; career.vitals[id] = rank+1; }));
+        !DFOverhaul.implementedVitals.has(id)?'Field effect pending':rank>=spec.ranks?'Max rank':!career.cores?'A core is required':record.credits<price?'More credits needed':'',
+        ()=>{ if (DFOverhaul.buyVital(record,id)) { saveRecord(); renderBunkerOffers(); $('action').focus(); } });
     }
   } else {
     for (const card of DFArmory.cards) {
@@ -385,6 +385,7 @@ function renderBunkerOffers() {
     price.textContent = offer.price;
     detail.textContent = [offer.preview,offer.lock].filter(Boolean).join(' · ');
     button.append(shopArt(offer.name),label,price,detail);
+    if (bunkerTab==='vitals' && offer.lock) button.disabled=true;
     button.dataset.offer = offer.lock ? 'preview' : 'ready';
     button.onclick = () => reviewOffer(offer.name,offer.price,[offer.lock,offer.preview].filter(Boolean).join(' · '),
       offer.lock ? null : offer.onClick);
@@ -481,7 +482,7 @@ function renderSessionExtras(next) {
   if (next==='biome-clear') {
     const name = run.rewardWeapon;
     const swapped = run.loadout?.[gunRole(name)];
-    showMetrics($('bossLoot'),[['Run reward',name,'gun:'+name],['Reserve ammo',`+${run.rewardAmmo} rounds`],
+    showMetrics($('bossLoot'),[['Boss kill','+1 core','ui.core'],['Run reward',name,'gun:'+name],['Reserve ammo',`+${run.rewardAmmo} rounds`],
       ...(swapped && swapped!==name ? [['If equipped',`Replaces ${swapped}`]] : []),
       ...(run.unlockedArtifact ? [['New artifact',run.unlockedArtifact]] : [])]);
   }

@@ -132,8 +132,8 @@ const consumables = {
     use:r=>{const op=r.squad.filter(actor=>actor.p.hp>0).sort((a,b)=>a.p.hp-b.p.hp)[0]; op.p.hp=Math.min(op.p.max,op.p.hp+40*(trained('lunch-break',r)?tuning.medkit:1));}},
   x:{key:'KeyX',name:'Armor plate',label:'Armor',available:r=>r.armor<60,
     use:r=>r.armor=Math.min(60,r.armor+30)},
-  c:{key:'KeyC',name:'Ammo pack',label:'Ammo pack',available:()=>true,
-    use:r=>r.reserve+=DFArmory.ammo.pack}
+  c:{key:'KeyC',name:'Ammo pack',label:'Ammo pack',available:r=>r.reserve<(r.reserveCapacity ?? Infinity),
+    use:r=>addReserve(r,DFArmory.ammo.pack)}
 };
 const lamps = [{x: 115, y: 109}, {x: 894, y: 153}, {x: 247, y: 518}, {x: 1001, y: 490}];
 const weapons = {
@@ -561,7 +561,7 @@ function prepareWaveRoom() {
     run.spawn = 0;
   }
   syncLeft();
-  run.reserve += DFArmory.ammo.waveGrant[DFWaves.act(run.wave).id-1];
+  addReserve(run,DFArmory.ammo.waveGrant[DFWaves.act(run.wave).id-1]);
   enterField();
 }
 
@@ -601,13 +601,17 @@ function reload(op = run?.squad?.[0]) {
 }
 
 function dodge(op = run?.squad?.[0]) {
-  if (mode !== 'play' || !op || op.dead || op.p.hp <= 0 || op.dodge || op.roll) return;
+  if (mode !== 'play' || !op || op.dead || op.p.hp <= 0 || op.roll) return;
+  const second=run._vitals?.footwork>=DFArmory.vitals.footwork.ranks;
+  if (op.dodge && (!second || op.secondDodge)) return;
   const v = movement(op);
   op.rollX = v.x || v.y ? v.x : Math.cos(op.p.angle);
   op.rollY = v.x || v.y ? v.y : Math.sin(op.p.angle);
   dodgeTalents(op);
   op.roll = .19*(op.hero===run.hero && trained('slip') ? tuning.slip : 1);
-  op.dodge = 1.4 * (1 - ([0,.25,.3,.35][run.cards?.cardio] || 0));
+  const cooldown=1.4*(1-DFOverhaul.vitalBonus(run,'footwork'))*(1-([0,.25,.3,.35][run.cards?.cardio] || 0));
+  if (op.dodge) op.secondDodge=op.dodge+cooldown;
+  else op.dodge=cooldown;
   op.dodgeWindow = .25;
   op.priorProtection = op.invuln;
   op.dodgeConfirmed = false;
@@ -885,7 +889,7 @@ function startBoss() {
   const primary = spawnAt(spec.type);
   if (spec.partner) spawnAt(spec.partner,primary);
   for (const op of livingOps()) op.p.hp = Math.min(op.p.max, op.p.hp + 25);
-  run.reserve += 42;
+  addReserve(run,42);
   reactOnRadio(spec.type === 'gatekeeper' ? 'gatekeeper' : 'boss');
   tone(65,30,1.1,.15,'sawtooth');
 }
@@ -909,7 +913,7 @@ function weaponReward() {
     run.pendingBoss = true;
     DFOverhaul.saveCheckpoint(run,record);
     showGatekeeperClear();
-  } else screen('reward','BOSS DOWN',`${name} unlocked`, detail, 'Equip and visit outpost');
+  } else screen('reward','BOSS DOWN · +1 core',`${name} unlocked`, detail, 'Equip and visit outpost');
   tone(225,530,.5,.08);
 }
 
@@ -920,7 +924,7 @@ function tierReward() {
     runState.tiers = runState.tiers || {};
     runState.tiers[name] = Math.min(2, (runState.tiers[name] || 0) + 1);
   }]);
-  screen('upgrade', 'BOSS DOWN', 'Pick a tier', 'One weapon comes back stronger.');
+  screen('upgrade', 'BOSS DOWN · +1 core', 'Pick a tier', 'One weapon comes back stronger.');
   tone(225,530,.5,.08);
 }
 
@@ -1028,7 +1032,7 @@ function claimRunWeaponReward(equip = true) {
   if (run?.rewardWeapon) {
     const name = run.rewardWeapon;
     run.owned.add(name);
-    run.reserve += run.rewardAmmo || 0;
+    addReserve(run,run.rewardAmmo || 0);
     if (run.wave === 5) run.jungleBossReward = name;
     if (equip) slotWeapon(name);
     run.rewardWeapon = null;
@@ -1393,10 +1397,10 @@ const upgrades = [
   ['Hot load', '+8 damage per shot', r => r.damage += 8],
   ['Quick hands', 'Reload 18% faster', r => r.reloadSpeed = Math.max(.28, r.reloadSpeed * .82)],
   ['Field dressing', '+15 max HP and heal 35 HP', r => { for (const op of r.squad) { op.p.max += 15; op.p.hp = Math.min(op.p.max, op.p.hp + 35);} }],
-  ['Extended magazine', '+4 magazine capacity and 22 rounds', r => {r.magBonus = (r.magBonus || 0) + 4; r.mag += 4; r.reserve += 22;}],
+  ['Extended magazine', '+4 magazine capacity and 22 rounds', r => {r.magBonus = (r.magBonus || 0) + 4; r.mag += 4; addReserve(r,22);}],
   ['Trigger spring', 'Fire 13% faster', r => r.fireDelay = Math.max(.065, r.fireDelay * .87)],
   ['Light kit', '+18 movement speed', r => { for (const op of r.squad) op.p.speed += 18; }],
-  ['Supply cache', '+60 rounds and heal 15 HP', r => {r.reserve += 60; r.p.hp = Math.min(r.p.max, r.p.hp + 15);}]
+  ['Supply cache', '+60 rounds and heal 15 HP', r => {addReserve(r,60); r.p.hp = Math.min(r.p.max, r.p.hp + 15);}]
 ];
 
 function salvage() {
@@ -1691,7 +1695,7 @@ function purchaseFieldOffer(item) {
     run.tripSpent += price;
   }
   if (weapon) {
-    if (!owned) run.reserve += ammo || 0;
+    if (!owned) addReserve(run,ammo || 0);
     run.owned.add(name);
     slotWeapon(name);
   } else if (blade) {
@@ -1723,7 +1727,7 @@ function requestAmmoDrop() {
 function stepOperators(dt) {
   for (const op of run.squad) {
     for (const key of Object.keys(op.powers)) op.powers[key] = Math.max(0, op.powers[key]-dt);
-    for (const timer of ['fire','dodge','roll','invuln','flash','dodgeWindow','priorProtection','meleeWait']) op[timer] = Math.max(0, (op[timer] || 0)-dt);
+    for (const timer of ['fire','dodge','secondDodge','roll','invuln','flash','dodgeWindow','priorProtection','meleeWait']) op[timer] = Math.max(0, (op[timer] || 0)-dt);
     if (op.flash <= 0 && op.slot === 0) run.flash = 0;
     if (op.reload > 0) {
       op.reload = Math.max(0, op.reload-dt);
@@ -1742,6 +1746,7 @@ function stepOperators(dt) {
     if (op.dead) continue;
     const intent = op.intent || blankIntent();
     if (intent.reloadEdge) reload(op);
+    if (!op.dodge && op.secondDodge) {op.dodge=op.secondDodge;op.secondDodge=0;}
     if (intent.dodgeEdge) dodge(op);
     if (intent.melee || intent.meleeEdge) DFOverhaul.swing(run, op, run.enemies);
     if (intent.overloadEdge && globalThis.DFOverhaul) DFOverhaul.overload(run);
@@ -1750,7 +1755,7 @@ function stepOperators(dt) {
     if (op.slot === 0 && intent.throwEdge) throwSecondary();
     if (op.p.hp <= 0) {
       const ally = run.squad.find(other => other !== op && other.p.hp > 0 && distance(other.p, op.p) < 52);
-      op.down -= dt * (ally ? 2.6 : .35);
+      op.down -= dt * (ally ? 2.6*(1+DFOverhaul.vitalBonus(run,'lifeline')) : .35);
       if (op.down <= 0) {
         if (ally) {
           op.p.hp = Math.max(1, Math.round(op.p.max * .45));
@@ -2266,6 +2271,7 @@ function step(dt) {
     if (enemy.type === 'shade') reactOnRadio('shade');
     if (run.streak === 5) reactOnRadio('streak');
     const bossKill = bosses.includes(enemy.type);
+    if (bossKill) bankBossCore();
     DF.noteKill(record.career, run.weapon, bossKill);
     awardExperience((bossKill?85:guests.includes(enemy.type)||specials.includes(enemy.type)?15:6) * (enemy.elite ? 3 : 1));
     grantContracts();
@@ -2351,7 +2357,7 @@ function collectFieldDrops(dt, attract = false) {
       const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
       op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
     }
-    else run.reserve += run.distortions?.includes('scarce') ? DFArmory.ammo.scarcePickup : DFArmory.ammo.pickup;
+    else addReserve(run,run.distortions?.includes('scarce') ? DFArmory.ammo.scarcePickup : DFArmory.ammo.pickup);
     tone(420,690,.12,.04);
     return false;
   });
@@ -2415,9 +2421,33 @@ function enterFieldExit() {
   finishWave();
 }
 
+function bankBossCore() {
+  const state=run.treeState;
+  const serial=state.serial || (state.serial='legacy-'+run.hero+'-'+run.seed);
+  state.bossKills=(state.bossKills || 0)+1;
+  const receipt={serial,count:state.bossKills};
+  const paid=career=>career.bossReceipt?.serial===serial && career.bossReceipt.count>=receipt.count;
+  if (paid(record.career)) return;
+  record.career.cores++;
+  record.career.bossReceipt=receipt;
+  if (run.daily || run.practice || run.god || DFNet.role==='guest' || globalThis.DF_HEADLESS) return;
+  const saved=DFSessionStore.latest(localStorage,sessionSave);
+  const bank=DFSessionStore.clone(saved.operators[run.hero].record);
+  if (paid(bank.career)) return;
+  bank.career.cores++;
+  bank.career.bossReceipt=receipt;
+  DFSessionStore.commit(localStorage,sessionSave,run.hero,bank);
+}
+
 function bankClearBonus() {
   if (run.paidClearWave === run.wave) return;
   changeCredits(DFOverhaul.payClear(run)+(run.route?.mimicFight?72:0));
+  const milestone=Math.floor(run.wave/5);
+  if (milestone>record.career.coreMilestone) {
+    record.career.cores+=milestone-record.career.coreMilestone;
+    record.career.coreMilestone=milestone;
+  }
+  record.career.bestDepth=Math.max(run.wave,record.career.bestDepth);
   run.paidClearWave = run.wave;
 }
 
@@ -2442,13 +2472,13 @@ function finishWave() {
   if (run.wave === 4 && run.route?.clearReward === 'Scout rifle' && !run.jungleRifleAwarded) {
     run.jungleRifleAwarded = true;
     run.owned.add('Scout rifle');
-    run.reserve += 32;
+    addReserve(run,32);
     slotWeapon('Scout rifle');
   }
   if (run.wave<5 && globalThis.DFOverhaul) { openOutpost(); return; }
   if (reward === 'loop' && globalThis.DFOverhaul) {
     DFOverhaul.offerCycle(run);
-    screen('upgrade', `CYCLE ${DFWaves.cycle(run.wave)} CLEARED`, 'Signal broken', 'The relay loops. Pick one Distortion. It stays for the rest of the descent.');
+    screen('upgrade', `CYCLE ${DFWaves.cycle(run.wave)} CLEARED`, 'Signal broken', '+1 core · The relay loops. Pick one Distortion. It stays for the rest of the descent.');
     return;
   }
   if (reward === 'victory' || (!globalThis.DFOverhaul && run.wave >= DFWaves.total)) victory();
@@ -3391,6 +3421,14 @@ function drawEnemyBody(enemy, guest, boss) {
   if (type === 'spitter') glow(0,0,19,'#b8fb6548');
 }
 
+function flashlightScale(state) {
+  return ([1,1.4,1.5,1.6][state?.cards?.nightlight] || 1)*(1+DFOverhaul.vitalBonus(state,'beam'));
+}
+
+function addReserve(state,rounds) {
+  state.reserve=Math.min(state.reserveCapacity ?? Infinity,state.reserve+rounds);
+}
+
 function drawPlayer(op) {
   const p = op.p || op;
   ctx.save();
@@ -3729,7 +3767,7 @@ function draw() {
     ctx.globalCompositeOperation = 'lighter';
     ctx.beginPath();
     ctx.moveTo(body.x,body.y);
-    const boost = [1,1.4,1.5,1.6][run?.cards?.nightlight] || 1;
+    const boost = flashlightScale(run);
     const beam = (run?.route?.darkness ? 220 : 420) * boost;
     ctx.arc(body.x,body.y,beam,body.angle-.42,body.angle+.42);
     ctx.closePath();
@@ -4130,7 +4168,7 @@ function publishShell() {
   DFNet.send({
     t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
-    visit:run.visit, tree:run.tree, cards:run.cards, god:run.god, practice:run.practice,
+    visit:run.visit, vitals:run._vitals, tree:run.tree, cards:run.cards, god:run.god, practice:run.practice,
     squad:run.squad.map(op => ({
       slot:op.slot, hero:op.hero, x:op.p.x, y:op.p.y, hp:op.p.hp, max:op.p.max,
       speed:op.p.speed, angle:op.p.angle, ammo:op.ammo, dead:op.dead, down:op.down
@@ -4183,7 +4221,7 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    hero:msg.hero, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
+    hero:msg.hero, _vitals:msg.vitals, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},

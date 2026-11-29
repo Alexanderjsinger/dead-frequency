@@ -157,6 +157,21 @@ const DFOverhaul = {
     return DFArmory.melee.filter(item=>item.id==='Combat knife' || ids.includes(item.id)).map(item=>item.id);
   },
 
+  implementedVitals: new Set(['vitality','plating','bandolier','grenadier','footwork','conduit','uplink','knuckles','lifeline','beam']),
+  vitalBonus(run,id) {
+    return (run?._vitals?.[id] || 0)*DFArmory.vitals[id].perRank;
+  },
+  buyVital(record,id) {
+    const career=record.career, spec=DFArmory.vitals[id];
+    if (!this.implementedVitals.has(id) || !spec) return false;
+    const rank=career.vitals[id] || 0;
+    const price=Math.round(spec.baseCredits*spec.growth**rank);
+    if (rank>=spec.ranks || career.cores<1 || record.credits<price) return false;
+    record.credits-=price;
+    career.cores--;
+    career.vitals[id]=rank+1;
+    return true;
+  },
   prepareRun(run, record) {
     const career = this.ensureCareer(record.career);
     const params = run.practiceParams;
@@ -195,9 +210,13 @@ const DFOverhaul = {
     for (const id of artifacts) if (DF.relics[id]) DF.applyRelic(run,career,id);
     if (run.cards.cardio) for (const op of run.squad) op.p.speed *= 1 + [.12,.15,.18][run.cards.cardio-1];
     if (run.cards.packrat) {
-      run.reserve += Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]);
+      addReserve(run,Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]));
       for (const key of ['grenade','molotov','brick','stink']) run.throwStock[key] += [1,1,2][run.cards.packrat-1];
     }
+    const bandolier=this.vitalBonus(run,'bandolier');
+    run.reserveCapacity=Math.round(DFArmory.ammo.baseReserveCapacity*(1+bandolier));
+    run.reserve=Math.min(run.reserveCapacity,Math.round(run.reserve*(1+bandolier)));
+    for (const kind of Object.keys(run.throwStock)) run.throwStock[kind]+=this.vitalBonus(run,'grenadier');
     applyStartingTalents(run);
     run.scoreMult = 1;
     run.dog = run.cards.goodboy ? {hp: 40, x: run.p.x, y: run.p.y} : null;
@@ -325,7 +344,7 @@ const DFOverhaul = {
         enemy.meleeKill = true;
         const ammo = (execute ? 8 : 0)+(blade.ammoOnKill || 0);
         if (ammo) {
-          run.reserve += ammo;
+          addReserve(run,ammo);
           combatCue('execute',{...enemy,amount:ammo},angle);
         }
         if (execute) reactOnRadio('execution');
@@ -355,7 +374,7 @@ const DFOverhaul = {
   landDrop(run, drop, living) {
     if (drop.id === 'resupply') {
       const rounds = DFArmory.airdrops.find(spec=>spec.id==='resupply').rounds;
-      run.reserve += rounds;
+      addReserve(run,rounds);
       for (const op of living) op.ammo = Math.min(run.mag, op.ammo + 6);
       run.ammo = run.squad[0].ammo;
       run.airdropNotice = {until:run.elapsed+3,text:`Ammo delivered · +${rounds} reserve`};
@@ -437,7 +456,7 @@ const DFOverhaul = {
   afterDistortion(run, record) {
     record.career.cyclesCleared = Math.max(record.career.cyclesCleared || 0, DFWaves.cycle(run.wave));
     record.career.bestDepth = Math.max(record.career.bestDepth || 0, run.wave);
-    if ((record.career.bestDepth || 0) % 5 === 0) record.career.cores = (record.career.cores || 0) + 1;
+
     run.cycleBreak = false;
   },
 
@@ -509,7 +528,7 @@ const DFOverhaul = {
       weapon: run.weapon,
       meleeId: run.meleeId,
       meleeOwned: run.meleeOwned,
-      reserve: run.reserve,
+      reserveCapacity:run.reserveCapacity, reserve: run.reserve,
       magBonus: run.magBonus || 0,
       armor: run.armor,
       score: run.score || 0,
@@ -565,7 +584,7 @@ const DFOverhaul = {
       bossStarted: false, barrels: [], stains: [], bodies: [], blastRings: [],
       squad, p: lead.p, mapPath:snap.mapPath, route:snap.route, wave: snap.wave, kills: snap.kills || 0, score: snap.score || 0,
       streak: 0, streakTime: 0, powers: lead.powers, enemies: [], bullets: [], acid: [], target: null,
-      particles: [], drops: [], ammo: lead.ammo, mag: 12, magBonus: snap.magBonus || 0, reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
+      particles: [], drops: [], ammo: lead.ammo, mag: 12, magBonus: snap.magBonus || 0, reserveCapacity:snap.reserveCapacity ?? Math.max(DFArmory.ammo.baseReserveCapacity,snap.reserve || 0), reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
       fireDelay: snap.fireDelay ?? .19, reloadSpeed: snap.reloadSpeed ?? 1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0, flash: 0,
       spawn: 0, left: 0, elapsed: snap.elapsed || 0, tiers: snap.tiers || {}, fuses: [], iceCracks: [],
       distortions: snap.distortions || [], bands: snap.bands || [], unsecured: snap.unsecured || [],
