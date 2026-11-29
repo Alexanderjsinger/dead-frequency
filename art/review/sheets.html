@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Dead Frequency · corrected treatment sheets</title>
+<style>body{background:#131515;color:#eee;font:16px system-ui}canvas{display:block;width:min(100%,1100px);margin:auto}</style>
+<body><script type="module">
+// Compose at the original resolution. Coordinates refer to a 1000-unit reference grid.
+const names=['01-weapons-props-enemies','02-currency-weapons-enemies-bosses','03-npcs-trade'];
+for (const [index,name] of names.entries()) {
+  const original=new Image();
+  original.src='../source/sheet-'+name+'.png';
+  await original.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=1828;canvas.height=1000;
+  canvas.setAttribute('aria-label','Corrected treatment sheet '+(index+1));
+  document.body.append(canvas);
+  const g=canvas.getContext('2d');
+  const scale=original.width/1000;
+  g.scale(scale,scale);g.translate(0,-94);
+  g.drawImage(original,0,0,1000,original.height/scale);
+  function label(x,y,w,h,text,size) {
+    g.fillStyle='#222225';g.fillRect(x,y,w,h);
+    g.fillStyle='#e8e6df';g.font='bold '+size+'px sans-serif';
+    g.textBaseline='middle';g.fillText(text,x+2,y+h/2,w-4);
+  }
+  function copy(x,y,w,h,toX,toY,toW=w,toH=h) {
+    g.drawImage(original,x*scale,y*scale,w*scale,h*scale,toX,toY,toW,toH);
+  }
+  if(index===0){
+    label(381,114,76,17,'BARRELS',11);
+    label(550,114,170,17,'ENEMY SILHOUETTES',11);
+    label(337,606,330,23,'DEAD FREQUENCY · ASSET TREATMENT SHEET 01',10);
+    // The flechette and idle variant studies have their own colour pass.
+    for(const [x,y,w,h,variant] of [[224,256,94,37,false],[579,300,181,48,true]]) recolour(x,y,w,h,variant);
+  } else if(index===1){
+    label(552,355,98,14,'MACHETE ZOMBIE',7);
+    label(651,355,55,14,'BLOATER',7);
+    for (const cell of [[121,400,161,29],[392,369,74,61],[742,399,46,30],[789,399,82,30]]) recolour(...cell,true);
+    g.fillStyle='#222225';g.fillRect(782,473,43,26);
+    // Overhead raptor with snout, paired hind legs and a long tapered tail.
+    g.fillStyle='#ac916c';g.beginPath();
+    const raptor=[[785,493],[797,485],[801,480],[798,475],[805,479],[811,480],[817,476],[822,477],[819,481],[814,483],[812,487],[815,493],[809,489],[806,486],[799,489]];
+    for(const [i,[x,y]] of raptor.entries()) {if(i===0)g.moveTo(x,y);else g.lineTo(x,y);}
+    g.closePath();g.fill();
+  } else {
+    label(36,150,335,15,'TOP-DOWN ZOMBIE SHOOTER · ASSET TREATMENT SHEET 03',7);
+    label(168,217,90,12,'QUARTERMASTER',7);
+    label(901,614,75,15,'MUTED PALETTE',7);
+    copy(76,241,47,47,50,534,49,44);
+    copy(304,240,46,45,165,534,48,44);
+    copy(533,240,48,45,278,534,48,44);
+  }
+  // Only red-filled studies get a new neutral fill and a cyan contour.
+  function recolour(x,y,w,h,variant){
+    const left=Math.round(x*scale),top=Math.round((y-94)*scale);
+    const pixels=g.getImageData(left,top,Math.round(w*scale),Math.round(h*scale));
+    const {data,width,height}=pixels,mask=new Uint8Array(width*height);
+    for(let i=0;i<mask.length;i++){
+      const [r,green,b]=data.subarray(i*4,i*4+3);
+      if(r>green*1.85 && r>b*1.5 && r>42) mask[i]=1;
+    }
+    for(let i=0;i<mask.length;i++) {
+      if(!mask[i]) continue;
+      const k=i*4,value=data[k];
+      const edge=!mask[i-1]||!mask[i+1]||!mask[i-width]||!mask[i+width];
+      if(variant){
+        const v=Math.round(34+value*.35);
+        data.set(edge?[115,230,220]:[v,v+3,v+1],k);
+      } else data.set([value,Math.round(value*.94),Math.round(value*.42)],k);
+    }
+    g.putImageData(pixels,left,top);
+  }
+}
+document.body.dataset.ready='true';
+</script></body></html>

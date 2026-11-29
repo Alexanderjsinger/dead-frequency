@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Frequency · Enemy art review</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1000px;padding:clamp(16px,4vw,42px);color:#edece3;background:#171c1b;font:16px/1.5 system-ui}a{color:#a9e8dc}h1,h2{line-height:1.15}h1{margin-bottom:.3em}section{margin-block:2rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}figure{margin:0;padding:12px;background:#252c29;border:1px solid #45534d}figcaption{font-size:.86rem}canvas{display:block;margin:auto}.study{width:76px;height:76px;margin:auto;background-image:url(studies.png);background-size:300% 200%}.strip img{max-width:100%;display:block}summary{cursor:pointer;padding:.7em 0}small{color:#b5c6bb}
+</style>
+<h1>Enemy art review</h1><a href="/?autostart&debug&fresh&wave=4&god&seed=48291">Play the Spitter encounter →</a>
+<section><h2>Field silhouettes</h2><p>Compare the large reference with the phone-size silhouette beside it.</p><div class="grid" id="field"></div></section>
+<section><h2>Upcoming characters</h2><div class="grid" id="studies"></div></section>
+<section class="strip"><h2>Corrected treatment sheets</h2>
+<details><summary>01 · Equipment, silhouettes and obstacles</summary><a href="sheet-1.webp"><img src="sheet-1.webp" loading="lazy" alt="Corrected equipment, silhouette and obstacle studies"></a></details>
+<details><summary>02 · Weapons, enemies and bosses</summary><a href="sheet-2.webp"><img src="sheet-2.webp" loading="lazy" alt="Enemy variants with cyan contours, Machete Zombie, Bloater and Raptor icon"></a></details>
+<details><summary>03 · NPCs and trade</summary><a href="sheet-3.webp"><img src="sheet-3.webp" loading="lazy" alt="Corrected character and portrait sheet"></a></details></section>
+<script type="module">
+const image=new Image();image.src='field.png';await image.decode();
+const names=['Drifter','Runner','Skitter','Giant Squirrel','Strong Zombie','Cleaver Zombie','Warden','Riot Guard','Spitter','Pumpkin Head','Dracula','Clown','Spark Rat','Mother-in-Law','Static Saint','Red Wake','Quiet Mile','Carol','Burning Bush','Cheeseburger','Bigfoot','Mother-in-Law (boss)','Raptor','The Broadcast','Female Drifter'];
+function card(parent,name,node){
+ const figure=document.createElement('figure'),label=document.createElement('figcaption');
+ label.textContent=name;figure.append(node,label);parent.append(figure);
+}
+for(const [i,name] of names.entries()){
+ const c=document.createElement('canvas');c.width=128;c.height=85;
+ const g=c.getContext('2d'),x=(i%5)*144,y=Math.floor(i/5)*144;
+ g.drawImage(image,x,y,144,144,0,0,86,86);
+ g.drawImage(image,x,y,144,144,82,33,46,46);
+ card(field,name,c);
+}
+for(const [i,name] of ['Pizza Delivery','Clown Car','Influencer','Mime','Exterminator','Screamer'].entries()){
+ const node=document.createElement('div');node.className='study';node.style.backgroundPosition=(i%3*50)+'% '+(Math.floor(i/3)*100)+'%';
+ card(studies,name,node);
+}
+const rival=document.createElement('canvas');rival.width=rival.height=76;
+const g=rival.getContext('2d');g.drawImage(image,0,0,144,144,0,0,76,76);
+g.strokeStyle='#dddac4';g.lineWidth=2;g.beginPath();g.moveTo(34,37);g.lineTo(39,41);g.lineTo(37,44);g.stroke();
+g.fillStyle='#8ee1cb';g.font='bold 9px monospace';g.textAlign='center';g.fillText('GARY',38,19);
+card(studies,'Rival · scar overlay study',rival);
+</script></html>
