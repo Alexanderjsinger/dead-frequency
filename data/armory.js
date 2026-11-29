@@ -17,7 +17,7 @@
 // slot: primary | sidearm | heavy (one of each in the loadout)
 const guns = [
 // Existing eight (already in game.js). Role and trait are what Phase 7 built or planned.
-{id:'Service pistol', slot:'sidearm', role:'Reliable fallback', trait:'fast reload', unlock:'start', cost:0, depth:1, market:{cost:0, wave:0, ammo:0, detail:'Reliable sidearm with a fast reload.'}},
+{id:'Service pistol', slot:'sidearm', role:'Reliable fallback', trait:'Unlimited reserve. Reload between magazines.', unlock:'start', cost:0, depth:1, market:{cost:0, wave:0, ammo:0, detail:'Fast reload and unlimited reserve ammo.'}},
 {id:'Rivet SMG', slot:'primary', role:'Armor shredder', trait:'shred', unlock:'credits', cost:120, depth:3, market:{cost:34, wave:1, ammo:84, detail:'Rapid fire shreds armor.'}},
 {id:'Breach shotgun', slot:'primary', role:'Crowd control', trait:'knockback, stagger', unlock:'credits', cost:160, depth:5, market:{cost:42, wave:2, ammo:24, detail:'Seven pellets can stagger a group at close range.'}},
 {id:'Scout rifle', slot:'primary', role:'Precision', trait:'pierce, ignores shields', unlock:'credits', cost:240, depth:8, market:{cost:75, wave:5, ammo:32, detail:'Pierces targets and ignores front shields.'}},
@@ -74,7 +74,7 @@ const throwables = [
 // drop crushes anything under it on arrival. Cost is paid from credits per call.
 // limitPerWave caps calls; cooldown is seconds between calls of the same drop.
 const airdrops = [
-{id:'resupply', name:'Resupply crate', code:'↓↓↑→', delay:3, cost:40, cooldown:60, limitPerWave:2, unlock:'start', depth:1, effect:'ammo for every operator, refills throwables'},
+{id:'resupply', name:'Resupply crate', code:'↓↓↑→', delay:3, cost:25, cooldown:18, limitPerWave:2, unlock:'start', depth:1, rounds:60, effect:'shared reserve ammo and six loaded rounds per operator'},
 {id:'medstation', name:'Med station', code:'↓↓←→', delay:3, cost:60, cooldown:90, limitPerWave:1, unlock:'credits', price:200, depth:6, effect:'heals operators standing near it for 8 s'},
 {id:'sentry', name:'Sentry gun', code:'↓↑→←', delay:4, cost:80, cooldown:90, limitPerWave:1, unlock:'credits', price:300, depth:10, effect:'auto-turret for 25 s'},
 {id:'floodlight', name:'Floodlight tower', code:'↓→↑↑', delay:3, cost:50, cooldown:90, limitPerWave:1, unlock:'credits', price:220, depth:12, effect:'lights a wide area for 30 s; Shades cannot cloak in it; light-averse enemies slow'},
@@ -212,5 +212,7 @@ weapons:{
 hud:'a heat bar replaces the magazine count; it pulses and the weapon hisses near the cap'
 };
 
-globalThis.DFArmory = {guns, melee, throwables, airdrops, bandFamilies, duoBands, combo, overloads, upgradeTracks, insertion, vitals, cores, vitalsMigration, cardSlots, cards, heat};
+const ammo = {waveGrant:[18,20,22,24,26], pickup:20, scarcePickup:12, pack:48};
+
+globalThis.DFArmory = {ammo, guns, melee, throwables, airdrops, bandFamilies, duoBands, combo, overloads, upgradeTracks, insertion, vitals, cores, vitalsMigration, cardSlots, cards, heat};
 })();

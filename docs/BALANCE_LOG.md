@@ -14,6 +14,10 @@ Result: <kept / reverted / needs another pass>
 
 ---
 
+## 2026-11-29 · Market Expansion RC2
+
+The Service pistol has unlimited reserve with its original reload timing. Shared wave grants are 18–26 rounds across the five acts, field pickups give 20 rounds or 12 under Scarcity, and a resupply delivers 60 rounds for 25 credits. The low, mid and high curve checks passed. See [RC2 verification](QA_MARKET_EXPANSION_RC2.md) for the progression and browser sweep.
+
 ## 2026-11-29 · Market Expansion RC1
 
 The Cleaver enters on wave 3. Pumpkin Heads arrive on wave 9 with a 0.75-second fuse. Mother-in-Law and Raptor enter the wave-20 fight from separate points. The Trading Post prices run trials separately from the Bunker's permanent unlocks and retains the 30-credit first-wave Rivet SMG.

@@ -51,6 +51,9 @@ Roadmap phases: 13 to 22 (see `docs/ROADMAP.md`). Pillars refer to `docs/DESIGN_
 - Telegraphs and audio still play during an Overload. It must feel huge and stay readable.
 
 ## 6 · Airdrops · Phase 19
+
+**RC2 resupply.** Q or the combat tray button buys 60 shared reserve rounds for 25 credits. The delivery takes three seconds with an 18-second base cooldown and a limit of two calls per combat wave. It also loads up to six rounds per active operator. A paid crate delivers immediately if the portal opens before it lands. The other drop types and directional inputs below describe the Phase 19 plan.
+
 *Borrowed from: Helldivers (stratagems called with direction codes, resupply, orbital strikes, support weapons, reinforcing fallen teammates), Call of Duty (support calls as a reward).* Pillars 3, 4 and 5.
 
 - Hold the airdrop key (Q, partner M) and enter the direction code with WASD or the arrows (`code` in `DFArmory.airdrops`); the operator stands still while the key is held. Touch: a radial wheel. Gamepad: hold the left bumper and use the d-pad. See `docs/CONTROLS.md`.

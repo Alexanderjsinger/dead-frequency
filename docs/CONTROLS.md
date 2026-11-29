@@ -1,6 +1,6 @@
 # Controls
 
-In Field Kit RC1, **P → Field guide & controls** shows the current operator’s Overload and the next affordable Airdrop. A single **Q** press uses the current paid drop prototype. The directional entry in Phase 19 is the planned flow. **T** spends a full 60-point meter. Trainer and Mack have implemented effects. Hood and Toast still have placeholder activations.
+**P → Field guide & controls** shows the current operator’s Overload and ammo drop. Press **Q** in combat to buy 60 reserve rounds for 25 credits. The delivery takes three seconds and loads up to six rounds for each active operator. The Service pistol reloads from its own unlimited reserve. **T** spends a full 60-point meter. Trainer and Mack have implemented effects. Hood and Toast still have placeholder activations.
 
 One map for every device. Any new action gets a row here in the same change, with a binding for **every** column. A key may only appear once per player.
 
@@ -20,7 +20,7 @@ Existing bindings are in the current build; new ones arrive with the phase shown
 | Medkit / Armor / Ammo pack | Z / X / C | Shared belt, used by P1 | Item tray | — | shipped |
 | Melee | V (tap or hold) | B (tap or hold) | Melee button | B / Circle | shipped |
 | Overload | T | N | Overload button when full | A / Cross + both stick clicks | prototype |
-| Airdrop | Tap Q for the next affordable drop | Shared | — | — | prototype |
+| Ammo drop | Q | Shared stock, called by P1 | Ammo drop button | — | shipped |
 | Pause | P | (P1 pauses) | Pause button | Start / Options | shipped |
 | Interact with the trader or cache | E near the interaction | H near the interaction | Tap the interaction | A / Cross | shipped |
 | Enter the exit portal after a combat clear | Walk in, Enter, or E | Walk in | Walk in or tap Enter portal | Walk in or A / Cross | shipped |

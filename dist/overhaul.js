@@ -333,8 +333,11 @@ const DFOverhaul = {
 
   landDrop(run, drop, living) {
     if (drop.id === 'resupply') {
-      run.reserve += 48;
+      const rounds = DFArmory.airdrops.find(spec=>spec.id==='resupply').rounds;
+      run.reserve += rounds;
       for (const op of living) op.ammo = Math.min(run.mag, op.ammo + 6);
+      run.ammo = run.squad[0].ammo;
+      run.airdropNotice = {until:run.elapsed+3,text:`Ammo delivered · +${rounds} reserve`};
     } else if (drop.id === 'medstation') {
       for (const op of living) if (Math.hypot(op.p.x - drop.x, op.p.y - drop.y) < 90) op.p.hp = Math.min(op.p.max, op.p.hp + 36);
     } else if (drop.id === 'sentry') {
@@ -367,33 +370,29 @@ const DFOverhaul = {
     if (run.bands.includes('signal')) run.streakTime = Math.max(run.streakTime || 0, 3.4);
   },
 
-  nextDrop(run,record) {
-    const list = DFArmory.airdrops.filter(drop => !drop.duoOnly || run.squad.length > 1);
-    const start = Math.max(0,list.findIndex(drop=>drop.id===run.airdropId));
-    for (let step=1;step<=list.length;step++) {
-      const spec = list[(start+step)%list.length];
-      if (record.credits>=spec.cost) return spec;
-    }
-    return null;
+  resupplyStatus(run, record) {
+    const spec = DFArmory.airdrops.find(item=>item.id==='resupply');
+    const remaining = Math.ceil((run.resupplyReadyAt || 0) - run.elapsed);
+    let blocked = '';
+    if ((run.resupplyCalls || 0) >= spec.limitPerWave) blocked = 'All ammo drops used for this wave';
+    else if (remaining > 0) blocked = `Next ammo drop in ${remaining}s`;
+    else if (record.credits < spec.cost) blocked = `Need ${spec.cost-record.credits} more credits for ammo`;
+    return {spec,blocked,remaining};
   },
 
-  callNextDrop(run,record) {
-    const spec = this.nextDrop(run,record);
-    if (!spec || !this.callDrop(run,record,spec.id)) return null;
-    run.airdropId = spec.id;
-    return spec;
-  },
-
-  callDrop(run, record, id) {
-    const spec = (DFArmory.airdrops || []).find(drop => drop.id === id);
-    if (!spec || record.credits < spec.cost) return false;
+  callResupply(run, record) {
+    const {spec,blocked} = this.resupplyStatus(run,record);
+    if (blocked) return blocked;
+    const op = livingOps()[0];
+    if (!op) return '';
+    const bounds = this.bounds(run,W,H);
     record.credits -= spec.cost;
-    const op = run.squad[0];
-    run.dropsIncoming = run.dropsIncoming || [];
-    run.dropsIncoming.push({id, x: op.p.x + 40, y: op.p.y, t: spec.delay || 3});
+    run.resupplyCalls = (run.resupplyCalls || 0) + 1;
+    run.resupplyReadyAt = run.elapsed + spec.cooldown*(1-(run._vitals?.uplink || 0)*DFArmory.vitals.uplink.perRank);
+    run.dropsIncoming.push({id:spec.id,x:clamp(op.p.x+40,28,bounds.w-28),y:op.p.y,t:spec.delay});
     run.noise = 2;
-    run.noiseAt = {x: op.p.x, y: op.p.y};
-    return true;
+    run.noiseAt = {x:op.p.x,y:op.p.y};
+    return `Ammo inbound · −${spec.cost} cr`;
   },
 
   offerCycle(run) {
@@ -476,6 +475,7 @@ const DFOverhaul = {
       meleeId: run.meleeId,
       meleeOwned: run.meleeOwned,
       reserve: run.reserve,
+      magBonus: run.magBonus || 0,
       armor: run.armor,
       score: run.score || 0,
       kills: run.kills,
@@ -530,7 +530,7 @@ const DFOverhaul = {
       bossStarted: false, barrels: [], stains: [], bodies: [], blastRings: [],
       squad, p: lead.p, mapPath:snap.mapPath, route:snap.route, wave: snap.wave, kills: snap.kills || 0, score: snap.score || 0,
       streak: 0, streakTime: 0, powers: lead.powers, enemies: [], bullets: [], acid: [], target: null,
-      particles: [], drops: [], ammo: lead.ammo, mag: 12, reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
+      particles: [], drops: [], ammo: lead.ammo, mag: 12, magBonus: snap.magBonus || 0, reserve: snap.reserve ?? 40, damage: snap.damage ?? 26,
       fireDelay: snap.fireDelay ?? .19, reloadSpeed: snap.reloadSpeed ?? 1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0, flash: 0,
       spawn: 0, left: 0, elapsed: snap.elapsed || 0, tiers: snap.tiers || {}, fuses: [], iceCracks: [],
       distortions: snap.distortions || [], bands: snap.bands || [], unsecured: snap.unsecured || [],

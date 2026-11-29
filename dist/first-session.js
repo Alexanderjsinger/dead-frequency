@@ -280,7 +280,7 @@ function refreshShopStatus(isBunker = false) {
     run.squad.map(op=>`${Math.ceil(op.p.hp)}/${op.p.max}`).join(' · ');
   const loadout = isBunker ? record.career.loadout : {...run.loadout,melee:run.meleeId};
   const stock = isBunker ? `${record.career.armory.owned.length} unlocked` :
-    `${run.reserve} rounds · ${run.stock.z} medkits · ${run.stock.x} plates · ${run.stock.c} ammo packs · ${Object.values(run.throwStock || {}).reduce((sum,n)=>sum+n,0)} throwables`;
+    `${run.reserve} shared reserve · ${run.stock.z} medkits · ${run.stock.x} plates · ${run.stock.c} ammo packs · ${Object.values(run.throwStock || {}).reduce((sum,n)=>sum+n,0)} throwables`;
   showMetrics($('stationStatus'),[['Credits',record.credits,isBunker || jungleRoom() ? 'ui.credit' : null],['Health',hp],
     ['Armor',isBunker?`Rank ${record.career.vitals.plating || 0}`:Math.ceil(run.armor || 0)],
     [isBunker?'Cores':'Inventory', isBunker ? record.career.cores : stock,isBunker?'ui.core':null]]);
@@ -390,16 +390,8 @@ function renderSessionExtras(next) {
     showMetrics($('pauseMetrics'),[['Credits',record.credits],['Score',liveScore().toLocaleString()],
       ['Career level',rankAt(record.xp)],['Overload',`${Math.floor(run.meter || 0)} / ${DFArmory.combo.meterFull}`]]);
     $('overloadHelp').textContent = `Kills fill the ${DFArmory.combo.meterFull}-point meter. ${fieldOverloads[run.hero]}`;
-    const drop = DFOverhaul.nextDrop(run,record);
-    const effects = {
-      resupply:'Adds reserve ammo and tops off magazines.',
-      medstation:'Heals nearby operators on landing.',
-      sentry:'Deploys a sentry for 25 seconds.',
-      bomb:'Damages nearby enemies and hurts the lead operator.',
-      reinforce:'Revives an eliminated partner.'
-    };
-    $('airdropHelp').textContent = drop ? `Next: ${drop.name} · ${drop.cost} credits · ${drop.delay}s. ${effects[drop.id] || 'Its named effect is unfinished.'}` :
-      'No affordable drop with your current credits.';
+    const {spec,blocked} = DFOverhaul.resupplyStatus(run,record);
+    $('airdropHelp').textContent = `Buy ${spec.rounds} reserve rounds for ${spec.cost} credits. They arrive in ${spec.delay}s and top up loaded magazines. ${blocked || 'Ready to call.'}`;
   }
   const station = ['outpost','armory','bunker'].includes(next);
   $('intermission').hidden = !station;

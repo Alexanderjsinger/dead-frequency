@@ -132,7 +132,7 @@ const consumables = {
   x:{key:'KeyX',name:'Armor plate',label:'Armor',available:r=>r.armor<60,
     use:r=>r.armor=Math.min(60,r.armor+30)},
   c:{key:'KeyC',name:'Ammo pack',label:'Ammo pack',available:()=>true,
-    use:r=>r.reserve+=48}
+    use:r=>r.reserve+=DFArmory.ammo.pack}
 };
 const lamps = [{x: 115, y: 109}, {x: 894, y: 153}, {x: 247, y: 518}, {x: 1001, y: 490}];
 const weapons = {
@@ -435,8 +435,8 @@ function seatGuest() {
   const partner = makeOperator(1, nextRosterHero(lead.hero), lead.p.max, lead.p.speed, clamp(lead.p.x+48, 40, W-40));
   partner.p.y = lead.p.y;
   partner.p.hp = lead.p.hp;
-  partner.ammo = Math.min(run.mag, Math.max(0, run.reserve));
-  run.reserve -= partner.ammo;
+  partner.ammo = 0;
+  fillMagazine(partner);
   run.squad.push(partner);
   run.budget += 8;
   run.maxAlive += 2;
@@ -472,6 +472,8 @@ function nextWave(sector = 1) {
   run.exit = null;
   run.roomStartedAt = run.elapsed;
   run.airdropNotice = null;
+  run.resupplyCalls = run.resupplyReadyAt = 0;
+  run.dropsIncoming = [];
   run.unlockedArtifact = null;
   run.fightStats = statsForRun();
   run.meleeFuel = 100;
@@ -517,7 +519,7 @@ function nextWave(sector = 1) {
     run.spawn = 0;
   }
   syncLeft();
-  run.reserve += 14;
+  run.reserve += DFArmory.ammo.waveGrant[DFWaves.act(run.wave).id-1];
   enterField();
 }
 
@@ -532,12 +534,22 @@ function enterField() {
   publishShell();
 }
 
+function hasUnlimitedReserve(name = run.weapon) {
+  return name === 'Service pistol';
+}
+
+function fillMagazine(op, weapon = run.weapon) {
+  const missing = Math.max(0,run.mag-op.ammo);
+  const unlimited = hasUnlimitedReserve(weapon);
+  const count = unlimited ? missing : Math.min(missing,run.reserve);
+  op.ammo += count;
+  if (!unlimited) run.reserve -= count;
+}
+
 function reload(op = run?.squad?.[0]) {
-  if (mode !== 'play' || !op || op.dead || op.p.hp <= 0 || op.reload || op.ammo === run.mag || !run.reserve) return;
+  if (mode !== 'play' || !op || op.dead || op.p.hp <= 0 || op.reload || op.ammo >= run.mag || (!hasUnlimitedReserve() && !run.reserve)) return;
   if (run.cards?.abr && !heatSpec()) {
-    const count = Math.min(run.mag - op.ammo, run.reserve);
-    op.ammo += count;
-    run.reserve -= count;
+    fillMagazine(op);
     if (op.slot === 0) run.ammo = op.ammo;
     return;
   }
@@ -887,7 +899,7 @@ function setLoadout(state,preferred = {}) {
   }));
   const name = equippedGuns(state).includes(fallback) ? fallback : state.loadout.sidearm;
   state.weapon = name;
-  state.mag = 12 + weapons[name].extraMag;
+  state.mag = 12 + weapons[name].extraMag + (state.magBonus || 0);
   for (const op of state.squad) op.ammo = Math.min(op.ammo,state.mag);
   state.ammo = state.squad[0].ammo;
 }
@@ -906,8 +918,8 @@ function equipWeapon(name) {
     op.magazines.set(previous, op.ammo);
     if (op.magazines.has(name)) op.ammo = Math.min(run.mag,op.magazines.get(name));
     else {
-      op.ammo = Math.min(run.mag, run.reserve);
-      run.reserve -= op.ammo;
+      op.ammo = 0;
+      fillMagazine(op,name);
     }
     op.reload = op.burst = 0;
   }
@@ -991,7 +1003,7 @@ function clearShot(from, to) {
 function selectTarget(op = run.squad[0]) {
   let target = null;
   let best = Infinity;
-  const melee = op.ammo + run.reserve === 0;
+  const melee = !hasUnlimitedReserve() && op.ammo + run.reserve === 0;
   const limit = melee ? 52 : weapons[run.weapon].range;
   for (const enemy of run.enemies) {
     const gap = distance(op.p, enemy);
@@ -1188,8 +1200,9 @@ function heatSpec() {
 }
 
 function shoot(op, target) {
-  if (!op || op.fire || op.reload || op.p.hp <= 0 || run.heatLock > 0) return;
+  if (!op || op.fire || op.reload || op.p.hp <= 0) return;
   const heated = heatSpec();
+  if (heated && run.heatLock > 0) return;
   if (heated && (run.reserve || 0) <= 0 && op.ammo <= 0) {
     reactOnRadio('ammo');
     op.fire = .25;
@@ -1197,7 +1210,7 @@ function shoot(op, target) {
   }
   if (!op.ammo && !heated) {
     reload(op);
-    if (!run.reserve) {
+    if (!hasUnlimitedReserve() && !run.reserve) {
       reactOnRadio('ammo');
       op.fire = .25;
       const p = op.p;
@@ -1287,7 +1300,7 @@ const upgrades = [
   ['Hot load', '+8 damage per shot', r => r.damage += 8],
   ['Quick hands', 'Reload 18% faster', r => r.reloadSpeed = Math.max(.28, r.reloadSpeed * .82)],
   ['Field dressing', '+15 max HP and heal 35 HP', r => { for (const op of r.squad) { op.p.max += 15; op.p.hp = Math.min(op.p.max, op.p.hp + 35);} }],
-  ['Extended magazine', '+4 magazine capacity and 22 rounds', r => {r.mag += 4; r.reserve += 22;}],
+  ['Extended magazine', '+4 magazine capacity and 22 rounds', r => {r.magBonus = (r.magBonus || 0) + 4; r.mag += 4; r.reserve += 22;}],
   ['Trigger spring', 'Fire 13% faster', r => r.fireDelay = Math.max(.065, r.fireDelay * .87)],
   ['Light kit', '+18 movement speed', r => { for (const op of r.squad) op.p.speed += 18; }],
   ['Supply cache', '+60 rounds and heal 15 HP', r => {r.reserve += 60; r.p.hp = Math.min(r.p.max, r.p.hp + 15);}]
@@ -1325,7 +1338,7 @@ function mountOffers() {
 const shop = [
   ...DFArmory.guns.filter(item=>item.market).map(item=>({name:item.id,weapon:true,...item.market})),
   ...DFArmory.melee.filter(item=>item.market).map(item=>({name:item.id,blade:true,detail:item.trait,...item.market})),
-  {name:'Ammo pack', detail:'+48 reserve rounds · C to use', cost:18, item:'c'},
+  {name:'Ammo pack', detail:`+${DFArmory.ammo.pack} reserve rounds · C to use`, cost:18, item:'c'},
   {name:'Field medkit', detail:'Restores up to 40 HP · Z to use', cost:22, item:'z'},
   {name:'Armor plate', detail:'+30 armor, up to 60 · X to use', cost:28, item:'x'},
   {name:'Grenade',detail:'Blast a group · pack of 2',cost:16,throwable:'grenade'},
@@ -1537,7 +1550,8 @@ function renderShop(focusName) {
     const swap = slotName && current!==name ? (current ? `Replaces ${bladeName(current)} in your ${slotName} slot.` : `Fills your ${slotName} slot.`) : '';
     const description = run.wave === 1 && name === 'Rivet SMG' ?
       'Dodge in, tag an isolated enemy, then finish with V while it staggers.' : detail;
-    const fitting = [description, count!==null ? `Carrying ${count}.` : '', !owned && ammo ? `Includes ${ammo} rounds.` : '', swap].filter(Boolean).join(' ');
+    const fallback = slotName === 'sidearm' && current === 'Service pistol' && name !== current ? 'Uses finite reserve ammo.' : '';
+    const fitting = [description, fallback, count!==null ? `Carrying ${count}.` : '', !owned && ammo ? `Includes ${ammo} rounds.` : '', swap].filter(Boolean).join(' ');
     copy.textContent = description;
     button.append(shopArt(name),title,price,status,copy);
     button.dataset.offer = lock ? 'preview' : 'ready';
@@ -1590,6 +1604,13 @@ function die() {
   endRun('death');
 }
 
+function requestAmmoDrop() {
+  if (mode !== 'play' || run.exit || run.visit || DFNet.role === 'guest') return;
+  const text = DFOverhaul.callResupply(run,record);
+  if (text) run.airdropNotice = {until:run.elapsed+4,text};
+  updateHud();
+}
+
 function stepOperators(dt) {
   for (const op of run.squad) {
     for (const key of Object.keys(op.powers)) op.powers[key] = Math.max(0, op.powers[key]-dt);
@@ -1598,10 +1619,8 @@ function stepOperators(dt) {
     if (op.reload > 0) {
       op.reload = Math.max(0, op.reload-dt);
       if (!op.reload) {
-        const count = Math.min(run.mag - op.ammo, run.reserve);
-        op.ammo += count;
+        fillMagazine(op);
         if (run.weapon === 'Arc carbine') op.burst = 0;
-        run.reserve -= count;
       }
     }
     if (op.slot === 0) {
@@ -1617,10 +1636,7 @@ function stepOperators(dt) {
     if (intent.dodgeEdge) dodge(op);
     if (intent.melee || intent.meleeEdge) DFOverhaul.swing(run, op, run.enemies);
     if (intent.overloadEdge && globalThis.DFOverhaul) DFOverhaul.overload(run);
-    if (intent.airdropEdge && globalThis.DFOverhaul) {
-      const drop = DFOverhaul.callNextDrop(run,record);
-      run.airdropNotice = {until:run.elapsed+4,text:drop ? `${drop.name} inbound · −${drop.cost} cr` : 'No affordable airdrop'};
-    }
+    if (intent.airdropEdge && op.slot === 0) requestAmmoDrop();
     if (op.slot === 0 && intent.cycleEdge) cycleThrowable();
     if (op.slot === 0 && intent.throwEdge) throwSecondary();
     if (op.p.hp <= 0) {
@@ -2170,7 +2186,7 @@ function step(dt) {
       const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
       op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
     }
-    else run.reserve += run.distortions?.includes('scarce') ? 11 : 16;
+    else run.reserve += run.distortions?.includes('scarce') ? DFArmory.ammo.scarcePickup : DFArmory.ammo.pickup;
     tone(420,690,.12,.04);
     return false;
   });
@@ -2205,6 +2221,8 @@ function openFieldExit() {
     break;
   }
   run.exit = p;
+  for (const drop of run.dropsIncoming || []) DFOverhaul.landDrop(run,drop,livingOps());
+  run.dropsIncoming = [];
   shotQueued = barrelQueued = barrelQueued2 = dodgeQueued = meleeQueued = airdropQueued = overloadQueued = false;
   run.target = null;
   run.bullets.length = run.acid.length = run.thrown.length = run.fuses.length = run.zones.length = 0;
@@ -2295,7 +2313,7 @@ function leaveRemains(enemy) {
 function findBarrel(op = run.squad?.[0]) {
   let chosen = null;
   let gap = Math.min(540,weapons[run.weapon].range);
-  if (!op || (!op.ammo && !run.reserve)) return null;
+  if (!op || (!op.ammo && !run.reserve && !hasUnlimitedReserve())) return null;
   for (const barrel of run.barrels) {
     const d = distance(op.p,barrel);
     if (!barrel.spent && d<gap && clearShot(op.p,barrel)) {
@@ -2451,15 +2469,6 @@ function paintMagazine(ammo) {
 function paintHud() {
   const {p,wave,left,enemies,ammo,reserve} = run;
   const squad = run.squad;
-  const activeBosses = enemies.filter(enemy=>bosses.includes(enemy.type));
-  for (const [index,suffix] of ['','Alt'].entries()) {
-    const boss = activeBosses[index];
-    $(`boss${suffix}`).hidden = !boss;
-    if (!boss) continue;
-    $(`boss${suffix}Name`).textContent = enemyNames[boss.type];
-    $(`boss${suffix}Health`).max = boss.maxHp;
-    $(`boss${suffix}Health`).value = boss.hp;
-  }
   $('health').textContent = squad.length>1
     ? squad.map((op,index)=>`P${index+1} ${op.dead?'OUT':Math.ceil(op.p.hp)}`).join(' · ')
     : `${Math.ceil(p.hp)} / ${p.max}`;
@@ -2486,9 +2495,12 @@ function paintHud() {
   $('alert').hidden = !!run.exit || !(standing || striking || run.flicker>0 || run.jam>0);
   $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':run.jam>0?'Aim jammed · Face your target':'';
   $('weapon').textContent = run.weapon;
-  $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${reserve}`;
+  const unlimited = hasUnlimitedReserve();
+  $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${unlimited ? '∞' : reserve}`;
+  const loaded = squad.length > 1 ? squad.map((op,i)=>`Player ${i+1} has ${op.ammo} loaded`).join(', ') : `${ammo} loaded`;
+  $('ammo').setAttribute('aria-label',`${loaded}, ${unlimited ? 'unlimited' : reserve} reserve`);
   paintMagazine(ammo);
-  $('status').textContent = run.exit ? '' : run.heatLock ? 'Venting' : squad.some(op=>op.reload) ? 'Reloading' : ammo+reserve===0 ? 'Melee only' : '';
+  $('status').textContent = run.exit ? '' : heatSpec() && run.heatLock ? 'Venting' : squad.some(op=>op.reload) ? 'Reloading' : !unlimited && ammo+reserve===0 ? 'Out of ammo' : '';
   $('belt').hidden = equippedGuns(run).length<2;
   for (const button of $('belt').children) button.setAttribute('aria-pressed',String(button.dataset.weapon===run.weapon));
 
@@ -2509,6 +2521,16 @@ function paintHud() {
 
   $('powers').textContent = squad.flatMap((op,index)=>Object.entries(op.powers || {}).filter(([,seconds])=>seconds>0)
     .map(([key,seconds])=>`${squad.length>1?'P'+(index+1)+' ':''}${powers[key].name} ${Math.ceil(seconds)}s`)).join(' · ');
+  const ammoDrop = $('callAmmoDrop');
+  ammoDrop.hidden = mode !== 'play' || !!(run.exit || run.visit) || DFNet.role === 'guest' || equippedGuns(run).every(hasUnlimitedReserve);
+  if (!ammoDrop.hidden) {
+    const {spec,blocked,remaining} = DFOverhaul.resupplyStatus(run,record);
+    const exhausted = (run.resupplyCalls || 0) >= spec.limitPerWave;
+    const label = exhausted ? 'Ammo drops used' : remaining > 0 ? `Ammo drop in ${remaining}s` : `Ammo drop [Q] · ${spec.cost} cr`;
+    if (ammoDrop.textContent !== label) ammoDrop.textContent = label;
+    ammoDrop.title = blocked || `Buy ${spec.rounds} reserve rounds`;
+    ammoDrop.setAttribute('aria-disabled',String(!!blocked));
+  }
   const notice = run.airdropNotice && run.elapsed<run.airdropNotice.until ? run.airdropNotice.text : '';
   if ($('airdropNotice').textContent !== notice) $('airdropNotice').textContent = notice;
   const overload = $('touchOverload');
@@ -3350,6 +3372,31 @@ function drawShot(b) {
   line(b.x, b.y, b.x - b.dx * .016, b.y - b.dy * .016, b.color, 3);
 }
 
+function drawEnemyHealth(enemy, cam, boss = false) {
+  const {x,y,r,hp,maxHp,type,elite} = enemy;
+  if (hp <= 0 || x < cam.x || x > cam.x+W || y < cam.y || y > cam.y+H) return;
+  const width = boss ? Math.max(92,r*2.8) : r*2.52+14;
+  const top = Math.max(cam.y+(boss?28:22),y - (boss ? r*2.85+8 : r*3.08+6));
+  const height = boss ? 8 : 4;
+  const left = x-width/2;
+  const color = boss ? '#f1a970' : '#ffe0a2';
+  ctx.fillStyle = '#131719';
+  ctx.fillRect(left-2,top-2,width+4,height+4);
+  ctx.fillStyle = color;
+  ctx.fillRect(left,top,width*clamp(hp/maxHp,0,1),height);
+  const name = enemyNames[type] ?? type;
+  const label = elite && DFWaves.elites[elite] ? `${DFWaves.elites[elite].name} ${name}` : name;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${boss ? (canvas.clientWidth < 550 ? 24 : 17) : 11}px monospace`;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#101615';
+  ctx.strokeText(label.toUpperCase(),x,top-6);
+  ctx.fillStyle = '#ffe7c6';
+  ctx.fillText(label.toUpperCase(),x,top-6);
+  ctx.restore();
+}
+
 function draw() {
   const cam = globalThis.DFOverhaul ? DFOverhaul.camera(run, W, H) : {x:0, y:0, w:W, h:H};
   ctx.save();
@@ -3410,10 +3457,17 @@ function draw() {
         dot(drop.x,drop.y,2,'#b74934');
         continue;
       }
-      ctx.fillStyle = drop.heal ? '#b6e6ae' : '#efd28c';
-      ctx.fillRect(drop.x-5,drop.y-5,10,10);
-      line(drop.x-3,drop.y,drop.x+3,drop.y,'#283326',2);
-      if (drop.heal) line(drop.x,drop.y-3,drop.x,drop.y+3,'#283326',2);
+      if (drop.heal) {
+        ctx.fillStyle = '#b6e6ae';
+        ctx.fillRect(drop.x-5,drop.y-5,10,10);
+        line(drop.x-3,drop.y,drop.x+3,drop.y,'#283326',2);
+        line(drop.x,drop.y-3,drop.x,drop.y+3,'#283326',2);
+      } else {
+        ctx.fillStyle = '#212821';
+        ctx.fillRect(drop.x-10,drop.y-7,20,14);
+        ctx.fillStyle = '#f5ce77';
+        for (const offset of [-6,-1,4]) ctx.fillRect(drop.x+offset,drop.y-4,3,8);
+      }
     }
     run.enemies.forEach(drawEnemy);
     for (const b of run.bullets) drawShot(b);
@@ -3507,7 +3561,7 @@ function draw() {
   }
   const lock = mode === 'play' && run.target;
   if (lock && lock.hp > 0) {
-    const {x,y,r,hp,maxHp,type} = lock;
+    const {x,y,r,type} = lock;
     const edge = r*(bosses.includes(type)?1:1.26) + 7;
     const color = '#ffe0a2';
     for (const signX of [-1,1]) {
@@ -3518,16 +3572,25 @@ function draw() {
         line(left,top,left,top-signY*6,color,1.5);
       }
     }
-    line(x-edge,y-edge-5,x+edge,y-edge-5,'#141710',4);
-    line(x-edge,y-edge-5,x-edge+2*edge*hp/maxHp,y-edge-5,color,2);
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 11px monospace';
-    const plate = lock.elite && DFWaves.elites[lock.elite] ? `${DFWaves.elites[lock.elite].name} ${enemyNames[type] ?? type}` : (enemyNames[type] ?? type);
-    ctx.fillText(plate.toUpperCase(),x,y-edge-11);
-    ctx.textAlign = 'start';
+    if (!bosses.includes(type) && !isCloaked(lock)) drawEnemyHealth(lock,cam);
+  }
+  if (mode === 'play') {
+    for (const enemy of run.enemies) {
+      if (bosses.includes(enemy.type)) drawEnemyHealth(enemy,cam,true);
+    }
   }
   if (run) {
+    for (const drop of run.dropsIncoming || []) {
+      ctx.save();
+      ctx.strokeStyle = '#a8e9ee';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6,6]);
+      ctx.beginPath();
+      ctx.arc(drop.x,drop.y,19,0,TAU);
+      ctx.stroke();
+      ctx.restore();
+      line(drop.x,drop.y-62,drop.x,drop.y-22,'#a8e9eea8',2);
+    }
     for (const blast of run.fuses || []) {
       ctx.strokeStyle = '#ffa164d9';
       ctx.lineWidth = 2;
@@ -3752,6 +3815,7 @@ bindFirstSession();
 $('pause').onclick = pause;
 $('openRoutes').onclick = openRouteScreen;
 $('exitAction').onclick = enterFieldExit;
+$('callAmmoDrop').onclick = () => { requestAmmoDrop(); if (mode === 'play') canvas.focus({preventScroll:true}); };
 $('backToOutpost').onclick = closeRouteScreen;
 $('visitAction').onclick = () => {
   if (DFNet.role === 'guest') DFNet.send({t:'input',interact:true});
@@ -3820,7 +3884,7 @@ function publishMotion() {
     radio:currentRadio(), visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
-      ammo:op.ammo, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
+      ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
     })),
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
@@ -3830,6 +3894,7 @@ function publishMotion() {
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
     })),
     combatCues:run.combatCues || [],
+    dropsIncoming:run.dropsIncoming || [], airdropNotice:run.airdropNotice,
     fuses:(run.fuses || []).map(({x,y,fuse,duration,radius})=>({x,y,fuse,duration,radius})),
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug'})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
@@ -3881,7 +3946,7 @@ function applyMotion(msg) {
     const op = run.squad[index];
     if (!op) return;
     Object.assign(op.p, {x:snap.x, y:snap.y, hp:snap.hp, angle:snap.angle});
-    Object.assign(op, {ammo:snap.ammo, dead:snap.dead, down:snap.down, flash:snap.flash, invuln:snap.invuln, powers:snap.powers});
+    Object.assign(op, {ammo:snap.ammo, reload:snap.reload, dead:snap.dead, down:snap.down, flash:snap.flash, invuln:snap.invuln, powers:snap.powers});
   });
   run.p = run.squad[0].p;
   run.powers = run.squad[0].powers;
@@ -3915,6 +3980,8 @@ function applyMotion(msg) {
     run.weather = msg.hazard.weather || 'clear';
   }
   run.combatCues = msg.combatCues || [];
+  run.dropsIncoming = msg.dropsIncoming || [];
+  run.airdropNotice = msg.airdropNotice || null;
   run.fuses = msg.fuses || [];
   run.bullets = msg.bullets;
   run.acid = msg.acid;
@@ -4037,6 +4104,7 @@ globalThis.DFSim = {
     next.throwEdge = !!next.throw && !prev.throw;
     next.cycleEdge = !!next.cycle && !prev.cycle;
     next.meleeEdge = !!next.melee && !prev.melee;
+    next.airdropEdge = !!next.airdrop && !prev.airdrop;
     op.intent = next;
   }
 };

@@ -8,19 +8,19 @@
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=market-expansion-rc1">
-<script src="data/waves.js?v=market-expansion-rc1" defer></script>
-<script src="data/armory.js?v=market-expansion-rc1" defer></script>
-<script src="data/rooms.js?v=market-expansion-rc1" defer></script>
-<script src="overhaul.js?v=market-expansion-rc1" defer></script>
-<script src="field-systems.js?v=market-expansion-rc1" defer></script>
-<script src="terrain.js?v=market-expansion-rc1" defer></script>
-<script src="progression.js?v=market-expansion-rc1" defer></script>
-<script src="net.js?v=market-expansion-rc1" defer></script>
-<script src="session-store.js?v=market-expansion-rc1" defer></script>
-<script src="first-session.js?v=market-expansion-rc1" defer></script>
-<script src="art.js?v=market-expansion-rc1" defer></script>
-<script src="game.js?v=market-expansion-rc1" defer></script>
+<link rel="stylesheet" href="style.css?v=market-expansion-rc2">
+<script src="data/waves.js?v=market-expansion-rc2" defer></script>
+<script src="data/armory.js?v=market-expansion-rc2" defer></script>
+<script src="data/rooms.js?v=market-expansion-rc2" defer></script>
+<script src="overhaul.js?v=market-expansion-rc2" defer></script>
+<script src="field-systems.js?v=market-expansion-rc2" defer></script>
+<script src="terrain.js?v=market-expansion-rc2" defer></script>
+<script src="progression.js?v=market-expansion-rc2" defer></script>
+<script src="net.js?v=market-expansion-rc2" defer></script>
+<script src="session-store.js?v=market-expansion-rc2" defer></script>
+<script src="first-session.js?v=market-expansion-rc2" defer></script>
+<script src="art.js?v=market-expansion-rc2" defer></script>
+<script src="game.js?v=market-expansion-rc2" defer></script>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
@@ -40,8 +40,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     <div class="wave-details"><small id="remaining"></small><small id="unsecured" hidden></small></div>
     <small id="combatPrompt"></small>
     <div id="alert" class="alert" hidden></div>
-    <div id="boss" class="boss" hidden><span id="bossName"></span><progress id="bossHealth" aria-label="Boss health"></progress></div>
-    <div id="bossAlt" class="boss" hidden><span id="bossAltName"></span><progress id="bossAltHealth" aria-label="Second boss health"></progress></div>
   </div>
   <div class="hud-ammo">
     <span id="weapon">Service pistol</span>
@@ -102,7 +100,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
       <p><kbd>1</kbd>–<kbd>3</kbd> weapons · <kbd>E</kbd> cycle throwables · <kbd>G</kbd> throw · <kbd>Z</kbd>/<kbd>X</kbd>/<kbd>C</kbd> use supplies.</p>
       <p>Touch uses a left stick to move and a right stick to aim and fire. In local duo, player two moves with <kbd>IJKL</kbd>, fires with <kbd>U</kbd>, and uses melee with <kbd>B</kbd>. During a safe visit, <kbd>E</kbd> interacts. After a clear, walk into the portal or press <kbd>Enter</kbd>.</p></section>
       <section><h2><kbd>T</kbd> Overload</h2><p id="overloadHelp"></p></section>
-      <section><h2><kbd>Q</kbd> Airdrop</h2><p>Tap Q to call the next affordable support drop. It costs credits and lands near you after a short delay.</p><p id="airdropHelp"></p></section>
+      <section><h2><kbd>Q</kbd> Ammo drop</h2><p id="airdropHelp"></p><p>The Service pistol reloads from an unlimited reserve.</p></section>
     </div>
   </details>
 </div>
@@ -179,6 +177,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     <button id="itemz" aria-keyshortcuts="Z"></button><button id="itemx" aria-keyshortcuts="X"></button><button id="itemc" aria-keyshortcuts="C"></button>
   </div>
   <small id="powers" class="field-status"></small>
+  <button id="callAmmoDrop" type="button" aria-keyshortcuts="Q" hidden></button>
   <small id="airdropNotice" class="field-status" role="status"></small>
   <button id="touchOverload" type="button" class="overload-ready" aria-keyshortcuts="T" hidden></button>
 </div>
