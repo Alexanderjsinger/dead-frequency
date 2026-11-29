@@ -1,6 +1,6 @@
 'use strict';
 
-const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra']);
+const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra', 'Laboratory']);
 
 function usesFieldArt(){
   return !run?.visit && fieldArtRegions.has(run?.region?.name);
@@ -271,4 +271,63 @@ function drawTundraCover({x,y,w,h,material}){
   const lip=Math.min(7,h*.2);
   fillFieldShape([[x+2,y],[x+w-2,y],[x+w-2,y+lip*.5],[x+w*.72,y+lip],
     [x+w*.51,y+lip*.6],[x+w*.25,y+lip*1.2],[x+2,y+lip*.65]],'#dae6dd');
+}
+
+function drawLabCanister(barrel){
+  ctx.save();
+  ctx.translate(barrel.x,barrel.y);
+  if(barrel.kind==='water'){
+    // A fractured sight glass above the reservoir's drain tap.
+    block(ctx,-14,-19,27,32,'#34687c','#98c3c9','#213846',4);
+    block(ctx,-10,-15,18,23,'#3388a6','#a5dde0','#1e566e',2);
+    fillFieldShape([[-2,-11],[4,-3],[4,1],[0,4],[-4,3],[-6,-1]],'#d8faf3');
+    line(8,-14,3,-9,'#d0e6df',2);
+    line(3,-9,6,-6,'#d0e6df',2);
+    block(ctx,-15,-22,29,5,'#717c85','#c2c9c2','#32434a',2);
+    block(ctx,-16,10,31,6,'#52616b','#a9b7b4','#2f414a',2);
+    line(11,5,19,5,'#b6bbb1',5);line(19,4,19,10,'#b6bbb1',4);
+  }else{
+    // Bent feed neck and split housing on a striped solvent can.
+    block(ctx,-16,-14,32,28,'#9f603d','#c79165','#473530',4);
+    block(ctx,-9,-19,10,6,'#576471','#b9bbb3','#303a44',2);
+    line(-4,-19,-8,-24,'#acb3ae',4);line(-8,-24,-14,-23,'#acb3ae',4);
+    ctx.fillStyle='#ebbc4c';ctx.fillRect(-14,-5,28,11);
+    for(const dx of [-10,0,10])fillFieldShape([[dx,-5],[dx+5,-5],[dx,6],[dx-5,6]],'#333738');
+    fillFieldShape([[6,-14],[13,-14],[8,-8],[9,-11],[5,-9]],'#272d32');
+    block(ctx,-15,10,30,4,'#5a6468','#9ba49e','#374044',1);
+  }
+  ctx.restore();
+}
+
+function drawLabWire(wire){
+  const {x,y}=wire,half=fieldRules.wireHalfWidth,sprung=wire.sprungUntil>run.elapsed;
+  line(x-half,y,x+half,y,'#202533',7);
+  line(x-half,y-1,x+half,y-1,sprung?'#fff2b6':'#d4b678',3);
+  for(let dx=-half+7;dx<half;dx+=14){
+    fillFieldShape([[x+dx-4,y+4],[x+dx+2,y-(sprung?19:6)],[x+dx+4,y+4]],
+      sprung?'#fff0b2':'#b0bfc6','#353b49',2);
+  }
+  for(const sign of [-1,1]){
+    const px=x+sign*half,tilt=sign===1?4:0;
+    block(ctx,px-8,y+2,16,7,'#59626e','#a9b6b5','#303943',2);
+    line(px,y+2,px+tilt,y-15,'#46505c',5);
+    for(const dy of [-6,-11])block(ctx,px-5+tilt, y+dy,10,4,'#b1ada1','#dfded1','#6f7377',1);
+    block(ctx,px-2+tilt,y-17,5,4,'#a87c55','#e0bd84','#68534a',1);
+  }
+}
+
+function drawLabCover({x,y,w,h,material}){
+  if(material==='crate'){
+    block(ctx,x,y,w,h,'#62676f','#9ba8ac','#39414a',4);
+    block(ctx,x+w*.1,y+h*.15,w*.49,h*.6,'#273842','#829395','#192934',2);
+    line(x+w*.12,y+h*.2,x+w*.32,y+h*.41,'#b0c7c2',2);
+    line(x+w*.32,y+h*.41,x+w*.27,y+h*.65,'#9eb5b4',2);
+    for(const dy of [.3,.5,.7])line(x+w*.69,y+h*dy,x+w*.87,y+h*dy,'#333e48',3);
+  }else{
+    block(ctx,x,y,w,h,'#756f7d','#aaa4aa','#393b47',4);
+    for(let dx=18;dx<w-4;dx+=20)line(x+dx,y+3,x+dx-3,y+h-3,'#575260',3);
+    fillFieldShape([[x+w*.22,y+h*.32],[x+w*.56,y+h*.56],[x+w*.43,y+h*.54],
+      [x+w*.55,y+h*.76],[x+w*.3,y+h*.56]],'#343842');
+    line(x+3,y+h*.8,x+w-4,y+h*.8,'#aaa498',2);
+  }
 }
