@@ -196,7 +196,7 @@ function drawRoleGround(){
 function drawRoleTell(e){
   const spec=enemyRoles[e.type];
   if(e.intent==='call' || e.intent==='honk'){
-    const k=W/(canvas.clientWidth || W), horn=e.intent==='honk';
+    const k=H/(canvas.clientHeight || H), horn=e.intent==='honk';
     const radius=e.r*(horn?2.4:2);
     ctx.save();ctx.translate(e.x,e.y-e.r*.6);
     for(const side of [-1,1]){

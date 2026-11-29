@@ -63,19 +63,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     <small id="status"></small>
   </div>
 </div>
-<div class="radio-dock" id="radioDock" hidden>
-  <div id="speech" class="radio-call" aria-hidden="true" hidden>
-    <div class="radio-avatar"><span id="speechPortrait" class="roster-portrait"></span></div>
-    <div class="radio-copy">
-      <div class="radio-display">
-        <span class="radio-signal"><i></i><i></i><i></i><i></i></span>
-        <strong id="speechOperator"></strong><span id="speechEvent"></span>
-      </div>
-      <p id="speechText"></p>
-    </div>
-  </div>
-</div>
-<p id="radioLive" class="radio-live" role="status" aria-live="polite" aria-atomic="true"></p>
+
 </div>
 <section class="stage" aria-label="Survival arena">
 <canvas id="arena" tabindex="-1" width="1120" height="640" aria-label="Top-down combat arena"></canvas>
@@ -200,6 +188,19 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <button id="touchFire" type="button">Fire</button><button id="touchReload">Reload</button><button id="touchDodge">Dodge</button>
   <button id="touchMelee" >Melee</button><button id="touchBarrel" >Barrel</button>
 </div>
+<div class="radio-dock" id="radioDock" hidden>
+  <div id="speech" class="radio-call" aria-hidden="true" hidden>
+    <div class="radio-avatar"><span id="speechPortrait" class="roster-portrait"></span></div>
+    <div class="radio-copy">
+      <div class="radio-display">
+        <span class="radio-signal"><i></i><i></i><i></i><i></i></span>
+        <strong id="speechOperator"></strong><span id="speechEvent"></span>
+      </div>
+      <p id="speechText"></p>
+    </div>
+  </div>
+</div>
+<p id="radioLive" class="radio-live" role="status" aria-live="polite" aria-atomic="true"></p>
 <dialog id="kitDialog" class="kit-dialog" aria-labelledby="kitTitle">
   <header><div><p class="eyebrow" id="kitScope"></p><h2 id="kitTitle">Loadout</h2></div><button id="closeKit" type="button">Done</button></header>
   <div id="kitSlots" class="kit-slots" role="group" aria-label="Loadout slots"></div>

@@ -346,6 +346,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('hud').hidden = !inRun;
   $('loadout').hidden = next !== 'play';
   document.body.classList.toggle('combat-layout',next==='play');
+  document.body.classList.toggle('duo-field',(run?.squad.length || 0)>1);
   document.body.classList.toggle('field-cleared',next==='play' && !!run?.exit);
   document.body.dataset.screen = next;
   $('recordButton').disabled = inRun;
@@ -658,8 +659,9 @@ function captureIntents() {
         );
       }
       if (touch.fire !== null) {
-        const dx = aim.x - op.p.x;
-        const dy = aim.y - op.p.y;
+        const camera=battlefieldCamera();
+        const dx = aim.x/camera.zoom+camera.x - op.p.x;
+        const dy = aim.y+camera.y - op.p.y;
         const len = Math.hypot(dx, dy) || 1;
         intent.aim = {x: dx / len, y: dy / len};
       }
@@ -3493,7 +3495,7 @@ function drawEnemy(enemy) {
     for(const side of [-1,1]){ctx.moveTo(side*r*1.1,-r);ctx.lineTo(side*r*1.5,-r*.6);ctx.lineTo(side*r*1.1,-r*.2);}
     ctx.stroke();ctx.restore();
     line(-r*.6,-r*1.5,r*.4,-r*.6,'#eac3a3',3);
-    if(enemy.tauntUntil>run.elapsed){
+    if(!attackPressure() && enemy.tauntUntil>run.elapsed){
       ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillStyle='#f3dec0';
       ctx.fillText(rivalRules.taunts[enemy.rival.seed%rivalRules.taunts.length],0,r*2.4);
     }
@@ -3898,6 +3900,7 @@ function drawEnemyHealth(enemy, cam, boss = false) {
     for(const gate of bossRules.gates)line(left+width*gate,top,left+width*gate,top+height,'#261e1a',2);
     drawBossMarker(type,enemy.bossPhase||0,left-14,top+height,22);
   }
+  if(attackPressure())return;
   const name = enemy.rival ? enemy.rival.name+' · '+enemyNames[type]+' L'+enemy.rival.level : enemyNames[type] ?? type;
   const label = [enemy.frenzied && 'Frenzied', DFWaves.elites[elite]?.name, name,boss && bossSheets[type]?.beats[enemy.bossPhase||0]].filter(Boolean).join(' ');
   ctx.save();
@@ -3911,11 +3914,34 @@ function drawEnemyHealth(enemy, cam, boss = false) {
   ctx.restore();
 }
 
+function battlefieldCamera(){
+  const cam=DFOverhaul.camera(run,W,H);
+  const rect=canvas.getBoundingClientRect();
+  const narrow=rect.width>0 && rect.width<=640 && ['play','pause','final-hit'].includes(mode);
+  if(!narrow || (run?.squad.length || 0)>1)return {...cam,viewWidth:W,zoom:1};
+  const width=narrow?Math.min(W,H*rect.width/rect.height):W;
+  const alive=livingOps();
+  const group=alive.length?alive:run?.squad || [];
+  const center=group.length?group.reduce((n,op)=>n+op.p.x,0)/group.length:W/2;
+  // Widen for separated co-op operators so neither is cropped away.
+  const span=group.length>1?W:0;
+  cam.viewWidth=Math.min(W,Math.max(width,span));
+  cam.x=clamp(center-cam.viewWidth/2,0,Math.max(0,cam.w-cam.viewWidth));
+  cam.zoom=W/cam.viewWidth;
+  return cam;
+}
+
+function attackPressure(){
+  return mode==='play' && run?.enemies.some(e=>e.hp>0 && (e.windup>0 || e.charge>0 || e.active>0)) ||
+    mode==='play' && ((run?.acid.length || 0)>0 || (run?.fuses.length || 0)>0);
+}
+
 function draw() {
   updateWorldAudio();
   mixer?.update();
-  const cam = globalThis.DFOverhaul ? DFOverhaul.camera(run, W, H) : {x:0, y:0, w:W, h:H};
+  const cam=battlefieldCamera();
   ctx.save();
+  ctx.scale(cam.zoom,1);
   ctx.translate(-cam.x, -cam.y);
   if (run?.shake > 0.4 && !record.career?.reducedMotion) {
     const mag = Math.min(7, run.shake);
@@ -4090,8 +4116,8 @@ function draw() {
       }
     }
     // One nearby caption per operator leaves clustered pickup silhouettes visible.
-    let captionDrops=run.drops;
-    if(usesFieldArt()){
+    let captionDrops=attackPressure()?[]:run.drops;
+    if(usesFieldArt() && !attackPressure()){
       const nearest=new Set();
       for(const op of operators){
         if(!op.p || op.dead)continue;
@@ -4185,6 +4211,7 @@ function draw() {
     drawEncounterSignals(cam);
     if(DFWaves.wave(run.wave).boss?.partner==='raptor')drawPairWarnings(cam);
     else for(const enemy of run.enemies)drawAttackWarning(enemy);
+    drawThreatEdges(cam);
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
       const tailY = shot.y-shot.dy*.048;
@@ -4763,3 +4790,24 @@ function frame(time) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+
+function drawThreatEdges(cam){
+  if(cam.zoom<=1)return;
+  const k=H/(canvas.clientHeight || H);
+  const edges=new Map();
+  for(const e of run.enemies){
+    if(e.hp<=0 || e.away>0 || (e.x>=cam.x && e.x<=cam.x+cam.viewWidth))continue;
+    const side=e.x<cam.x?'left':'right',prior=edges.get(side);
+    const active=e.windup>0 || e.charge>0 || e.active>0;
+    const priority=(active?0:10000)+distance(run.p,e);
+    if(!prior || priority<prior.priority)edges.set(side,{e,priority});
+  }
+  for(const {e} of edges.values()){
+    const x=clamp(e.x,cam.x+10*k,cam.x+cam.viewWidth-10*k),y=clamp(e.y,cam.y+10*k,cam.y+H-10*k);
+    const active=e.windup>0 || e.charge>0 || e.active>0;
+    const color=active?enemySignals.attack:'#cebfa0';
+    roleChevron(x,y,e.x<cam.x?Math.PI:0,4*k,'#10181b',5*k);
+    roleChevron(x,y,e.x<cam.x?Math.PI:0,4*k,color,2*k);
+  }
+}

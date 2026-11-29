@@ -299,7 +299,7 @@ function drawBossField(){
 // overlay open tracks so the flank direction survives where both shapes cross.
 function drawPairWarnings(cam){
   const active=e=>e.hp>0 && (e.windup>0 || e.charge>0);
-  const k=Math.max(1,W/(canvas.clientWidth || W));
+  const k=Math.max(1,H/(canvas.clientHeight || H));
   ctx.save();
   for(const e of run.enemies){
     if(e.type==='inlawBoss'){
