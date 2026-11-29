@@ -44,7 +44,7 @@ function roleBulletDamage(enemy,bullet) {
   while (enemy.plates && enemy.chipped>=roleRules.plateChip) {
     enemy.plates--;enemy.chipped-=roleRules.plateChip;
     sampleSound('casing',enemy,{duration:.15,gain:.5});
-    combatCue('block',enemy,enemy.angle);
+    fieldCue('plate',enemy,enemy.plates?'PLATE OFF · '+enemy.plates+' LEFT':'LAST PLATE OFF');
   }
   return bullet.pierce || bullet.ignoresShield ? 1 : 1-reduction;
 }
@@ -255,6 +255,12 @@ function drawRoleDetails(e){
     dot(0,-r*.25,r*.26,'#171820');
   } else if(e.type==='warden'){
     if(!e.helmetGone)block(ctx,-r*.52,-r*1.18,r*1.04,r*.32,'#7a8990','#c3d2ce','#45545b',2);
+    if(e.plates<roleRules.plateCount){
+      block(ctx,-r*.86,-r*.49,r*1.72,r*.86,'#724b37','#c38c61','#322e2b',2);
+      for(let i=e.plates;i<roleRules.plateCount;i++){
+        const x=(i-1.5)*r*.5;line(x,-r*.22,x+r*.27,r*.03,'#f2c48c',3);
+      }
+    }
     for(let i=0;i<(e.plates||0);i++) block(ctx,(i-1.5)*r*.5,-r*.42,r*.44,r*.65,'#8798a1','#c6d3d1','#35434a',2);
   } else if(e.type==='bloater'){
     dot(0,r*.12,r*.7,'#788f4f');dot(-r*.27,r*.04,r*.16,'#c1cd7d');

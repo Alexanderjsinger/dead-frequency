@@ -540,7 +540,7 @@ function prepareWaveRoom() {
   run.acid.length = run.fuses.length = 0;
   run.target = null;
   run.arcs=[];run.mimeWalls=[];run.boxes=[];run.encounterSerial=0;run.bossRings=[];run.bossPoses=[];run.bossFerns=[];
-  run.creep=[];run.fieldCover=[];run.wire=null;
+  run.creep=[];run.fieldCues=[];run.fieldCover=[];run.wire=null;
   for(const op of run.squad){
     Object.assign(op.p,{onWire:false,burning:0,wet:0});
     op.audioStepDistance=0;
@@ -2854,7 +2854,10 @@ function paintHud() {
   $('unsecured').textContent = unsecured ? `${unsecured} unsecured` : '';
   const touchGuide = globalThis.matchMedia?.('(pointer:coarse)').matches;
   const seen=discoverControls();
-  const bindings={reload:'R reload',dodge:'Shift dodge',melee:'V melee',barrel:'F use',
+  const drum=mode==='play' && !run.exit && !run.visit && findBarrel(run.squad?.[DFNet.role==='guest'?1:0]);
+  const barrelAction=drum?.kind==='water'?'Douse fire':drum?'Shoot fuel':'Shoot barrel';
+  $('touchBarrel').textContent=barrelAction;
+  const bindings={reload:'R reload',dodge:'Shift dodge',melee:'V melee',barrel:'F '+barrelAction.toLowerCase(),
     'weapon-swap':'1–3 equip',throwable:'E select · G throw',overload:'T Overload',items:'Z/X/C supplies',airdrop:'Q ammo'};
   $('learnedKeys').textContent=['WASD move · Space fire',...seen.map(id=>bindings[id]).filter(Boolean)].join(' · ');
   $('learnedKeys').hidden=touchGuide;
@@ -2862,10 +2865,10 @@ function paintHud() {
   const teach=run.lesson?.until>run.elapsed ? run.lesson : null;
   $('combatPrompt').textContent=run.visit ? (run.visit.kind==='merchant'?'Approach the trader':'F · Open the cache') :
     run.perkTime>0 && run.perkNotice?.startsWith('RELAY') ? run.perkNotice :
-    teach ? (touchGuide ? ({reload:'Tap Reload',dodge:'Tap Dodge',melee:'Tap Melee',barrel:'Tap Use', 'weapon-swap':'Tap a gun on the belt', throwable:'Select a throwable, then tap Throw', overload:'Tap Overload', items:'Tap a supply on the belt', airdrop:'Tap the ammo drop to buy'})[teach.id] || teach.text : teach.text) :
+    teach ? (touchGuide ? ({reload:'Tap Reload',dodge:'Tap Dodge',melee:'Tap Melee',barrel:'Tap '+barrelAction, 'weapon-swap':'Tap a gun on the belt', throwable:'Select a throwable, then tap Throw', overload:'Tap Overload', items:'Tap a supply on the belt', airdrop:'Tap the ammo drop to buy'})[teach.id] || teach.text : teach.id==='barrel'?'F · '+barrelAction:teach.text) :
     run.huntNotice?.until>run.elapsed ? run.huntNotice.text : firstShot ? (touchGuide?'Hold Fire to shoot':'Hold Space to fire') : wave===1 && run.elapsed<8 ? (touchGuide?'Drag the move stick':'WASD or arrows to move') : '';
   for (const [button,id] of [['touchReload','reload'],['touchDodge','dodge'],['touchMelee','melee'],['touchBarrel','barrel']]) {
-    $(button).hidden=DFNet.role!=='guest' && !seen.includes(id);
+    $(button).hidden=DFNet.role!=='guest' && !seen.includes(id) && !(id==='barrel' && drum?.kind==='water');
   }
   document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
@@ -4175,6 +4178,7 @@ function draw() {
     for (const cue of run.combatCues || []) drawCombatCue(cue);
     drawEncounterObjects();
     drawBossField();
+    drawFieldCues(cam);
     drawEncounterSignals(cam);
     for (const enemy of run.enemies) drawAttackWarning(enemy);
     for (const shot of run.acid) {
@@ -4483,7 +4487,7 @@ function publishMotion() {
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug',radius:bullet.radius})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
     drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal,food:drop.food,loot:drop.loot, ammoPack:!!drop.ammoPack, power:drop.power || null})),
-    bossFerns:run.bossFerns,bossRings:run.bossRings,bossPoses:run.bossPoses,boxes:run.boxes,mimeWalls:run.mimeWalls,wire:run.wire,fieldCover:run.fieldCover,blastRings:run.blastRings,
+    bossFerns:run.bossFerns,bossRings:run.bossRings,bossPoses:run.bossPoses,boxes:run.boxes,mimeWalls:run.mimeWalls,wire:run.wire,fieldCues:run.fieldCues,fieldCover:run.fieldCover,blastRings:run.blastRings,
     zones:run.zones.map(({x,y,r,kind,color,time,phase})=>({x,y,r,kind,color,time,phase})),
     barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent,kind:barrel.kind})),
     hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || [], pits:run.pits || [], bolt:run.bolt || null, weather:run.weather || 'clear'}
@@ -4583,7 +4587,7 @@ function applyMotion(msg) {
   run.bossFerns=msg.bossFerns||[];
   run.bossRings=msg.bossRings||[];run.bossPoses=msg.bossPoses||[];
   run.boxes=msg.boxes||[];run.mimeWalls=msg.mimeWalls||[];
-  run.wire=msg.wire;run.fieldCover=msg.fieldCover || [];
+  run.wire=msg.wire;run.fieldCues=msg.fieldCues || [];run.fieldCover=msg.fieldCover || [];
   run.blastRings=msg.blastRings || [];run.zones=msg.zones || [];
   const destroyed=run.fieldCover.filter(b=>b.hp===0);
   const remaining=obstacles.filter(b=>!destroyed.some(d=>d.x===b.x && d.y===b.y));
