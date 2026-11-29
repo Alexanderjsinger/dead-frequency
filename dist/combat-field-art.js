@@ -1,6 +1,6 @@
 'use strict';
 
-const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital']);
+const fieldArtRegions = new Set(['Jungle', 'Harbor', 'Hospital', 'Tundra']);
 
 function usesFieldArt(){
   return !run?.visit && fieldArtRegions.has(run?.region?.name);
@@ -213,4 +213,62 @@ function drawHospitalCover({x,y,w,h,material}){
     for(let dx=16;dx<w-4;dx+=19)line(x+dx,y+4,x+dx-2,y+h-4,'#526f72',3);
     for(const fraction of [.25,.75])line(x+2,y+h*fraction,x+w-2,y+h*fraction,'#c2c6aa',3);
   }
+}
+
+function drawTundraDrum(barrel){
+  ctx.save();
+  ctx.translate(barrel.x,barrel.y);
+  if(barrel.kind==='water'){
+    // Insulated field flask with a snow collar and external drain.
+    block(ctx,-13,-17,26,30,'#24677f','#6eaeb9','#172f42',4);
+    block(ctx,-9,-22,18,6,'#4b707b','#ecf4e9','#213c49',2);
+    block(ctx,-15,-16,30,5,'#bcd4d4','#edf6eb','#618591',2);
+    block(ctx,-14,10,28,5,'#506976','#a7babb','#253442',2);
+    fillFieldShape([[0,-10],[6,-2],[7,2],[4,6],[0,8],[-5,6],[-7,2],[-5,-3]],'#dcfff7');
+    line(12,3,20,3,'#d2baa0',5);
+    line(20,2,20,10,'#d2baa0',5);
+  }else{
+    // A squat heater-fuel drum lashed to a runner sled.
+    for(const y of [10,17]){
+      line(-18,y,16,y,'#303e46',4);
+      line(16,y,21,y-4,'#52616b',4);
+    }
+    block(ctx,-16,-15,32,27,'#a45032','#e99550','#442c2c',4);
+    block(ctx,-12,-19,24,5,'#88999b','#e9f2e8','#4a5960',2);
+    block(ctx,7,-22,6,5,'#59646a','#d1dad3','#34414d',1);
+    ctx.fillStyle='#ffca5b';ctx.fillRect(-14,-5,28,10);
+    for(const x of [-10,0,10])fillFieldShape([[x,-5],[x+4,-5],[x,5],[x-5,5]],'#393c39');
+  }
+  ctx.restore();
+}
+
+function drawTundraWire(wire){
+  const {x,y}=wire,half=fieldRules.wireHalfWidth,sprung=wire.sprungUntil>run.elapsed;
+  line(x-half,y,x+half,y,'#172b38',7);
+  line(x-half,y-1,x+half,y-1,sprung?'#fff2ac':'#e9bb70',3);
+  for(let dx=-half+7;dx<half;dx+=14){
+    fillFieldShape([[x+dx-4,y+4],[x+dx+2,y-(sprung?19:6)],[x+dx+4,y+4]],
+      sprung?'#fff2bd':'#97b5bb','#29404d',2);
+  }
+  for(const side of [-1,1]){
+    const px=x+side*half;
+    line(px+side*3,y+7,px,y-16,'#263c48',5);
+    line(px,y-15,px,y-4,'#e5a151',3);
+    fillFieldShape([[px,y-17],[px+side*11,y-14],[px,y-9]],'#f1ab52','#403e39',1);
+  }
+}
+
+function drawTundraCover({x,y,w,h,material}){
+  const crate=material==='crate';
+  block(ctx,x,y,w,h,crate?'#745945':'#677873',crate?'#bc9970':'#a5b7aa','#354447',3);
+  if(crate){
+    line(x+4,y+h-4,x+w-4,y+4,'#af8760',5);
+    for(const fraction of [.19,.81])block(ctx,x+w*fraction-2,y,4,h,'#47555a','#91a1a1','#303d43',1);
+  }else{
+    for(let dx=18;dx<w-4;dx+=21)line(x+dx,y+4,x+dx-4,y+h-3,'#455854',3);
+    line(x+2,y+h*.65,x+w-2,y+h*.65,'#b8aa88',3);
+  }
+  const lip=Math.min(7,h*.2);
+  fillFieldShape([[x+2,y],[x+w-2,y],[x+w-2,y+lip*.5],[x+w*.72,y+lip],
+    [x+w*.51,y+lip*.6],[x+w*.25,y+lip*1.2],[x+2,y+lip*.65]],'#dae6dd');
 }
