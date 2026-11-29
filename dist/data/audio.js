@@ -2,25 +2,39 @@
 
 // Gains are linear. Clip boundaries are seconds into the owner-supplied recordings.
 globalThis.DFAudio = {
-  master:.8, maxVoices:24, fade:.035, attack:.004, panDistance:500, audibleDistance:1100,
-  groups:{weapons:.8, threats:1, world:.75, rewards:.65, ambience:.4, music:.42},
+  retrySeconds:2, master:.8, maxVoices:24, fade:.035, attack:.004, panDistance:500, audibleDistance:1100,
+  groups:{weapons:.36, threats:1, world:.75, rewards:.65, ambience:.4, music:.42},
   duck:{gain:.4, seconds:.24},
   samples:{
     shot:{url:'audio/shot.mp3',group:'weapons',gain:.52,duration:.48,max:5},
-    casing:{url:'audio/casing.mp3',group:'world',gain:.35,max:3,cooldown:.09},
-    reload:{url:'audio/reload.mp3',group:'weapons',gain:.65,max:2},
+    casing:{url:'audio/casing.mp3',group:'world',gain:.22,max:3,cooldown:.09},
+    reload:{url:'audio/reload.mp3',group:'world',gain:.65,max:2},
     launcher:{url:'audio/pass-one/launcher.mp3',group:'weapons',gain:.7,max:2},
     heavyShot:{url:'audio/pass-one/heavy-shot.mp3',group:'weapons',gain:1.1,duration:.7,max:3},
     rifle:{url:'audio/pass-one/rifle.mp3',group:'weapons',gain:.6,duration:.8,max:3},
     arrow:{url:'audio/pass-one/arrow.mp3',group:'weapons',gain:.6,max:3},
-    revolverReload:{url:'audio/pass-one/revolver-reload.mp3',group:'weapons',gain:.65,offset:.45,max:2},
-    revolverCock:{url:'audio/pass-one/revolver-cock.mp3',group:'weapons',gain:.65,offset:.8,duration:.35,max:2},
+    revolverReload:{url:'audio/pass-one/revolver-reload.mp3',group:'world',gain:.65,offset:.45,max:2},
+    revolverCock:{url:'audio/pass-one/revolver-cock.mp3',group:'world',gain:.65,offset:.8,duration:.35,max:2},
     minigun:{url:'audio/pass-one/minigun.mp3',group:'weapons',gain:.38,offset:.3,loopStart:.3,loopEnd:1.4,lease:.16,max:2},
     crate:{url:'audio/pass-one/crate.mp3',group:'world',gain:.7,max:2,cooldown:.05},
     water:{url:'audio/pass-one/water.mp3',group:'world',gain:.7,offset:.25,duration:1.5,max:2,cooldown:.08},
     fuel:{url:'audio/pass-one/fuel.mp3',group:'world',gain:.23,duration:1.4,max:2,cooldown:.08},
     grenade:{url:'audio/pass-one/grenade.mp3',group:'world',gain:.65,duration:1.2,max:2,cooldown:.06},
-    heavyBlast:{url:'audio/pass-one/heavy-blast.mp3',group:'world',gain:.75,duration:1.5,max:2,cooldown:.08}
+    heavyBlast:{url:'audio/pass-one/heavy-blast.mp3',group:'world',gain:.75,duration:1.5,max:2,cooldown:.08},
+    hound:{url:'audio/pass-two/hound.mp3',group:'threats',gain:.7,duration:.4,max:2,cooldown:.2},
+    friendlyDog:{url:'audio/pass-two/friendly-dog.mp3',group:'world',gain:.4,duration:.65,max:1,cooldown:8},
+    distantDog:{url:'audio/pass-two/distant-dog.mp3',group:'ambience',gain:.2,duration:1.8,max:1,cooldown:45,preload:false},
+    squirrel:{url:'audio/pass-two/squirrel.mp3',group:'world',gain:.4,duration:.6,max:1,cooldown:3},
+    zombie:{url:'audio/pass-two/zombie.mp3',group:'threats',gain:.5,duration:.35,max:2,cooldown:.4},
+    zombiePresence:{url:'audio/pass-two/zombie.mp3',group:'world',gain:.6,duration:.55,max:1,cooldown:1.2},
+    houndPresence:{url:'audio/pass-two/hound.mp3',group:'world',gain:.45,duration:.45,max:1,cooldown:1.2},
+    grass:{url:'audio/pass-two/grass.mp3',group:'world',gain:.4,duration:.17,max:2},
+    waterSteps:{url:'audio/pass-two/water-steps.mp3',group:'world',gain:.4,duration:.22,max:2},
+    gravel:{url:'audio/pass-two/gravel.mp3',group:'world',gain:.35,duration:.16,max:2},
+    leaves:{url:'audio/pass-two/leaves.mp3',group:'world',gain:2,duration:.18,max:2},
+    creek:{url:'audio/pass-two/creek.mp3',group:'ambience',gain:3,offset:4,loopStart:4,loopEnd:24,lease:.5,fadeIn:.65,max:1,preload:false},
+    harbor:{url:'audio/pass-two/harbor.mp3',group:'ambience',gain:.8,offset:1,loopStart:1,loopEnd:19,lease:.5,fadeIn:.65,max:1,preload:false},
+    ship:{url:'audio/pass-two/ship.mp3',group:'ambience',gain:.12,offset:2,loopStart:2,loopEnd:29,lease:.5,fadeIn:.65,max:1,preload:false}
   },
   weapons:{
     'Service pistol':{shot:'shot',reload:'reload',casing:true},
@@ -38,5 +52,10 @@ globalThis.DFAudio = {
   },
   fallback:{shot:'shot',reload:'reload',casing:true},
   casingDelay:.2, reloadCasingDelay:.05, reloadCasingLength:.25,
-  eventLimit:48, eventAge:.7
+  eventLimit:48, eventAge:.7,
+  footsteps:{stride:68,maxMove:150,offsets:{grass:[5.04,9.36,10.08,10.62],waterSteps:[.3,.8,1.4,2],gravel:[.4,1,1.5,2.1],leaves:[1.44,7.2,8.64,10.26]}},
+  world:{packGap:3,creekReach:260,fade:.65,quietSeconds:4,firstBarkDelay:8,barkGap:45,nearThreat:420,shipCycle:50,zombieOffsets:[3.55,4.05,4.55,5.45]},
+  presence:{range:460,interval:1.8,perEnemy:7,rate:.92,
+    families:{dog:'houndPresence',drifter:'zombiePresence',runner:'zombiePresence',sprinter:'zombiePresence',heavy:'zombiePresence',office:'zombiePresence',cleaver:'zombiePresence',spitter:'zombiePresence',guard:'zombiePresence',warden:'zombiePresence',bloater:'zombiePresence',pumpkin:'zombiePresence',brawler:'zombiePresence',screamer:'zombiePresence',inlaw:'zombiePresence',volt:'zombiePresence',shade:'zombiePresence',pizza:'zombiePresence',influencer:'zombiePresence',exterminator:'zombiePresence'}},
+  surfaces:{Jungle:'grass',Harbor:'gravel',Tundra:'gravel','Relay Yard':'gravel'}
 };

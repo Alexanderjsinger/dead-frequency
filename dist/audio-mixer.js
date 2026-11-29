@@ -7,6 +7,8 @@ class DFAudioMixer {
     this.config=config;
     this.buffers=buffers;
     this.pending=new Map();
+    this.retryAfter=new Map();
+    this.fading=new Set();
     this.voices=new Set();
     this.lastPlayed=new Map();
     this.duckUntil=0;
@@ -28,6 +30,7 @@ class DFAudioMixer {
   async load(name){
     if(this.buffers.has(name))return this.buffers.get(name);
     if(this.pending.has(name))return this.pending.get(name);
+    if(this.context.currentTime<(this.retryAfter.get(name)||0))return;
     const spec=this.config.samples[name];
     if(!spec)return;
     const request=(async()=>{
@@ -38,11 +41,15 @@ class DFAudioMixer {
       return buffer;
     })();
     this.pending.set(name,request);
-    try{return await request;}finally{this.pending.delete(name);}
+    try{return await request;}
+    catch(error){
+      this.retryAfter.set(name,this.context.currentTime+this.config.retrySeconds);
+      throw error;
+    }finally{this.pending.delete(name);}
   }
 
   preload(){
-    return Promise.allSettled(Object.keys(this.config.samples).map(name=>this.load(name)));
+    return Promise.allSettled(Object.keys(this.config.samples).filter(name=>this.config.samples[name].preload!==false).map(name=>this.load(name)));
   }
 
   setEnabled(value){
@@ -60,14 +67,23 @@ class DFAudioMixer {
     voice.gain.gain.linearRampToValueAtTime(0,now+fade);
     voice.source.stop(now+fade);
     this.voices.delete(voice);
+    if(fade>0)this.fading.add(voice);
   }
 
   stopKey(key){
     for(const voice of this.voices)if(voice.key===key)this.stop(voice);
   }
 
-  stopAll(){
-    for(const voice of this.voices)this.stop(voice,0);
+  stopAll(ambientFade=0){
+    if(!ambientFade){
+      for(const voice of this.fading){
+        voice.gain.gain.cancelScheduledValues(this.context.currentTime);
+        voice.gain.gain.value=0;
+        voice.source.stop(this.context.currentTime);
+      }
+      this.fading.clear();
+    }
+    for(const voice of this.voices)this.stop(voice,voice.group==='ambience' ? ambientFade:0);
     this.lastPlayed.clear();
     this.duckUntil=0;
     this.update();
@@ -107,7 +123,7 @@ class DFAudioMixer {
     const existing=options.key && [...this.voices].find(v=>v.key===options.key && !v.stopping);
     if(existing){
       existing.until=now+spec.lease;
-      existing.gain.gain.setTargetAtTime(spec.gain*(options.gain??1)*spatial.volume,now,this.config.fade);
+      existing.gain.gain.setTargetAtTime(spec.gain*(options.gain??1)*spatial.volume,now,spec.fadeIn||this.config.fade);
       if(existing.pan)existing.pan.pan.value=spatial.pan;
       return true;
     }
@@ -119,11 +135,15 @@ class DFAudioMixer {
       if(!oldest)return false;
       this.stop(oldest);
     }
+    if(spec.group==='threats'){
+      this.duckUntil=Math.max(this.duckUntil,now+(options.warning||this.config.duck.seconds));
+      this.update();
+    }
     this.lastPlayed.set(name,now);
     const source=this.context.createBufferSource();
     const gain=this.context.createGain();
     const start=now+(options.delay||0);
-    const offset=Math.min(spec.offset||0,buffer.duration);
+    const offset=Math.min(options.offset??spec.offset??0,buffer.duration);
     const duration=Math.min(options.duration??spec.duration??buffer.duration,buffer.duration-offset);
     if(duration<=0)return false;
     source.buffer=buffer;
@@ -131,7 +151,7 @@ class DFAudioMixer {
     source.playbackRate.value=rate;
     const end=start+duration/rate;
     gain.gain.setValueAtTime(0,start);
-    gain.gain.linearRampToValueAtTime(spec.gain*(options.gain??1)*spatial.volume,start+Math.min(this.config.attack,duration/3));
+    gain.gain.linearRampToValueAtTime(spec.gain*(options.gain??1)*spatial.volume,start+Math.min(spec.fadeIn||this.config.attack,duration/3));
     const group=spec.group;
     source.connect(gain);
     let pan;
@@ -142,7 +162,7 @@ class DFAudioMixer {
     const voice={name,source,gain,pan,group,key:options.key,lease:spec.lease,until:now+(spec.lease||0)};
     this.voices.add(voice);
     source.onended=()=>{
-      this.voices.delete(voice);source.disconnect();gain.disconnect();pan?.disconnect();
+      this.voices.delete(voice);this.fading.delete(voice);source.disconnect();gain.disconnect();pan?.disconnect();
     };
     if(spec.lease && options.key){
       source.loop=true;source.loopStart=spec.loopStart;source.loopEnd=spec.loopEnd;
@@ -171,7 +191,7 @@ class DFAudioMixer {
       if(old)this.stop(old);else return;
     }
     this.voices.add(voice);
-    source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();};
+    source.onended=()=>{this.voices.delete(voice);this.fading.delete(voice);source.disconnect();gain.disconnect();};
     source.start();source.stop(now+duration);
     if(type==='sawtooth' || type==='square'){
       this.duckUntil=Math.max(this.duckUntil,now+this.config.duck.seconds);

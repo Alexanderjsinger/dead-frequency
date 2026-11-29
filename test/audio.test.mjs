@@ -126,6 +126,7 @@ test('failed samples retry and loading completion never replays a muted event',a
   sandbox.fetch=async()=>({ok:false});
   assert.equal(mix.play('shot'),false);
   await assert.rejects(mix.load('shot'));
+  context.currentTime+=mix.config.retrySeconds;
   sandbox.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)});
   context.decodeAudioData=async()=>({duration:1});
   mix.setEnabled(false);
@@ -133,4 +134,20 @@ test('failed samples retry and loading completion never replays a muted event',a
   assert.equal(mix.voices.size,0);
   mix.setEnabled(true);
   assert(mix.play('shot'));
+});
+
+test('sampled attack warnings duck ambience and ambience can fade during transitions',()=>{
+  const {mix,context,config}=fixture();
+  mix.play('harbor',{key:'ambient-harbor'});
+  const sea=[...mix.voices].find(v=>v.name==='harbor');
+  mix.play('hound',{warning:.54});
+  assert.equal(mix.groups.ambience.gain.value,config.groups.ambience*config.duck.gain);
+  context.currentTime+=.6;mix.update();
+  assert.equal(mix.groups.ambience.gain.value,config.groups.ambience);
+  mix.stopAll(.65);
+  assert(sea.source.stopped[0]>context.currentTime);
+  mix.setEnabled(false);
+  assert.equal(mix.fading.size,0);
+  assert.equal(sea.source.stopped[0],context.currentTime);
+  assert.equal(mix.voices.size,0);
 });

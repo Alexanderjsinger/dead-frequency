@@ -16,16 +16,27 @@ function buildWaveCover() {
   return boxes;
 }
 
-function creekSlow(x, y) {
-  if (arena !== arenas[1]) return 1;
-  const room = jungleRoom();
-  if (!room) {
-    const center = 350-x*.065-Math.sin(x/W*Math.PI)*29;
-    return Math.abs(y-center)<32 ? .72 : 1;
+function creekPointAt(p){
+  if(arena!==arenas[1])return null;
+  const room=jungleRoom();
+  if(room){
+    if(!room.creek)return null;
+    const x=clamp(p.x,room.creek.from,room.creek.to);
+    return {x,y:DFRooms.creekCenter(x)};
   }
-  const creek = room.creek;
-  if (!creek || x < creek.from || x > creek.to) return 1;
-  return Math.abs(y-DFRooms.creekCenter(x))<creek.halfWidth ? creek.slow : 1;
+  return {x:p.x,y:350-p.x*.065-Math.sin(p.x/W*Math.PI)*29};
+}
+
+function creekSlow(x,y){
+  const point=creekPointAt({x,y});
+  if(!point)return 1;
+  const creek=jungleRoom()?.creek;
+  if(creek && (x<creek.from || x>creek.to))return 1;
+  return Math.abs(y-point.y)<(creek?.halfWidth ?? 32) ? (creek?.slow ?? .72) : 1;
+}
+
+function terrainSlowAt(p){
+  return arena.kind==='docks' && (p.y<135 || p.y>495) ? .72 : creekSlow(p.x,p.y);
 }
 
 function paintJungleRoom() {
@@ -203,7 +214,7 @@ function terrainMovement(motion,dt,op) {
   }
   glide.x = motion.x;
   glide.y = motion.y;
-  const slow = arena.kind==='docks' && (p.y<135 || p.y>495) ? .72 : creekSlow(p.x,p.y);
+  const slow=terrainSlowAt(p);
   return slow < 1 ? {x:motion.x*slow,y:motion.y*slow} : motion;
 }
 
