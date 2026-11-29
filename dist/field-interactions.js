@@ -98,6 +98,7 @@ function crossFieldWire(body,from,op){
   const t=dy ? (wire.y-from.y)/dy : -1;
   const crosses=t>=0 && t<=1 && Math.abs(from.x+(body.x-from.x)*t-wire.x)<=half;
   if(!body.onWire && (near || crosses)){
+    if(jungleFieldArt())wire.sprungUntil=run.elapsed+.36;
     if(op)damagePlayer(fieldRules.wirePlayerDamage,op,'tripwire spikes',wire);
     else hurtEnemy(body,fieldRules.wireDamage);
     tone(650,180,.065,.035);
@@ -108,7 +109,8 @@ function crossFieldWire(body,from,op){
 
 function drawFieldObjects(){
   const wire=run.wire;
-  if(wire){
+  if(wire && jungleFieldArt())drawJungleWire(wire);
+  else if(wire){
     const half=fieldRules.wireHalfWidth;
     line(wire.x-half,wire.y,wire.x+half,wire.y,'#e7dba3',2);
     for(let x=-half;x<=half;x+=12)line(wire.x+x-2,wire.y+3,wire.x+x+2,wire.y-5,'#aaa89b',3);
