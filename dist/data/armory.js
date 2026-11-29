@@ -108,9 +108,9 @@ meterPerKill:{base:1, elite:4, boss:15, melee:2},
 meterFull:60
 };
 const overloads = {
-0:{hero:'Harrow', name:'Dead air', effect:'silence: every enemy on screen is stunned 3 s and takes double damage'},
-1:{hero:'Vesper', name:'Feedback', effect:'8 s of chain lightning on every shot'},
-2:{hero:'Nox', name:'Blackout', effect:'6 s invisible to enemies, melee executes anything'},
+0:{hero:'Trainer', name:'Dead air', effect:'silence: every enemy on screen is stunned 3 s and takes double damage'},
+1:{hero:'Hood', name:'Feedback', effect:'8 s of chain lightning on every shot'},
+2:{hero:'Toast', name:'Blackout', effect:'6 s invisible to enemies, melee executes anything'},
 3:{hero:'Mack', name:'Last stand', effect:'8 s invulnerable, infinite ammo, double fire rate'},
 duo:{name:'Duet', effect:'both meters full at once: both Overloads trigger together and last 50% longer'}
 };

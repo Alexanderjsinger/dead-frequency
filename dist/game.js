@@ -23,7 +23,7 @@ function makeRng(seed) {
 }
 function roll() { return run?.rng ? run.rng() : Math.random(); }
 function blankIntent() {
-  return {move:{x:0,y:0}, aim:null, fire:false, reload:false, dodge:false, barrel:false, throw:false, cycle:false};
+  return {move:{x:0,y:0}, aim:null, fire:false, reload:false, dodge:false, barrel:false, throw:false, cycle:false, melee:false, overload:false, airdrop:false};
 }
 function normalizeMove(x, y) {
   const len = Math.hypot(x, y);
@@ -36,10 +36,10 @@ const arenas = [
   {name:'Frozen Tundra', floor:'#2a343a', light:'#9fd4ef58', cover:[[165,200,120,96],[343,100,130,92],[673,407,222,85],[887,158,65,192]]},
   {name:'Broken Lab', floor:'#1c242a', light:'#6ec8ef52', cover:[[131,101,106,188],[337,394,147,91],[638,140,153,87],[840,352,131,153]]},
   {name:'Midnight Pizza', floor:'#241c1a', light:'#ff8f6a55', cover:[[130,106,245,72],[252,255,89,88],[350,420,146,85],[728,362,92,91],[884,192,71,251]]},
-  {name:'Flooded Docks', kind:'docks', floor:'#172126',light:'#6aa8c258',cover:[[133,157,211,80],[385,405,109,83],[715,164,115,102],[845,353,162,94]]},
+  {name:'Flooded Docks', kind:'docks', floor:'#172126',light:'#6aa8c258',cover:[[133,170,237,62],[328,427,177,64],[714,164,235,63],[798,405,192,69]]},
   {name:'Ashline Depot', kind:'rail', floor:'#1b1c1e',light:'#e0934a55',cover:[[122,252,231,70],[297,99,159,89],[682,361,145,118],[877,125,102,91],[866,511,142,65]]},
   {name:'St. Mercy Hospital',kind:'hospital',floor:'#1c2422',light:'#8ed6b852',
-    cover:[[119,116,153,97],[332,136,96,140],[735,131,183,77],[175,407,210,90],[671,407,116,117],[914,317,89,137]]}
+    cover:[[120,115,193,106],[332,131,82,144],[720,126,220,94],[163,414,210,98],[655,412,102,124],[906,315,84,154]]}
 ];
 const regionSize = 5;
 const regions = [
@@ -55,11 +55,11 @@ const regions = [
 let arena = regions[0].arena;
 
 function regionForWave(wave) {
-  const clamped = Math.max(1, Math.min(DFWaves.total, wave));
-  const act = DFWaves.act(clamped);
-  const region = regions[act.region];
+  const act = DFWaves.act(wave);
+  const cycle = DFWaves.cycle(wave);
+  const region = regions[(act.region + cycle - 1) % regions.length];
   const first = (act.id - 1) * 5 + 1;
-  return {...region, first, last: first + 4, act: act.id, hazard: act.hazard};
+  return {...region, first, last: first + 4, act: act.id, hazard: act.hazard, cycle, absolute: wave};
 }
 
 function routesAfterWave(wave,seed) {
@@ -69,12 +69,19 @@ function routesAfterWave(wave,seed) {
   return Array.from({length:3},(_,i)=>(i+3-first)%3<open);
 }
 let obstacles = arena.cover.map(([x,y,w,h]) => ({x,y,w,h}));
+// Operator IDs are shared by checkpoints, linked play, and Overloads.
 const heroes = [
-  {name:'Harrow', coat:'#233d55', skin:'#e3b283', accent:'#9eb0c4'},
-  {name:'Vesper', coat:'#9e3040', skin:'#ecc5a8', accent:'#2a1c22'},
-  {name:'Nox', coat:'#1c2430', skin:'#d7c4b0', accent:'#8aa0b8'},
-  {name:'Mack', coat:'#f2e5ba', skin:'#e8a379', accent:'#55869d'}
+  {name:'Trainer'},
+  {name:'Hood'},
+  {name:'Toast'},
+  {name:'Mack'}
 ];
+const rosterOrder = [0,1,3,2];
+
+function nextRosterHero(id) {
+  return rosterOrder[(rosterOrder.indexOf(id)+1)%rosterOrder.length];
+}
+
 let selectedHero = 0;
 const difficulty = 1.08;
 const specials = ['volt','squirrel','inlaw'];
@@ -83,6 +90,7 @@ const bosses = ['gatekeeper','choir','ram','broadcast'];
 const enemyNames = {
   volt:'Spark Rat',squirrel:'Giant Squirrel',inlaw:'Mother-in-Law',
   saint:'The Static Saint',wake:'The Red Wake',mile:'The Quiet Mile',carol:'The Carol',
+  drifter:'Drifter',runner:'Runner',spitter:'Spitter',warden:'Warden',
   sprinter:'Skitter',guard:'Riot Guard',shade:'Shade',brawler:'Maw',
   gatekeeper:'The Gatekeeper',choir:'Static Choir',ram:'Furnace Ram',broadcast:'The Broadcast'
 };
@@ -118,7 +126,6 @@ if (globalThis.DFWaves) {
   for (const [type, stats] of Object.entries(DFWaves.newEnemies)) enemyStats[type] ??= {...stats};
 }
 for (const type of guests) enemyStats[type] = {...enemyStats.drifter,color:guestLooks[type].coat};
-const weaponSlots = ['Service pistol','Rivet SMG','Breach shotgun','Scout rifle','Arc carbine','Bazooka','Grenade launcher','Cat bomb catapult'];
 const consumables = {
   z:{key:'KeyZ',name:'Field medkit',label:'Medkit',available:r=>r.squad.some(op=>op.p.hp>0 && op.p.hp<op.p.max),
     use:r=>{const op=r.squad.filter(actor=>actor.p.hp>0).sort((a,b)=>a.p.hp-b.p.hp)[0]; op.p.hp=Math.min(op.p.max,op.p.hp+40);}},
@@ -129,20 +136,34 @@ const consumables = {
 };
 const lamps = [{x: 115, y: 109}, {x: 894, y: 153}, {x: 247, y: 518}, {x: 1001, y: 490}];
 const weapons = {
-  'Service pistol': {extraMag:0, delay:1, damage:1, range:620, color:'#ffe0a0', trait:{reload:.6}, price:40},
-  'Arc carbine': {extraMag:12, delay:1, damage:1, range:620, color:'#afe7ff', burst:true, trait:{chain:1, chainDamage:.5}, price:80},
-  'Rivet SMG': {extraMag:18, delay:.56, damage:.49, range:425, color:'#aef4df', spread:[0], accuracy:.13, trait:{shred:.04, shredCap:1.4}, price:34},
-  'Breach shotgun': {extraMag:-6, delay:2.8, damage:.64, range:300, color:'#ffc688', spread:[-.24,-.16,-.08,0,.08,.16,.24], trait:{knockback:60, stagger:.25, staggerAt:3}, price:42},
-  'Bazooka': {extraMag:-11,delay:8.5,damage:1,range:665,color:'#ffaf77',impact:{radius:143,damage:173,color:'#ffaf77'},speed:500},
-  'Grenade launcher': {extraMag:-9,delay:5.2,damage:1,range:490,color:'#ffe0a1',throw:'launcher'},
-  'Cat bomb catapult': {extraMag:-10,delay:7,damage:1,range:460,color:'#ffb8e7',throw:'cat'},
-  'Scout rifle': {extraMag:-4, delay:1.85, damage:2.35, range:820, color:'#e5ffac', trait:{pierce:2, ignoresShield:true}, price:75}
+  'Service pistol': {extraMag:0, delay:1, damage:1, range:620, color:'#ffe0a0', style:'slug', trait:{reload:.6}, price:40},
+  'Arc carbine': {extraMag:12, delay:1, damage:1, range:620, color:'#afe7ff', style:'arc', burst:true, trait:{chain:1, chainDamage:.5}, price:80},
+  'Rivet SMG': {extraMag:18, delay:.56, damage:.49, range:425, color:'#aef4df', style:'spray', spread:[0], accuracy:.13, trait:{shred:.04, shredCap:1.4}, price:34},
+  'Breach shotgun': {extraMag:-6, delay:2.8, damage:.64, range:300, color:'#ffc688', style:'pellet', spread:[-.24,-.16,-.08,0,.08,.16,.24], trait:{knockback:60, stagger:.25, staggerAt:3}, price:42},
+  'Bazooka': {extraMag:-11,delay:8.5,damage:1,range:665,color:'#ffaf77', style:'shell', impact:{radius:143,damage:173,color:'#ffaf77'},speed:500},
+  'Grenade launcher': {extraMag:-9,delay:5.2,damage:1,range:490,color:'#ffe0a1', style:'shell', throw:'launcher'},
+  'Cat bomb catapult': {extraMag:-10,delay:7,damage:1,range:460,color:'#ffb8e7', style:'shell', throw:'cat'},
+  'Scout rifle': {extraMag:-4, delay:1.85, damage:2.35, range:820, color:'#e5ffac', style:'lance', trait:{pierce:2, ignoresShield:true}, price:75}
 };
-let record = DF.blankRecord();
-try {
-  const saved = JSON.parse(localStorage.getItem('dead-frequency-v2') || localStorage.getItem('dead-frequency-v1'));
-  record = DF.hydrate(saved);
-} catch {}
+function armFieldGuns() {
+  const base = weapons['Service pistol'];
+  for (const gun of globalThis.DFArmory?.guns || []) {
+    if (weapons[gun.id] || !gun.stats) continue;
+    weapons[gun.id] = {
+      extraMag: gun.stats.extraMag ?? 0,
+      delay: gun.stats.delay ?? 1,
+      damage: gun.stats.damage ?? 1,
+      range: gun.stats.range ?? base.range,
+      color: gun.stats.color || '#d7c4a1',
+      accuracy: gun.stats.accuracy ?? .08,
+      style: gun.stats.impact ? 'shell' : (gun.stats.spread?.length > 2 ? 'pellet' : (gun.stats.delay ?? 1) < .7 ? 'spray' : (gun.stats.damage ?? 1) > 1.5 ? 'lance' : 'slug'),
+      trait: gun.stats.trait || {}
+    };
+  }
+}
+armFieldGuns();
+const sessionSave = DFSessionStore.load(localStorage);
+let record = DFSessionStore.read(sessionSave,selectedHero);
 let mode = 'title';
 let run;
 let playMode = 'solo';
@@ -190,7 +211,9 @@ function changeCredits(amount) {
 }
 
 function saveRecord() {
-  try { localStorage.setItem('dead-frequency-v2',JSON.stringify(record)); } catch {}
+  if (['title','prep','bunker'].includes(mode) && DFNet.role !== 'guest') {
+    DFSessionStore.commit(localStorage,sessionSave,selectedHero,record);
+  }
 }
 
 function livingOps() {
@@ -223,6 +246,23 @@ function grantContracts() {
   mountRelics();
 }
 let sound = false;
+let menuMusic;
+function syncMenuMusic() {
+  if (globalThis.DF_HEADLESS) return;
+  if (!menuMusic) {
+    menuMusic = document.createElement('audio');
+    menuMusic.id = 'menuMusic';
+    menuMusic.src = 'audio/menu-eerie.mp3';
+    menuMusic.loop = true;
+    menuMusic.preload = 'auto';
+    menuMusic.volume = .42;
+    document.body.append(menuMusic);
+  }
+  if (sound && mode !== 'play') {
+    const started = menuMusic.play();
+    if (started?.catch) started.catch(() => {});
+  } else menuMusic.pause();
+}
 let shotQueued = false;
 let barrelQueued = false;
 let animation = 0;
@@ -251,7 +291,7 @@ function playTone(from, to, duration, volume, type = 'triangle') {
 
 function screen(next, eyebrow, title, description, action) {
   mode = next;
-  if (DFNet.role === 'host') DFNet.send({t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || ''});
+  if (DFNet.role === 'host' && !run?.daily) DFNet.send({t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || ''});
   clearInput();
   const payload = {next, eyebrow, title, description, action};
   if (inSim) { emit('screen', payload); return; }
@@ -260,57 +300,96 @@ function screen(next, eyebrow, title, description, action) {
 }
 
 function paintScreen({next, eyebrow, title, description, action}) {
+  const choosingRoute = next === 'route';
+  document.body.classList.toggle('map-layout',choosingRoute);
+  $('routeScreen').hidden = !choosingRoute;
+  $('gameShell').inert = choosingRoute;
+  if (choosingRoute) return;
+  document.body.classList.toggle('menu-layout',!['play','pause','final-hit'].includes(next));
+  $('overlay').scrollTop = 0;
   $('intermission').hidden = next !== 'outpost';
-  const browsing = next !== 'title' && next !== 'dead';
+  const browsing = next !== 'title';
   $('roster').hidden = browsing;
+  $('dropOptions').hidden = browsing;
+  if ($('careerMenu')) $('careerMenu').hidden = browsing;
+  if (browsing) $('dropOptions').open = false;
   $('squadPick').hidden = browsing;
   $('stylePick').hidden = browsing;
   $('linkRow').hidden = browsing || (playMode !== 'link' && playMode !== 'join');
   $('duoHint').hidden = browsing || playMode !== 'duo';
   if (browsing) $('relicPick').hidden = true;
   else mountRelics();
-  $('overlay').hidden = next === 'play';
+  $('overlay').hidden = next === 'play' || next === 'final-hit';
   const inRun = next === 'play' || next === 'pause';
   $('hud').hidden = !inRun;
-  $('loadout').hidden = !inRun;
+  $('loadout').hidden = next !== 'play';
+  document.body.classList.toggle('combat-layout',next==='play');
   $('recordButton').disabled = inRun;
-  $('radio').hidden = next !== 'play';
+  $('speech').hidden = true;
+  $('visitAction').hidden = true;
+  document.body.classList.toggle('visit-layout',next === 'play' && !!run?.visit);
   $('pause').disabled = next !== 'play' && next !== 'pause';
   $('pause').textContent = next === 'pause' ? 'Resume [P]' : 'Pause [P]';
-  if (next === 'play') canvas.focus({preventScroll:true});
+  document.body.classList.toggle('final-hit',next==='final-hit');
+  if (next === 'play') {
+    for (const control of document.querySelectorAll('[data-teach]')) {
+      control.hidden = run.wave<Number(control.dataset.teach);
+    }
+    canvas.focus({preventScroll:true});
+  }
   $('panel').classList.toggle('compact', next !== 'title');
+  syncMenuMusic();
   if (next === 'play') return;
   $('eyebrow').textContent = eyebrow;
   $('title').textContent = title;
   $('description').textContent = description;
   $('action').hidden = !action;
-  $('action').textContent = action || '';
-  $('choices').hidden = next !== 'upgrade';
+  $('action').textContent = (next==='title') ? (playMode==='duo'?'Play local duo':playMode==='link'?'Start linked run':playMode==='join'?'Waiting on host':'Play Solo') : action || '';
+  $('choices').hidden = next !== 'upgrade' && next !== 'bunker';
   if (next === 'upgrade') mountOffers();
   const bonus = Math.min(5, Math.floor(record.total / 25));
-  $('records').textContent = ['upgrade','pause','outpost','reward'].includes(next) ? '' :
+  $('records').textContent = next !== 'title' ? '' :
     `Best wave ${record.best} · Lifetime kills ${record.total} · Starting HP bonus +${bonus * 5}/25 · ${record.credits} credits · LV ${rankAt(record.xp)} · ${DF.styles.find(style => style.id === record.career.style)?.name || 'Field signal'} · Contracts ${Object.keys(record.career.contracts).length}/${DF.contracts.length}`;
-  if (action) $('action').focus({preventScroll:true});
+  renderSessionExtras(next);
+  if (next==='reward') $('title').focus({preventScroll:true});
+  else if (next==='armory') ($('shop').querySelector('button[aria-disabled="false"]') || $('action')).focus({preventScroll:true});
+  else if (action) $('action').focus({preventScroll:true});
+  else if (next==='outpost') focusOutpost();
 }
+function focusOutpost() {
+  (run.wave===1 ? $('openArmory') : $('openRoutes')).focus({preventScroll:true});
+}
+
+let combatSpaceHeld = false;
+let dodgeQueued = false;
+let airdropQueued = false;
+let overloadQueued = false;
 
 function clearInput() {
   keys.clear();
-  shotQueued = barrelQueued = false;
+  shotQueued = barrelQueued = dodgeQueued = airdropQueued = overloadQueued = false;
   touch.move = touch.fire = null;
 }
 
-function begin() {
+function begin(options = {}) {
   if (DFNet.role === 'guest') return;
+  if (options.daily) {
+    record = DF.blankRecord();
+    Object.assign(record.career,sessionSave.device);
+  } else selectCareer(selectedHero);
   const rank = rankAt(record.xp);
   const max = 100 + Math.min(5, Math.floor(record.total / 25)) * 5+(rank>=4?12:0);
   const speed = 235*(rank>=7?1.08:1);
-  const duo = playMode === 'duo' || (playMode === 'link' && DFNet.linked());
+  const duo = !options.daily && (playMode === 'duo' || (playMode === 'link' && DFNet.linked()));
   const lead = makeOperator(0, selectedHero, max, speed, duo ? W/2-40 : W/2);
+  const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
+  const debug = params?.has('debug');
+  const requestedSeed = debug && params.has('seed') ? Number(params.get('seed')) : globalThis.DF_SEED;
   run = {
-    hero: selectedHero, weapon: 'Service pistol', owned: new Set(['Service pistol']),
+    hero: selectedHero, daily:!!options.daily, runStats:statsForRun(), weapon: 'Service pistol', owned: new Set(['Service pistol']),
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
-    armor:rank>=2?15:0, cleared:0,bestStreak:0,
-    seed: Number.isFinite(globalThis.DF_SEED) ? (globalThis.DF_SEED >>> 0) : (Math.random()*0xffffffff)>>>0,
+    armor:rank>=2?15:0, cleared:0,bestStreak:0,startXp:record.xp,
+    seed: Number.isFinite(options.seed ?? requestedSeed) ? ((options.seed ?? requestedSeed) >>> 0) : (Math.random()*0xffffffff)>>>0,
     secondary:'grenade',throwStock:{grenade:rank>=6?3:2,molotov:rank>=6?1:0,brick:2,stink:0},
     thrown:[],zones:[],throwDelay:0,dialogue:'',dialogueTime:0,perkNotice:'',perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
@@ -321,21 +400,19 @@ function begin() {
     flash: 0, spawn: 0, left: 0, elapsed: 0, tiers: {}, fuses: [], iceCracks: []
   };
   run.rng = makeRng(run.seed);
-  if (duo) run.squad.push(makeOperator(1, (selectedHero+1)%heroes.length, max, speed, W/2+40));
+  if (duo) run.squad.push(makeOperator(1, nextRosterHero(selectedHero), max, speed, W/2+40));
   DF.applyRelic(run, record.career);
-  let start = globalThis.DF_WAVE || 1;
-  if (!globalThis.DF_HEADLESS && !globalThis.DF_WAVE) {
-    const params = new URLSearchParams(location.search);
-    if (params.has('debug') && params.has('wave')) start = clamp(Number(params.get('wave')) || 1, 1, DFWaves.total);
-  }
+  const start = globalThis.DF_WAVE || (debug && params.has('wave') ? Math.max(1, Number(params.get('wave')) || 1) : 1);
   run.wave = start - 1;
+  if (globalThis.DFOverhaul) DFOverhaul.prepareRun(run, record);
+  setLoadout(run,record.career.loadout);
   nextWave();
 }
 
 function seatGuest() {
-  if (!run || run.squad.length > 1 || mode === 'dead') return;
+  if (!run || run.daily || run.finalized || run.squad.length > 1) return;
   const lead = run.squad[0];
-  const partner = makeOperator(1, (lead.hero+1)%heroes.length, lead.p.max, lead.p.speed, clamp(lead.p.x+48, 40, W-40));
+  const partner = makeOperator(1, nextRosterHero(lead.hero), lead.p.max, lead.p.speed, clamp(lead.p.x+48, 40, W-40));
   partner.p.y = lead.p.y;
   partner.p.hp = lead.p.hp;
   partner.ammo = Math.min(run.mag, Math.max(0, run.reserve));
@@ -351,17 +428,18 @@ function seatGuest() {
 }
 
 function rallySquad() {
-  const spots = run.squad.length > 1 ? [W/2-40, W/2+40] : [W/2];
+  const [startX,startY] = (visitRoom() || jungleRoom())?.start || [W/2,H/2];
+  const spots = run.squad.length > 1 ? [startX-40, startX+40] : [startX];
   run.squad.forEach((op, index) => {
     if (op.dead || op.p.hp <= 0) {
       op.dead = false;
       op.down = 0;
       op.p.hp = Math.max(1, Math.round(op.p.max * .55));
     }
-    op.roll = 0;
+    op.roll = op.dodgeWindow = op.priorProtection = 0;
     op.glide.x = op.glide.y = 0;
     op.p.x = spots[index] || W/2;
-    op.p.y = H/2;
+    op.p.y = startY;
   });
   run.p = run.squad[0].p;
   run.powers = run.squad[0].powers;
@@ -369,22 +447,51 @@ function rallySquad() {
 }
 
 function nextWave(sector = 1) {
+  run.resumeAtRoute = false;
   run.wave++;
+  run.roomStartedAt = run.elapsed;
+  run.airdropNotice = null;
+  run.fightStats = statsForRun();
   run.bossStarted = false;
   run.endBark = false;
   run.region = regionForWave(run.wave);
   run.sector = sector;
+  run.route = run.pendingRoute || DFWaves.routes.none;
+  run.pendingRoute = null;
+  guestInput.interact = false;
+  run.visit = DFRooms.visits[run.route.visit] && !DFWaves.wave(run.wave).boss ? {kind:run.route.visit} : null;
+  run.dialogueTime = 0;
+  run.dialogueEvent = null;
   arena = run.region.arena;
-  obstacles = makeCover(arena,run.seed+run.wave*19013,sector);
+  obstacles = buildWaveCover();
   run.glide = {x:0,y:0};
   rallySquad();
+  run.combatCues = [];
   run.bullets.length = run.drops.length = run.particles.length = run.thrown.length = run.zones.length = 0;
-  buildYard();
-  run.acid.length = 0;
+  run.acid.length = run.fuses.length = 0;
   run.target = null;
+  if (run.visit) {
+    run.budget = run.left = 0;
+    run.enemies.length = run.barrels.length = run.stains.length = run.bodies.length = run.blastRings.length = 0;
+    run.bolt = null;
+    run.pits = [];
+    run.iceCracks = [];
+    run.surgeIn = run.jam = run.flicker = 0;
+    run.weather = 'clear';
+    run.dialogue = visitRoom().bark;
+    run.dialogueTime = 4.4;
+    run.dialogueSpeaker = run.visit.kind === 'merchant' ? 'trader' : 'operator';
+    enterField();
+    return;
+  }
+  layField();
   openDirector();
+  if (run.wave>=2 && run.wave<=4) {
+    const featured = [null,null,'runner','sprinter','spitter'][run.wave];
+    if (directorSpawn(featured,true,jungleRoom()?.featured)) run.budget = Math.max(0,run.budget-DFWaves.costOf(featured,guests));
+  }
   prepareBattlefield();
-  if (run.wave >= 2) directorSpawn(guests[Math.floor(roll() * guests.length)], true);
+  if (run.wave > 5) directorSpawn(guests[Math.floor(roll() * guests.length)], true);
   const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
   if (globalThis.DF_BOSS_NOW || (params && params.has('debug') && params.has('boss'))) {
     run.enemies.length = 0;
@@ -392,19 +499,31 @@ function nextWave(sector = 1) {
     run.spawn = 0;
   }
   syncLeft();
+  run.reserve += 14;
+  if (run.wave === 1) bark('opening',true);
+  else if (run.wave % 3 === 0) bark('ambush');
+  enterField();
+}
+
+function enterField() {
+  buildYard();
   renderLoadout();
   run.streak = run.streakTime = 0;
-  run.reserve += 14;
   screen('play');
   updateHud();
-  if (run.wave === 1) bark('opening',true);
-  else if (run.wave % 3 === 0) bark('ambush',true);
-  tone(125, 55, .65, .075, 'sawtooth');
+  tone(125,55,.65,.075,'sawtooth');
   publishShell();
 }
 
 function reload(op = run?.squad?.[0]) {
   if (mode !== 'play' || !op || op.dead || op.p.hp <= 0 || op.reload || op.ammo === run.mag || !run.reserve) return;
+  if (run.cards?.abr && !heatSpec()) {
+    const count = Math.min(run.mag - op.ammo, run.reserve);
+    op.ammo += count;
+    run.reserve -= count;
+    if (op.slot === 0) run.ammo = op.ammo;
+    return;
+  }
   op.reload = run.reloadSpeed * (weapons[run.weapon].trait?.reload ?? 1);
   run.reload = op.reload;
   gunSound('reload',.7);
@@ -417,7 +536,10 @@ function dodge(op = run?.squad?.[0]) {
   op.rollY = v.x || v.y ? v.y : Math.sin(op.p.angle);
   op.roll = .19;
   op.dodge = 1.4;
-  op.invuln = Math.max(op.invuln, .25);
+  op.dodgeWindow = .25;
+  op.priorProtection = op.invuln;
+  op.dodgeConfirmed = false;
+  op.invuln = Math.max(op.invuln, op.dodgeWindow);
   run.dodge = op.slot === 0 ? op.dodge : run.dodge;
 }
 
@@ -456,6 +578,10 @@ function captureIntents() {
       intent.dodge = keys.has('ShiftLeft') || keys.has('ShiftRight');
       intent.throw = keys.has('KeyG');
       intent.cycle = keys.has('KeyE');
+      intent.melee = keys.has('KeyV');
+      intent.overload = keys.has('KeyT');
+      intent.airdrop = keys.has('KeyQ');
+      if (globalThis.DFOverhaul) DFOverhaul.readPad(intent, 0);
     } else if (remote) {
       intent.move = {x: guestInput.move[0] || 0, y: guestInput.move[1] || 0};
       intent.fire = !!guestInput.fire;
@@ -471,14 +597,20 @@ function captureIntents() {
       intent.barrel = keys.has('KeyY') || barrelQueued2;
       intent.reload = keys.has('KeyO');
       intent.dodge = keys.has('Semicolon');
+      intent.melee = keys.has('KeyB');
+      intent.overload = keys.has('KeyN');
+      if (globalThis.DFOverhaul) DFOverhaul.readPad(intent, 1);
     }
     intent.reloadEdge = intent.reload && !prev.reload;
-    intent.dodgeEdge = intent.dodge && !prev.dodge;
+    intent.dodgeEdge = (intent.dodge && !prev.dodge) || (op.slot === 0 && dodgeQueued);
     intent.throwEdge = intent.throw && !prev.throw;
     intent.cycleEdge = intent.cycle && !prev.cycle;
+    intent.meleeEdge = intent.melee && !prev.melee;
+    intent.overloadEdge = (intent.overload && !prev.overload) || (op.slot===0 && overloadQueued);
+    intent.airdropEdge = (intent.airdrop && !prev.airdrop) || (op.slot===0 && airdropQueued);
     op.intent = intent;
   }
-  shotQueued = barrelQueued = barrelQueued2 = false;
+  dodgeQueued = airdropQueued = overloadQueued = false;
 }
 
 function overlaps(x, y, r, box) {
@@ -486,8 +618,9 @@ function overlaps(x, y, r, box) {
 }
 
 function move(body, dx, dy) {
-  const x = clamp(body.x + dx, 22 + body.r, W - 22 - body.r);
-  const y = clamp(body.y + dy, 22 + body.r, H - 22 - body.r);
+  const bounds = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
+  const x = clamp(body.x + dx, 22 + body.r, bounds.w - 22 - body.r);
+  const y = clamp(body.y + dy, 22 + body.r, bounds.h - 22 - body.r);
   if (!obstacles.some(box => overlaps(x, body.y, body.r, box))) body.x = x;
   if (!obstacles.some(box => overlaps(body.x, y, body.r, box))) body.y = y;
 }
@@ -496,16 +629,17 @@ function openDirector() {
   const entry = DFWaves.wave(run.wave);
   const scaling = DFWaves.scaling;
   const duo = run.squad.length > 1;
-  run.route = run.pendingRoute || DFWaves.routes.none;
-  run.pendingRoute = null;
-  run.budgetStart = entry.budget * (run.route.budgetMult || 1) * (duo ? 1.4 : 1);
+  const scaled = globalThis.DFOverhaul ? DFOverhaul.scaleDirector(run, entry) : null;
+  run.budgetStart = scaled ? scaled.budget : entry.budget * (run.route.budgetMult || 1) * (duo ? 1.4 : 1);
   run.budget = run.budgetStart;
-  run.maxAlive = Math.round(entry.maxAlive * (duo ? 1.25 : 1));
+  run.maxAlive = scaled ? scaled.alive : Math.round(entry.maxAlive * (duo ? 1.25 : 1));
   run.spawn = entry.interval;
   run.guaranteed = [...(entry.guaranteed || [])];
+  if (run.distortions?.includes('hunted') && !entry.boss) run.guaranteed.push('warden');
   run.introShown = run.introShown || {};
   if (run.route.extra) for (const type of run.route.extra) directorSpawn(type, true);
   if (run.route.extraBarrels) run.extraBarrels = run.route.extraBarrels;
+  if (run.route.cache && !run.route.visit) changeCredits(run.route.cache);
 }
 
 function syncLeft() {
@@ -520,6 +654,10 @@ function mixWeights(entry) {
   const weights = {...entry.mix};
   const boost = run.route?.weightBoost || {};
   for (const [type, mult] of Object.entries(boost)) if (weights[type]) weights[type] *= mult;
+  if (run.distortions?.includes('swarm')) {
+    if (weights.runner) weights.runner *= 1.25;
+    if (weights.sprinter) weights.sprinter *= 1.25;
+  }
   const aliveSpecials = run.enemies.filter(enemy => enemy.hp > 0 && specials.includes(enemy.type)).length;
   if (aliveSpecials >= (entry.specials || 0)) for (const type of specials) delete weights[type];
   return weights;
@@ -538,6 +676,17 @@ function pickMix(entry) {
 }
 
 function spawnPoint(entry, radius) {
+  const room = jungleRoom();
+  if (room) {
+    const offset = Math.floor(roll()*room.entries.length);
+    for (let i=0; i<room.entries.length; i++) {
+      const [x,y] = room.entries[(offset+i)%room.entries.length];
+      const point = {x:x+(roll()-.5)*22,y:y+(roll()-.5)*18};
+      if (livingOps().every(op => distance(point,op.p) >= 150) &&
+          !obstacles.some(box => overlaps(point.x,point.y,radius+8,box))) return point;
+    }
+    return null;
+  }
   if (entry.interior && roll() < entry.interior) {
     for (let attempt = 0; attempt < 8; attempt++) {
       const point = {x: 90 + roll() * (W - 180), y: 90 + roll() * (H - 180)};
@@ -566,18 +715,17 @@ function announce(type) {
   run.dialogue = line;
   run.dialogueTime = 4.2;
   run.dialogueEvent = 'intro';
-  const text = `Relay: “${line}”`;
-  if (inSim) emit('bark', {line: text});
-  else showBark(text);
+  run.dialogueSpeaker = 'relay';
 }
 
-function directorSpawn(forced, freePoint) {
+function directorSpawn(forced, freePoint, authoredPoint) {
   const entry = DFWaves.wave(run.wave);
   const type = forced || ((run.budgetStart - run.budget) >= run.budgetStart * .5 && run.guaranteed.length ? run.guaranteed.shift() : pickMix(entry));
   if (!type || !enemyStats[type]) return false;
   const cost = DFWaves.costOf(type, guests);
   if (!forced && cost > run.budget + .001) { run.budget = 0; return false; }
-  const point = spawnPoint(entry, enemyStats[type].r) || (freePoint ? entryPoint(enemyStats[type].r) : null);
+  const point = authoredPoint ? {x:authoredPoint[0],y:authoredPoint[1]} :
+    spawnPoint(entry, enemyStats[type].r) || (freePoint ? entryPoint(enemyStats[type].r) : null);
   if (!point) return false;
   addEnemy(type, point.x, point.y);
   if (!forced || guests.includes(type)) run.budget = Math.max(0, run.budget - cost);
@@ -631,10 +779,12 @@ function addEnemy(type,x,y,splitChild = false) {
     elite: eliteKey || null, splitChild: !!splitChild, regenDelay: 0, shieldFront: !!elite?.frontShield,
     bossPhase: 0, enraged: false, pattern: bossSpec?.phases?.[0]?.pattern || (boss ? type : null),
     bulletTaken: elite?.bulletTaken ?? 1, explosiveTaken: elite?.explosiveTaken ?? 1});
+  if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(run.enemies[run.enemies.length - 1], run);
 }
 
 function entryPoint(radius) {
-  const options = [{x:W/2,y:66},{x:W/2,y:H-57},{x:58,y:315},{x:W-58,y:315}];
+  const bounds = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
+  const options = [{x:bounds.w/2,y:66},{x:bounds.w/2,y:bounds.h-57},{x:58,y:bounds.h/2},{x:bounds.w-58,y:bounds.h/2}];
   const near = point => {
     const alive = livingOps();
     return alive.length ? Math.min(...alive.map(op => distance(point, op.p))) : distance(point, run.p);
@@ -649,7 +799,9 @@ function startBoss() {
   run.bossStarted = true;
   run.acid.length = 0;
   const spawnAt = type => {
-    const gate = entryPoint(enemyStats[type].r);
+    const entry = jungleRoom()?.bossEntry;
+    const gate = entry && livingOps().every(op => distance({x:entry[0],y:entry[1]},op.p) >= 160)
+      ? {x:entry[0],y:entry[1]} : entryPoint(enemyStats[type].r);
     addEnemy(type, gate.x, gate.y);
   };
   spawnAt(spec.type);
@@ -668,12 +820,18 @@ function nextUnlock(includeHeavy) {
 }
 
 function weaponReward() {
-  const name = nextUnlock(run.wave >= 10);
+  const openingBoss = run.wave === 5;
+  const name = nextUnlock(run.wave >= 10) || (openingBoss ? run.weapon : null);
   if (!name) { salvage(); return; }
-  const ammo = {'Rivet SMG':84,'Breach shotgun':24,'Scout rifle':32,'Arc carbine':90,'Bazooka':8,'Grenade launcher':12,'Cat bomb catapult':10}[name];
+  const ammo = {'Service pistol':36,'Rivet SMG':84,'Breach shotgun':24,'Scout rifle':32,'Arc carbine':90,'Bazooka':8,'Grenade launcher':12,'Cat bomb catapult':10}[name];
   run.rewardWeapon = name;
   run.rewardAmmo = ammo;
-  screen('reward','BOSS DOWN',`${name} unlocked`, shop.find(item => item.name === name)?.detail || 'A new weapon for the next act.', 'Equip and visit outpost');
+  const detail = shop.find(item => item.name === name)?.detail || 'A new weapon for the next act.';
+  if (openingBoss) {
+    run.pendingBoss = true;
+    DFOverhaul.saveCheckpoint(run,record);
+    showGatekeeperClear();
+  } else screen('reward','BOSS DOWN',`${name} unlocked`, detail, 'Equip and visit outpost');
   tone(225,530,.5,.08);
 }
 
@@ -700,8 +858,33 @@ function victory() {
   tone(180,520,.8,.08,'triangle');
 }
 
+const gunRoles = ['sidearm','primary','heavy'];
+function gunRole(name) {
+  return DFArmory.guns.find(gun=>gun.id===name)?.slot;
+}
+function equippedGuns(state) {
+  return gunRoles.map(role=>state.loadout?.[role]).filter(Boolean);
+}
+function setLoadout(state,preferred = {}) {
+  const fallback = state.weapon;
+  state.loadout = Object.fromEntries(gunRoles.map(role=>{
+    const valid = name=>state.owned.has(name) && weapons[name] && gunRole(name)===role;
+    return [role,[preferred[role],fallback,...state.owned].find(valid) ?? null];
+  }));
+  const name = equippedGuns(state).includes(fallback) ? fallback : equippedGuns(state)[0];
+  state.weapon = name;
+  state.mag = 12 + weapons[name].extraMag;
+  for (const op of state.squad) op.ammo = Math.min(op.ammo,state.mag);
+  state.ammo = state.squad[0].ammo;
+}
+function slotWeapon(name) {
+  const role = gunRole(name);
+  if (!role || !weapons[name] || !run.owned.has(name)) return;
+  run.loadout[role] = name;
+  equipWeapon(name);
+}
 function equipWeapon(name) {
-  if (!run?.owned.has(name) || run.weapon === name) return;
+  if (!run || !equippedGuns(run).includes(name) || run.weapon === name) return;
   const previous = run.weapon;
   run.mag += weapons[name].extraMag - weapons[previous].extraMag;
   for (const op of run.squad) {
@@ -731,11 +914,14 @@ function useItem(key) {
 function renderLoadout() {
   const belt = $('belt');
   belt.replaceChildren();
-  for (const [i,name] of weaponSlots.entries()) {
-    if (!run.owned.has(name)) continue;
+  for (const [i,role] of gunRoles.entries()) {
+    const name = run.loadout?.[role];
+    if (!name) continue;
     const button = document.createElement('button');
-    button.textContent = `${i+1} ${name}`;
+    paintEquipmentIcon(button,name,String(i+1));
+    button.setAttribute('aria-label',`${i+1} ${role}: ${name}`);
     button.dataset.weapon = name;
+    button.disabled = DFNet.role==='guest';
     button.setAttribute('aria-keyshortcuts',String(i+1));
     button.onclick = () => { if (mode === 'play') { equipWeapon(name); canvas.focus({preventScroll:true}); } };
     belt.append(button);
@@ -749,12 +935,20 @@ function equipCarbine() {
 }
 
 function equipReward() {
-  if (run?.rewardWeapon) {
-    run.owned.add(run.rewardWeapon);
-    run.reserve += run.rewardAmmo || 0;
-    equipWeapon(run.rewardWeapon);
-  }
+  claimRunWeaponReward();
   openOutpost();
+}
+
+function claimRunWeaponReward() {
+  if (run?.rewardWeapon) {
+    const name = run.rewardWeapon;
+    run.owned.add(name);
+    run.reserve += run.rewardAmmo || 0;
+    if (run.wave === 5) run.jungleBossReward = name;
+    if (run.wave !== 5 || !run.loadout?.[gunRole(name)]) slotWeapon(name);
+    run.rewardWeapon = null;
+    run.rewardAmmo = 0;
+  }
 }
 
 function clearShot(from, to) {
@@ -807,8 +1001,9 @@ function chainBullet(from, bullet) {
   const next = run.enemies.filter(enemy => enemy !== from && enemy.hp > 0 && distance(enemy, from) < 170)
     .sort((a, b) => distance(a, from) - distance(b, from))[0];
   if (!next) return;
-  next.hp -= bullet.damage * (bullet.chainDamage || .5) * (next.bulletTaken || 1);
+  hurtEnemy(next,bullet.damage * (bullet.chainDamage || .5) * (next.bulletTaken || 1),bullet.trigger);
   next.hit = .11;
+  markHole(next);
   bullet.chained = true;
 }
 
@@ -818,9 +1013,10 @@ function detonate(blast) {
     if (enemy.hp <= 0 || enemy.elite === 'volatile' || distance(blast, enemy) > blast.radius) continue;
     enemy.hp -= blast.damage * (enemy.explosiveTaken || 1);
     enemy.hit = .14;
+    if (distance(blast, enemy) < blast.radius * .55) flay(enemy);
   }
   for (const op of livingOps()) {
-    if (distance(blast, op.p) < blast.radius) damagePlayer(blast.damage * .6, op);
+    if (distance(blast, op.p) < blast.radius) damagePlayer(blast.damage*.6,op,'explosion',blast);
   }
   for (const barrel of run.barrels) {
     if (!barrel.spent && distance(blast, barrel) < blast.radius) explodeBarrel(barrel);
@@ -871,25 +1067,65 @@ function shieldBlocks(enemy, bullet) {
   return Math.cos(incoming-enemy.angle)>.36;
 }
 
-function damagePlayer(damage, op = run.squad?.[0]) {
-  if (!op || op.dead || op.p.hp <= 0 || op.invuln || op.powers.shield) return;
+const combatCueLife = {hit:.24, kill:.5, block:.32, dodge:.42};
+
+function combatCue(kind, point, angle = 0) {
+  const cues = run.combatCues ??= [];
+  const {x,y} = point;
+  if (cues.some(cue => cue.kind === kind && distance(cue, point) < 10 && cue.life > combatCueLife[kind] * .67)) return;
+  cues.push({kind,x,y,r:point.r || 15,angle,life:combatCueLife[kind]});
+  if (cues.length > 32) cues.shift();
+}
+
+function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', threat = op?.p) {
+  if (!op || op.dead || op.p.hp <= 0 || damage <= 0 || op.powers.shield) return;
+  if (op.invuln) {
+    if (op.dodgeWindow > 0 && !op.priorProtection && !op.dodgeConfirmed) {
+      op.dodgeConfirmed = true;
+      combatCue('dodge', op.p);
+    }
+    return;
+  }
+  if (globalThis.DFOverhaul) {
+    damage = DFOverhaul.incoming(damage, run, op);
+    DFOverhaul.onHurt(run);
+  }
+  if (damage <= 0) return;
   const p = op.p;
   const absorbed = Math.min(run.armor,damage);
+  const hpBefore = p.hp;
   run.armor -= absorbed;
   p.hp = Math.max(0,p.hp-damage+absorbed);
+  trackCombat('taken',absorbed+hpBefore-p.hp);
   op.invuln = .68;
   if (op.slot === 0) run.invuln = op.invuln;
   burst(p.x,p.y,'#e26b53',12);
   tone(73,35,.2,.13,'square');
   if (p.hp > 0) return;
-  if (!livingOps().length) die();
+  op.lastHit = source;
+  op.lastThreat = {x:threat.x,y:threat.y,r:threat.r ?? 15};
+  if (!livingOps().length) { run.lastHit = source; run.finalThreat = op.lastThreat; die(); }
   else op.down = 10;
+}
+
+function endCharge(enemy) {
+  enemy.charge = 0;
+  if (enemy.type !== 'gatekeeper' || run.wave !== 5) return;
+  enemy.recovery = DFWaves.wave(run.wave).boss.chargeRecovery;
+  enemy.cooldown = Math.max(enemy.cooldown,enemy.recovery);
 }
 
 function enemyAttack(enemy, gap, direct, dt) {
   enemy.cooldown = Math.max(0,enemy.cooldown-dt);
-  enemy.charge = Math.max(0,enemy.charge-dt);
-  if (enemy.charge) return;
+  if (enemy.recovery > 0) {
+    enemy.recovery = Math.max(0,enemy.recovery-dt);
+    return;
+  }
+  if (enemy.charge > 0) {
+    enemy.charge -= dt;
+    if (enemy.charge <= 0) endCharge(enemy);
+    return;
+  }
   const pattern = enemy.pattern || enemy.type;
   const boss = pattern === 'gatekeeper';
   const electric = enemy.type === 'volt';
@@ -908,11 +1144,13 @@ function enemyAttack(enemy, gap, direct, dt) {
     if (boss) enemy.nextCharge = !enemy.nextCharge;
     if (ranged) {
       const {x,y,attackAngle} = enemy;
+      const source = enemy.type === 'gatekeeper' ? 'Gatekeeper shock bolt' :
+        enemy.type === 'spitter' ? 'Spitter acid bolt' : `${enemyNames[enemy.type] || enemy.type} projectile`;
       for (const offset of radial ? Array.from({length:choir ? 14 : 8},(_,i)=>i*TAU/(choir ? 14 : 8)) : boss ? [-.38,-.19,0,.19,.38] : cone ? [-.22,0,.22] : [0]) {
         const angle = attackAngle + offset;
         const speed = electric ? 385 : radial ? (choir ? 240 : 175) : boss ? 315 : 245;
         const actMult = DFWaves.scaling.damagePerAct[DFWaves.act(run.wave).id - 1];
-        run.acid.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,life:radial && !choir ? 1.17 : 1.7,boss:boss||choir,electric,radial,damage:(boss||choir ? 18 : electric ? 13 : radial ? 16 : 14)*difficulty*actMult*(guests.includes(enemy.type) ? 1.2 : 1)});
+        run.acid.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,life:radial && !choir ? 1.17 : 1.7,boss:boss||choir,electric,radial,source,damage:(boss||choir ? 18 : electric ? 13 : radial ? 16 : 14)*difficulty*actMult*(guests.includes(enemy.type) ? 1.2 : 1)});
       }
       tone(180,95,.25,.045,'sawtooth');
     } else enemy.charge = pattern === 'ram' ? .76 : boss ? .58 : .43;
@@ -923,16 +1161,25 @@ function enemyAttack(enemy, gap, direct, dt) {
   }
 }
 
+function heatSpec() {
+  return run?.cards?.abr ? globalThis.DFArmory?.heat?.weapons?.[run.weapon] : null;
+}
+
 function shoot(op, target) {
-  if (!op || op.fire || op.reload || op.p.hp <= 0) return;
-  if (!op.ammo) {
+  if (!op || op.fire || op.reload || op.p.hp <= 0 || run.heatLock > 0) return;
+  const heated = heatSpec();
+  if (heated && (run.reserve || 0) <= 0 && op.ammo <= 0) {
+    op.fire = .25;
+    return;
+  }
+  if (!op.ammo && !heated) {
     reload(op);
     if (!run.reserve) {
       op.fire = .25;
       const p = op.p;
       for (const enemy of run.enemies) {
         if (distance(p, enemy) < 52) {
-          enemy.hp -= 13;
+          hurtEnemy(enemy,13);
           enemy.hit = .12;
           burst(enemy.x, enemy.y, '#9f4939', 4);
         }
@@ -947,7 +1194,10 @@ function shoot(op, target) {
   const x = p.x + Math.cos(a) * 8;
   const y = p.y + Math.sin(a) * 8;
   op.shots = (op.shots || 0) + 1;
-  if (weapon.throw) launchThrowable(weapon.throw,target,.44,p);
+  trackCombat('shots');
+  const trigger = {hit:false};
+  run.triggerSerial = (run.triggerSerial || 0)+1;
+  if (weapon.throw) launchThrowable(weapon.throw,target,.44,p,trigger);
   else for (const offset of weapon.spread ?? [0]) {
     const angle = a + offset;
     const speed = weapon.speed ?? 810;
@@ -960,11 +1210,23 @@ function shoot(op, target) {
       shred:trait.shred ? trait.shred + tier*.02 : 0, shredCap:(trait.shredCap || 1.4) + tier*.1,
       knockback:trait.knockback || 0, stagger:trait.stagger ? trait.stagger + tier*.05 : 0, staggerAt:trait.staggerAt || 0,
       chain: trait.chain && (!weapon.burst || op.burst === 2) ? trait.chain + tier : 0,
-      chainDamage:(trait.chainDamage || .5) + tier*.1, shot: op.shots || 0});
+      chainDamage:(trait.chainDamage || .5) + tier*.1, shot:run.triggerSerial, trigger, style: weapon.style || 'slug'});
   }
-  op.ammo--;
+  if (heated) {
+    if (run.reserve > 0) run.reserve--;
+    else op.ammo--;
+    const rank = [1, .85, .7][run.cards.abr] || 1;
+    run.heat = (run.heat || 0) + heated.perShot * rank;
+    if (run.heat >= DFArmory.heat.cap) {
+      run.heat = DFArmory.heat.cap;
+      run.heatLock = DFArmory.heat.lockout;
+    }
+  } else {
+    op.ammo--;
+    if (op.slot === 0) run.ammo = op.ammo;
+    if (!op.ammo) reload(op);
+  }
   if (op.slot === 0) run.ammo = op.ammo;
-  if (!op.ammo) reload(op);
   if (weapon.burst) {
     op.burst = (op.burst + 1) % 3;
     op.fire = op.burst ? .067 : Math.max(run.fireDelay, .15);
@@ -1020,7 +1282,11 @@ function mountOffers() {
     button.setAttribute('aria-keyshortcuts', String(i + 1));
     detail.textContent = description;
     button.append(title, detail);
-    button.onclick = () => { apply(run); openOutpost(); };
+    button.onclick = () => {
+      apply(run);
+      if (run.cycleBreak && globalThis.DFOverhaul) DFOverhaul.afterDistortion(run, record);
+      openOutpost();
+    };
     $('choices').append(button);
   });
   $('choices').firstElementChild?.focus({preventScroll:true});
@@ -1091,62 +1357,78 @@ function shopArt(name) {
   return icon;
 }
 
-function openOutpost() {
-  run.tripSpent = 0;
-  $('shopTabs').dataset.filter = 'weapons';
-  if (run.wave % 3 === 2) bark('break',true);
-  screen('outpost',`WAVE ${run.wave} CLEARED`,'Outpost','Buy gear for the next fight, then choose a route. Supplies go on your belt for use in combat.');
-  $('shopStatus').textContent = '';
-  const routes = $('routes');
-  routes.replaceChildren();
+function showOutpostScreen() {
+  const label = run.wave < 1 ? 'THE DESCENT' : run.route?.visit === 'treasure' ? 'CACHE SECURED' :
+    run.route?.merchant ? 'TRADING POST' : `WAVE ${run.wave} CLEARED`;
+  screen('outpost',label,'Outpost','');
+}
+
+function openRouteScreen() {
+  if (mode !== 'outpost') return;
   const next = regionForWave(run.wave+1);
-  const open = routesAfterWave(run.wave,run.seed);
-  const nextEntry = DFWaves.wave(Math.min(DFWaves.total, run.wave + 1));
-  const routeKeys = Object.keys(DFWaves.routes).filter(key => key !== 'none');
-  const forcedRoute = !globalThis.DF_HEADLESS && new URLSearchParams(location.search).has('debug')
-    ? new URLSearchParams(location.search).get('route') : globalThis.DF_ROUTE;
-  const directions = [['ArrowLeft','Left','←'],['ArrowUp','Ahead','↑'],['ArrowRight','Right','→']];
-  $('routeHeading').textContent = `${next.name} · Waves ${next.first}–${next.last} · ${open.filter(Boolean).length} open`;
-  for (const [sector,[key,label,arrow]] of directions.entries()) {
-    const destination = next.arena;
-    const modifier = nextEntry.boss ? DFWaves.routes.none
-      : DFWaves.routes[forcedRoute] || DFWaves.routes[routeKeys[Math.floor(makeRng(run.seed + run.wave * 97 + sector)() * routeKeys.length)]];
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = `${arrow} ${label} · ${next.sectors[sector]} · ${modifier.name}`;
-    button.disabled = !open[sector];
-    const condition = !open[sector] ? 'Blocked' : modifier.detail || (destination===arenas[2]?'Ice reduces traction':destination===arenas[1]?'Creek slows movement':
-      destination.kind==='docks'?'Floodwater slows movement':'');
-    if (condition) {
-      const subtitle = document.createElement('small');
-      subtitle.textContent = condition;
-      button.append(subtitle);
-    }
-    button.setAttribute('aria-keyshortcuts',key);
-    button.onclick = () => { if (mode === 'outpost' && open[sector]) { run.pendingRoute = modifier; nextWave(sector); } };
-    routes.append(button);
-  }
-  renderShop();
-  routes.children[open.indexOf(true)].focus({preventScroll:true});
+  screen('route','ROUTE MAP','','The host is choosing the next stop.');
+  $('routeRegion').textContent = next.name;
+  $('routeWave').textContent = `WAVE ${String(run.wave+1).padStart(2,'0')}`;
+  DFOverhaul.mountRouteMap(run,$('routeGraph'),(route,sector) => {
+    if (mode !== 'route') return;
+    run.pendingRoute = route;
+    nextWave(sector);
+  });
+}
+
+function closeRouteScreen() {
+  if (mode !== 'route') return;
+  showOutpostScreen();
+  $('openRoutes').focus({preventScroll:true});
+}
+
+function openOutpost(openTradingPost = false) {
+  if (!run.resumingOutpost) run.tripSpent = 0;
+  run.shopSale = run.route?.merchant ? .7 : 1;
+  DFOverhaul.onOutpost(run,record);
+  run.resumingOutpost = false;
+  if (globalThis.DF_HEADLESS) { showOutpostScreen(); return; }
+  $('shopTabs').dataset.filter = 'kit';
+  $('shopStatus').textContent = run.wave===4 && run.jungleRifleAwarded ? 'Scout rifle and 32 rounds claimed.' : '';
+  if (openTradingPost) openArmory();
+  else showOutpostScreen();
 }
 
 function renderShop(focusName) {
-  $('balance').textContent = record.credits;
-  $('spent').textContent = run.tripSpent;
-  $('totalSpent').textContent = run.spent;
+  refreshShopStatus();
   const list = $('shop');
-  const filter = $('shopTabs').dataset.filter ?? 'weapons';
+  const filter = $('shopTabs').dataset.filter ?? 'kit';
   for (const button of $('shopTabs').children) button.setAttribute('aria-pressed',String(button.dataset.filter===filter));
-  $('outpostBark').textContent = run.dialogueEvent==='break' ? `${heroes[run.hero].name}: “${run.dialogue}”` : '';
+  const band = $('bandOffer');
+  band.hidden = !run.bandOffer;
+  if (run.bandOffer) {
+    const family = DFArmory.bandFamilies[run.bandOffer];
+    band.textContent = run.wave===2 ? 'Free Ward band · Kills give 2 armor' : `Take ${family.name} band`;
+    band.onclick = () => reviewOffer(family.name+' band','Free',run.wave===2?'Kills give 2 armor this run.':family.theme,()=>{
+      if (!run.bandOffer || mode!=='armory') return;
+      DFOverhaul.takeBand(run);
+      DFOverhaul.saveCheckpoint(run,record);
+      $('shopStatus').textContent = `${family.name} band equipped for this run.`;
+      renderShop();
+      $('action').focus();
+    });
+  }
   list.replaceChildren();
   for (const item of shop) {
     const {name,detail,cost,weapon,item:slot,throwable,wave} = item;
     const category = wave ? 'heavy' : weapon ? 'weapons' : throwable ? 'throwables' : 'supplies';
-    if (category !== filter) continue;
+    const rifle = name==='Scout rifle' && run.wave>=4 && run.wave<=5 && run.jungleRifleAwarded && run.owned.has(name);
+    const starterSMG = name==='Rivet SMG' && (run.wave<=5 || run.owned.has(name));
+    const starterOffer = starterSMG || name==='Field medkit' || name==='Ammo pack' ||
+      name===run.trial || rifle || (run.wave===5 && name===run.jungleBossReward);
+    if (filter==='kit' ? !starterOffer : category!==filter) continue;
+    if (weapon && filter!=='kit' && record.career?.armory && !run.owned.has(name) && name !== run.trial) continue;
     const owned = weapon && run.owned.has(name);
     const equipped = owned && run.weapon === name;
     const locked = !owned && run.wave<(wave ?? 0);
-    const unavailable = locked || equipped || (!owned && record.credits < cost);
+    const openingPrice = name==='Rivet SMG' && run.wave===1 ? 30 : cost;
+    const priceNow = owned ? cost : Math.max(1,Math.round(openingPrice*(run.shopSale||1)));
+    const unavailable = locked || equipped || (!owned && record.credits < priceNow);
     const button = document.createElement('button');
     const label = document.createElement('strong');
     const copy = document.createElement('small');
@@ -1154,90 +1436,61 @@ function renderShop(focusName) {
     label.textContent = name;
     const price = document.createElement('span');
     price.className = 'price';
-    price.textContent = locked ? `After wave ${wave}` : equipped ? 'Equipped' : owned ? 'Owned · Equip' : `${cost} credits`;
+    price.textContent = locked ? `After wave ${wave}` : equipped ? 'Equipped' : owned ? 'Owned · Equip' : `${priceNow} credits`;
     const count = slot ? run.stock[slot] : throwable ? run.throwStock[throwable] : null;
-    copy.textContent = `${detail}${count===null?'':' · Carrying '+count}`;
+    const slotName = weapon ? gunRole(name) : null;
+    const currentGun = slotName && run.loadout?.[slotName];
+    const swap = slotName && currentGun!==name ? (currentGun ? ` · Replaces ${currentGun} in ${slotName}` : ` · Fills ${slotName} slot`) : '';
+    const description = run.wave === 1 && name === 'Rivet SMG' ?
+      'Dodge in, tag an isolated enemy, then finish with V while it staggers.' :
+      rifle ? 'Step out from cover and line up a shot through multiple targets.' : detail;
+    copy.textContent = `${description}${count===null?'':' · Carrying '+count}${swap}`;
     button.append(shopArt(name),label,price,copy);
     button.setAttribute('aria-disabled',String(Boolean(unavailable)));
     button.onclick = () => {
-      if (mode !== 'outpost' || unavailable) return;
-      if (!owned) {
-        changeCredits(-cost);
-        run.spent += cost;
-        run.tripSpent += cost;
-      }
-      if (weapon) {
-        if (!owned) run.reserve += item.ammo;
-        run.owned.add(name);
-        equipWeapon(name);
-      } else if (throwable) {
-        run.throwStock[throwable] += 2;
-        if (!run.throwStock[run.secondary]) run.secondary = throwable;
-      } else run.stock[slot]++;
-      const result = weapon ? 'equipped' : 'added to your belt';
-      $('shopStatus').textContent = owned ? `${name} equipped.` :
-        `${name} ${result} · paid ${cost} credits · ${record.credits} left.`;
-      tone(270,470,.13,.045);
-      renderShop(name);
-    };
-    list.append(button);
-    if (name === focusName) button.focus({preventScroll:true});
-  }
-  const act = run ? DFWaves.act(Math.min(DFWaves.total, run.wave + 1)).id : 1;
-  if (filter === 'weapons') {
-    for (const name of run.owned) {
-      const tier = run.tiers?.[name] || 0;
-      const nextTier = tier + 1;
-      if (nextTier > 2 || (nextTier === 1 && act < 3) || (nextTier === 2 && act < 5)) continue;
-      const cost = Math.round((weapons[name].price || 40) * (nextTier === 1 ? .6 : 1));
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = `${name} Mk ${nextTier === 1 ? 'II' : 'III'} · ${cost} credits`;
-      button.setAttribute('aria-disabled', String(record.credits < cost));
-      button.onclick = () => {
-        if (record.credits < cost || mode !== 'outpost') return;
-        changeCredits(-cost);
-        run.spent += cost;
-        run.tiers = run.tiers || {};
-        run.tiers[name] = nextTier;
-        $('shopStatus').textContent = `${name} is now Mk ${nextTier === 1 ? 'II' : 'III'}.`;
+      if (unavailable || mode !== 'armory') return;
+      reviewOffer(name,price.textContent,copy.textContent,()=>{
+        if (mode !== 'armory') return;
+        if (!owned) {
+          changeCredits(-priceNow);
+          run.spent += priceNow;
+          run.tripSpent += priceNow;
+        }
+        if (weapon) {
+          if (!owned) run.reserve += item.ammo;
+          run.owned.add(name);
+          slotWeapon(name);
+        } else if (throwable) {
+          run.throwStock[throwable] += 2;
+          if (!run.throwStock[run.secondary]) run.secondary = throwable;
+        } else run.stock[slot]++;
+        const result = weapon ? 'equipped' : 'added to your belt';
+        $('shopStatus').textContent = owned ? `${name} equipped.` :
+          `${name} ${result} · paid ${priceNow} credits · ${record.credits} left.`;
+        if (globalThis.DFOverhaul) DFOverhaul.saveCheckpoint(run,record);
+        tone(270,470,.13,.045);
         renderShop(name);
-      };
-      list.append(button);
-    }
-  }
-  for (const name of filter==='weapons' ? ['Service pistol','Arc carbine'] : []) {
-    if (!run.owned.has(name)) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.append(shopArt(name),document.createTextNode(run.weapon === name ? `${name} equipped` : `Equip ${name}`));
-    button.setAttribute('aria-disabled',String(run.weapon === name));
-    button.onclick = () => {
-      if (mode !== 'outpost' || run.weapon === name) return;
-      equipWeapon(name);
-      $('shopStatus').textContent = `${name} equipped.`;
-      renderShop(name);
+        $('action').focus({preventScroll:true});
+      });
     };
     list.append(button);
     if (name === focusName) button.focus({preventScroll:true});
+  }
+  if (!list.children.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No offers on this shelf.';
+    list.append(empty);
   }
 }
 
 function die() {
-  if (mode === 'dead') return;
-  grantContracts();
-  record.best = Math.max(record.best, run.wave);
-  record.total += run.kills;
-  const score = saveRunResult();
-  saveRecord();
-  screen('dead', 'RELAY OFFLINE', 'Signal lost', `Reached wave ${run.wave} · ${run.kills} kills · ${score.toLocaleString()} score`, 'Begin another run');
-  tone(210, 31, .8, .1, 'triangle');
+  endRun('death');
 }
 
 function stepOperators(dt) {
   for (const op of run.squad) {
     for (const key of Object.keys(op.powers)) op.powers[key] = Math.max(0, op.powers[key]-dt);
-    for (const timer of ['fire','dodge','roll','invuln','flash']) op[timer] = Math.max(0, op[timer]-dt);
+    for (const timer of ['fire','dodge','roll','invuln','flash','dodgeWindow','priorProtection']) op[timer] = Math.max(0, (op[timer] || 0)-dt);
     if (op.flash <= 0 && op.slot === 0) run.flash = 0;
     if (op.reload > 0) {
       op.reload = Math.max(0, op.reload-dt);
@@ -1259,6 +1512,12 @@ function stepOperators(dt) {
     const intent = op.intent || blankIntent();
     if (intent.reloadEdge) reload(op);
     if (intent.dodgeEdge) dodge(op);
+    if (intent.meleeEdge && globalThis.DFOverhaul) DFOverhaul.swing(run, op, run.enemies);
+    if (intent.overloadEdge && globalThis.DFOverhaul) DFOverhaul.overload(run);
+    if (intent.airdropEdge && globalThis.DFOverhaul) {
+      const drop = DFOverhaul.callNextDrop(run,record);
+      run.airdropNotice = {until:run.elapsed+4,text:drop ? `${drop.name} inbound · −${drop.cost} cr` : 'No affordable airdrop'};
+    }
     if (op.slot === 0 && intent.cycleEdge) cycleThrowable();
     if (op.slot === 0 && intent.throwEdge) throwSecondary();
     if (op.p.hp <= 0) {
@@ -1271,7 +1530,7 @@ function stepOperators(dt) {
           op.down = 0;
         } else {
           op.dead = true;
-          if (!livingOps().length) die();
+          if (!livingOps().length) { run.lastHit = op.lastHit; run.finalThreat = op.lastThreat; die(); }
         }
       }
       continue;
@@ -1285,7 +1544,8 @@ function stepOperators(dt) {
     const jammed = run.jam > 0 && !intent.aim;
     op.target = intent.aim || jammed ? null : selectTarget(op);
     const facing = {x: op.p.x + Math.cos(op.p.angle) * 480, y: op.p.y + Math.sin(op.p.angle) * 480};
-    const target = barrel ?? (intent.aim ? {x: op.p.x + intent.aim.x * 480, y: op.p.y + intent.aim.y * 480} : jammed ? facing : op.target);
+    const target = barrel ?? (intent.aim ? {x: op.p.x + intent.aim.x * 480, y: op.p.y + intent.aim.y * 480} :
+      jammed ? facing : op.target ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
     if (target) op.p.angle = Math.atan2(target.y-op.p.y, target.x-op.p.x);
     else if (v.x || v.y) op.p.angle = Math.atan2(v.y, v.x);
     if (target && (intent.fire || op.burst) && !op.roll) shoot(op, target);
@@ -1305,14 +1565,181 @@ function hazardsOff() {
 
 function groundSlow(x, y) {
   if (!run || hazardsOff()) return 1;
-  let slow = 1;
-  if (arena === arenas[1]) {
-    const creek = 350 - x * .065 - Math.sin(x / W * Math.PI) * 29;
-    if (Math.abs(y - creek) < 32) slow = .72;
-  }
+  let slow = creekSlow(x,y);
   if (arena.kind === 'docks' && (y < 135 || y > 495)) slow = .72;
   for (const crack of run.iceCracks || []) if (distance(crack, {x, y}) < crack.r) slow = .55;
   return slow;
+}
+
+function layField() {
+  run.pits = [];
+  run.bolt = null;
+  run.fieldClock = 0;
+  run.nextBolt = 5.5;
+  const name = run.region?.name || '';
+  if (run.wave<=3 && name==='Jungle') { run.weather='clear'; return; }
+  run.weather = name === 'Jungle' || name === 'Harbor' ? 'storm' : name === 'Tundra' ? 'snow' : 'clear';
+  if (hazardsOff()) { run.weather = 'clear'; return; }
+  const layouts = {
+    Jungle: {
+      blocks: [{x: 150, y: 128, w: 300, h: 24}],
+      pits: [{x: 250, y: 450, r: 44}, {x: 880, y: 210, r: 40}, {x: 700, y: 520, r: 34}]
+    },
+    Harbor: {
+      blocks: [{x: 210, y: 168, w: 36, h: 190}],
+      pits: [{x: 160, y: 100, r: 38}, {x: 960, y: 520, r: 42}]
+    },
+    Hospital: {
+      blocks: [{x: 620, y: 188, w: 210, h: 30}],
+      pits: [{x: 280, y: 430, r: 48}]
+    },
+    Tundra: {
+      blocks: [{x: 180, y: 168, w: 260, h: 22}],
+      pits: [{x: 820, y: 470, r: 50}]
+    }
+  };
+  const layout = layouts[name] || {blocks: [{x: 240, y: 150, w: 180, h: 26}], pits: [{x: 860, y: 470, r: 36}]};
+  for (const block of layout.blocks) obstacles.push({...block});
+  run.pits = layout.pits.map(pit => ({...pit}));
+}
+
+function pitUnder(x, y, slack = 0) {
+  return (run?.pits || []).find(pit => Math.hypot(x - pit.x, y - pit.y) < pit.r - slack);
+}
+
+function stepField(dt) {
+  if (!run || hazardsOff()) return;
+  run.fieldClock = (run.fieldClock || 0) + dt;
+  for (const pit of run.pits || []) {
+    for (const op of livingOps()) {
+      if (Math.hypot(op.p.x - pit.x, op.p.y - pit.y) < pit.r - 8) {
+        const absorbed = Math.min(run.armor, 18 * dt);
+        run.armor -= absorbed;
+        op.p.hp = Math.max(0, op.p.hp - 18 * dt + absorbed);
+        if (op.p.hp <= 0 && !livingOps().length) die();
+      }
+    }
+    for (const enemy of run.enemies) {
+      if (enemy.hp <= 0) continue;
+      if (Math.hypot(enemy.x - pit.x, enemy.y - pit.y) >= pit.r - 4) continue;
+      enemy.hp -= 16 * dt;
+      const aim = Math.atan2(enemy.y - pit.y, enemy.x - pit.x);
+      move(enemy, Math.cos(aim) * 22 * dt, Math.sin(aim) * 22 * dt);
+    }
+  }
+  if (run.weather !== 'storm') { run.bolt = null; return; }
+  const bolt = run.bolt;
+  if (!bolt && run.fieldClock > (run.nextBolt || 5.5)) {
+    run.bolt = {x: 90 + roll() * (W - 180), y: 90 + roll() * (H - 180), warn: 1.2, hit: false};
+    run.fieldClock = 0;
+    run.nextBolt = 7 + roll() * 4;
+  } else if (bolt && !bolt.hit) {
+    bolt.warn -= dt;
+    if (bolt.warn <= 0) {
+      bolt.hit = true;
+      bolt.flash = .22;
+      run.stains = run.stains || [];
+      run.stains.push({x: bolt.x, y: bolt.y, r: 30, angle: 0, scorch: true});
+      for (const op of livingOps()) if (Math.hypot(op.p.x - bolt.x, op.p.y - bolt.y) < 46) damagePlayer(24,op,'lightning strike',bolt);
+      for (const enemy of run.enemies) {
+        if (enemy.hp > 0 && Math.hypot(enemy.x - bolt.x, enemy.y - bolt.y) < 50) {
+          enemy.hp -= 36;
+          enemy.hit = .2;
+        }
+      }
+      tone(1400, 70, .18, .07, 'square');
+    }
+  } else if (bolt?.hit) {
+    bolt.flash -= dt;
+    if (bolt.flash <= 0) run.bolt = null;
+  }
+}
+
+function markHole(enemy) {
+  if (!enemy || enemy.hp <= 0) return;
+  enemy.holes = enemy.holes || [];
+  if (enemy.holes.length > 6) enemy.holes.shift();
+  const spin = enemy.holes.length * 1.7 + (enemy.phase || 0);
+  enemy.holes.push({x: Math.cos(spin) * enemy.r * .28, y: Math.sin(spin) * enemy.r * .2});
+  enemy.bleed = Math.max(enemy.bleed || 0, 2.4);
+}
+
+function flay(enemy) {
+  if (!enemy || enemy.hp <= 0 || enemy.flayed) return;
+  enemy.flayed = true;
+  const pick = Math.floor(((enemy.phase || 0) * 10) % 3);
+  enemy.lost = ['left', 'right', 'leg'][pick];
+  if (enemy.lost === 'leg') enemy.speed *= .8;
+}
+
+function drawFieldGround() {
+  if (!run) return;
+  for (const pit of run.pits || []) {
+    ctx.save();
+    ctx.translate(pit.x, pit.y);
+    ctx.scale(1, .72);
+    ctx.fillStyle = '#07080c';
+    ctx.beginPath();
+    ctx.arc(0, 0, pit.r, 0, TAU);
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#3a2a22';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#c45a3a';
+    ctx.beginPath();
+    ctx.arc(0, 0, pit.r - 6, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#140c10';
+    ctx.beginPath();
+    ctx.arc(0, 4, pit.r * .45, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (run.weather === 'storm') {
+    ctx.save();
+    ctx.strokeStyle = '#c5d4e244';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 48; i++) {
+      const x = (i * 97 + animation * 220) % (W + 40) - 20;
+      const y = (i * 53 + animation * 340) % (H + 30) - 10;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 7, y + 16);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (run.weather === 'snow') {
+    for (let i = 0; i < 30; i++) {
+      const x = (i * 131 + animation * 28) % W;
+      const y = (i * 89 + animation * 40) % H;
+      dot(x, y, 1.6, '#e7f4ffaa');
+    }
+  }
+}
+
+function drawFieldSky() {
+  const bolt = run?.bolt;
+  if (!bolt) return;
+  ctx.save();
+  ctx.translate(bolt.x, bolt.y);
+  if (!bolt.hit) {
+    const pulse = .45 + Math.sin(animation * 18) * .25;
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = '#d6ecff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 46, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = .35;
+    line(0, -220, 0, 0, '#e7f4ff', 2);
+  } else {
+    ctx.globalAlpha = Math.max(0, bolt.flash / .22);
+    line(-8, -260, 6, -40, '#f4fbff', 3);
+    line(6, -40, -4, 8, '#fff', 4);
+    glow(0, 0, 70, '#d6ecff88');
+  }
+  ctx.restore();
 }
 
 function stepHazards(dt) {
@@ -1324,8 +1751,9 @@ function stepHazards(dt) {
     run.surgeIn = (run.surgeIn ?? 20) - dt;
     if (run.surgeIn <= 0 && run.surgeIn > -1.2) {
       const push = (run.wave % 2 ? 1 : -1) * 90 * dt;
-      for (const op of livingOps()) op.p.y = clamp(op.p.y + push, 40, H - 40);
-      for (const enemy of run.enemies) if (enemy.hp > 0) enemy.y = clamp(enemy.y + push, 40, H - 40);
+      const inWater = body => body.y<135 || body.y>495;
+      for (const op of livingOps()) if (inWater(op.p)) move(op.p,0,push);
+      for (const enemy of run.enemies) if (enemy.hp>0 && inWater(enemy)) move(enemy,0,push);
     }
     if (run.surgeIn <= -1.2) run.surgeIn = 20;
   } else run.surgeIn = null;
@@ -1344,7 +1772,7 @@ function stepHazards(dt) {
       run.hazardClock = 0;
       run.dialogue = 'The radio jams. Aim by facing.';
       run.dialogueTime = 2.4;
-      if (inSim) emit('bark', {line: 'Relay: “The radio jams. Aim by facing.”'});
+      run.dialogueSpeaker = 'relay';
     }
   } else run.jam = 0;
   if (hazard === 'ice') {
@@ -1358,6 +1786,7 @@ function stepHazards(dt) {
       }
     }
   }
+  stepField(dt);
 }
 
 function drainEvents() {
@@ -1365,7 +1794,6 @@ function drainEvents() {
   if (globalThis.DF_HEADLESS) return;
   for (const event of batch) {
     if (event.type === 'hud') paintHud();
-    else if (event.type === 'bark') showBark(event.data.line);
     else if (event.type === 'screen') paintScreen(event.data);
     else if (event.type === 'sound') {
       const data = event.data;
@@ -1382,15 +1810,18 @@ function step(dt) {
   if (!globalThis.DF_LOCK_INTENT) captureIntents();
   run.elapsed += dt;
   run.dialogueTime = Math.max(0,run.dialogueTime-dt);
+  if (run.visit) { stepVisit(dt); return; }
+  if (globalThis.DFOverhaul) DFOverhaul.act(run, dt, livingOps());
+  run.combatCues = (run.combatCues || []).filter(cue => (cue.life -= dt) > 0);
   run.perkTime = Math.max(0,run.perkTime-dt);
   updateThrowables(dt);
-  if (mode === 'dead') return;
+  if (mode !== 'play') return;
   run.streakTime = Math.max(0,run.streakTime-dt);
   if (!run.streakTime) run.streak = 0;
   run.spawn = Math.max(0, run.spawn-dt);
   stepOperators(dt);
   stepHazards(dt);
-  if (mode === 'dead') return;
+  if (mode !== 'play') return;
   if (!run.spawn) {
     spawnEnemy();
     run.spawn = DFWaves.wave(run.wave).interval;
@@ -1403,6 +1834,10 @@ function step(dt) {
   for (const enemy of run.enemies) {
     if (enemy.hp <= 0) continue;
     enemy.hit = Math.max(0, enemy.hit-dt);
+    if (enemy.bleed > 0) {
+      hurtEnemy(enemy,7*dt);
+      enemy.bleed -= dt;
+    }
     if (enemy.elite === 'regenerating' && enemy.hp < enemy.maxHp) {
       const spec = DFWaves.elites.regenerating;
       if (enemy.hit > 0) enemy.regenDelay = spec.regenDelay;
@@ -1413,7 +1848,7 @@ function step(dt) {
     enemy.stun = Math.max(0,(enemy.stun ?? 0)-dt);
     const activeZone = run.zones.filter(zone=>distance(zone,enemy)<zone.r && clearShot(zone,enemy));
     if (activeZone.some(zone=>zone.kind==='fire')) {
-      enemy.hp -= 32*dt;
+      hurtEnemy(enemy,32*dt,activeZone.find(zone=>zone.kind==='fire')?.trigger);
       if (enemy.hp<=0) continue;
     }
     if (enemy.stun) continue;
@@ -1429,14 +1864,14 @@ function step(dt) {
         enemy.windup = Math.max(0,enemy.windup-dt);
         if (!enemy.windup) {
           enemy.cooldown = 1.05;
-          if (gapToPlayer<66 && Math.cos(direct-enemy.attackAngle)>.38 && clearShot(enemy,p)) damagePlayer(enemy.damage, quarry);
+          if (gapToPlayer<66 && Math.cos(direct-enemy.attackAngle)>.38 && clearShot(enemy,p)) damagePlayer(enemy.damage,quarry,enemy.type,enemy);
         }
       } else if (gapToPlayer<73 && !enemy.cooldown && clearShot(enemy,p)) {
         enemy.attackAngle = direct;
         enemy.windup = .43;
       }
     } else enemyAttack(enemy,gapToPlayer,direct,dt);
-    if (mode === 'dead') return;
+    if (mode !== 'play') return;
     let a = direct;
     if (enemy.type === 'runner' || enemy.type === 'sprinter') {
       a += Math.sin(run.elapsed*8+enemy.phase)*(enemy.type==='sprinter' ? .66 : .32);
@@ -1459,17 +1894,21 @@ function step(dt) {
       }
     }
     enemy.angle = a;
-    const speed = (enemy.windup || (holdRange && gapToPlayer >= 145) ? 0 :
+    const speed = (enemy.windup || enemy.recovery > 0 || (holdRange && gapToPlayer >= 145) ? 0 :
       groundSlow(enemy.x, enemy.y) * (enemy.charge ? (enemy.type === 'ram' ? 475 : enemy.type === 'squirrel' ? 365 : enemy.type === 'gatekeeper' ? 315 : 260) : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
     const {x,y} = enemy;
+    const charging = enemy.charge > 0;
     move(enemy,(enemy.charge?Math.cos(a):dx)*speed*dt*slowing,
       (enemy.charge?Math.sin(a):dy)*speed*dt*slowing);
     if (speed && enemy.x === x && enemy.y === y) {
       enemy.steer *= -1;
-      enemy.charge = 0;
+      if (enemy.charge > 0) endCharge(enemy);
     }
-    if (enemy.type !== 'brawler' && distance(p,enemy) < p.r + enemy.r + 2) damagePlayer(enemy.damage, quarry);
-    if (mode === 'dead') return;
+    if (enemy.type !== 'brawler' && distance(p,enemy) < p.r + enemy.r + 2) {
+      const source = enemy.type === 'gatekeeper' && speed > 0 && charging ? 'Gatekeeper charge' : `${enemy.type} contact`;
+      damagePlayer(enemy.damage,quarry,source,enemy);
+    }
+    if (mode !== 'play') return;
   }
   run.acid = run.acid.filter(shot => {
     const previous = {x:shot.x,y:shot.y};
@@ -1479,42 +1918,45 @@ function step(dt) {
     if (shot.life <= 0 || !clearShot(previous,shot)) return false;
     const struck = livingOps().find(op => distance(op.p, shot) < op.p.r + 7);
     if (struck) {
-      damagePlayer(shot.damage, struck);
+      damagePlayer(shot.damage,struck,shot.source,shot);
       burst(shot.x,shot.y,shot.boss ? '#9cdcff' : '#acde61',8);
       return false;
     }
     return true;
   });
-  if (mode === 'dead') return;
+  if (mode !== 'play') return;
   for (const bullet of run.bullets) {
     for (let i = 0; i < 4 && bullet.life > 0; i++) {
       const previous = {x:bullet.x,y:bullet.y};
       bullet.x += bullet.dx * dt / 4;
       bullet.y += bullet.dy * dt / 4;
       bullet.life -= dt / 4;
-      if (bullet.x < 19 || bullet.x > W-19 || bullet.y < 19 || bullet.y > H-19 ||
+      const world = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
+      if (bullet.x < 19 || bullet.x > world.w-19 || bullet.y < 19 || bullet.y > world.h-19 ||
           obstacles.some(box => overlaps(bullet.x,bullet.y,2,box))) {
         bullet.life = 0;
-        if (bullet.impact) projectileBlast(previous,bullet.impact);
+        if (bullet.impact) projectileBlast(previous,bullet.impact,bullet.trigger);
         else burst(bullet.x,bullet.y,'#c9ac83',4);
         break;
       }
       const drum = run.barrels.find(barrel=>!barrel.spent && distance(barrel,bullet)<barrel.r);
       if (drum) {
         bullet.life = 0;
-        if (bullet.impact) projectileBlast(bullet,bullet.impact);
+        if (bullet.impact) projectileBlast(bullet,bullet.impact,bullet.trigger);
         else explodeBarrel(drum);
         break;
       }
       const hit = run.enemies.find(enemy => enemy.hp > 0 && !bullet.seen?.has(enemy) && distance(enemy,bullet) < enemy.r + 2);
       if (hit) {
-        if (bullet.impact) projectileBlast(bullet,bullet.impact);
-        else if (shieldBlocks(hit,bullet) && !bullet.ignoresShield) {
-          hit.hp -= bullet.damage*.22*(hit.bulletTaken || 1);
+        const blocked = !bullet.impact && !bullet.ignoresShield && shieldBlocks(hit,bullet);
+        if (bullet.impact) projectileBlast(bullet,bullet.impact,bullet.trigger);
+        else if (blocked) {
+          combatCue('block', bullet, Math.atan2(bullet.dy,bullet.dx));
+          hurtEnemy(hit,bullet.damage*.22*(hit.bulletTaken || 1),bullet.trigger);
           burst(hit.x,hit.y,'#b7ecff',5);
         } else {
           const taken = bullet.explosive ? (hit.explosiveTaken || 1) : (hit.bulletTaken || 1);
-          hit.hp -= bullet.damage * taken * (hit.shred || 1);
+          hurtEnemy(hit,bullet.damage*taken*(hit.shred || 1),bullet.trigger);
           if (bullet.shred) hit.shred = Math.min(bullet.shredCap || 1.4, (hit.shred || 1) + bullet.shred);
           if (bullet.knockback) move(hit, bullet.dx * bullet.knockback * .001, bullet.dy * bullet.knockback * .001);
           if (bullet.staggerAt) {
@@ -1523,27 +1965,44 @@ function step(dt) {
             if (hit.pelletHits >= bullet.staggerAt) hit.stun = Math.max(hit.stun || 0, bullet.stagger);
           }
           if (bullet.chain && !bullet.chained) chainBullet(hit, bullet);
+          markHole(hit);
         }
-        hit.hit = .11;
+        if (run.cards?.boom && !bullet.impact) {
+          const rank = run.cards.boom;
+          const radius = [34, 40, 46][rank - 1] || 34;
+          const splash = [0.35, 0.45, 0.55][rank - 1] || 0.35;
+          for (const other of run.enemies) {
+            if (other === hit || other.hp <= 0) continue;
+            if (distance(other, hit) < radius) hurtEnemy(other,bullet.damage*splash,bullet.trigger);
+          }
+        }
+        if (globalThis.DFOverhaul) DFOverhaul.onBandHit(run, hit, bullet);
+        if (!blocked && hit.hp > 0 && !bullet.impact) combatCue('hit',bullet);
+        if (!blocked) hit.hit = .11;
         move(hit,bullet.dx*.009,bullet.dy*.009);
         bullet.seen = bullet.seen || new Set();
         bullet.seen.add(hit);
         if (bullet.pierce > 0) bullet.pierce--;
         else bullet.life = 0;
-        burst(hit.x,hit.y,'#ad523f',7);
+        if (!blocked) burst(hit.x,hit.y,'#ad523f',4);
       }
-      if (bullet.impact && bullet.life<=0) projectileBlast(bullet,bullet.impact);
+      if (bullet.impact && bullet.life<=0) projectileBlast(bullet,bullet.impact,bullet.trigger);
     }
   }
   run.bullets = run.bullets.filter(bullet => bullet.life > 0);
   run.blastRings = run.blastRings.filter(ring=>(ring.life-=dt)>0);
-  if (mode === 'dead') return;
+  if (mode !== 'play') return;
   run.enemies = run.enemies.filter(enemy => {
     if (enemy.hp > 0) return true;
     run.kills++;
+    trackCombat('kills');
     run.streak++;
+    run.fightStats.streak = Math.max(run.fightStats.streak,run.streak);
+    run.runStats.streak = Math.max(run.runStats.streak,run.streak);
     run.bestStreak = Math.max(run.bestStreak,run.streak);
-    run.score = (run.score || 0) + 25 * Math.max(1, run.streak) + (bosses.includes(enemy.type) ? 500 : guests.includes(enemy.type) || specials.includes(enemy.type) ? 80 : 0);
+    const combo = globalThis.DFOverhaul ? DFOverhaul.comboMult(run) : 1;
+    run.score = (run.score || 0) + Math.round((25 * Math.max(1, run.streak) + (bosses.includes(enemy.type) ? 500 : guests.includes(enemy.type) || specials.includes(enemy.type) ? 80 : 0)) * combo * (run.scoreMult || 1));
+    if (globalThis.DFOverhaul) DFOverhaul.noteKill(run, enemy, !!enemy.meleeKill);
     if (run.streak===5) bark('streak');
     if (enemy.female && run.streak===3 && run.wave%2===0) bark('ambush');
     const bossKill = bosses.includes(enemy.type);
@@ -1551,12 +2010,17 @@ function step(dt) {
     awardExperience((bossKill?85:guests.includes(enemy.type)||specials.includes(enemy.type)?15:6) * (enemy.elite ? 3 : 1));
     grantContracts();
     run.streakTime = 2.7;
-    if (run.streak % 5 === 0) {
-      changeCredits(Math.round(5 * (run.route?.creditMult || 1)));
-      tone(270,610,.17,.04,'square');
+    if (run.streak % 5 === 0) tone(270,610,.17,.04,'square');
+    changeCredits(globalThis.DFOverhaul ? DFOverhaul.payKill(run, enemy, bosses, guests, specials) : Math.round((bosses.includes(enemy.type) ? 35 : 2) * (run.route?.creditMult || 1)));
+    if (!enemy.meleeKill) { run.noise = 1.2; run.noiseAt = {x: enemy.x, y: enemy.y}; }
+    if (globalThis.DFOverhaul) DFOverhaul.onBandKill(run, enemy);
+    if (globalThis.DFArmory && (enemy.elite || bosses.includes(enemy.type)) && roll() < .28) {
+      const locked = (DFArmory.guns || []).find(gun => gun.unlock === 'blueprint' && !run.owned.has(gun.id) && !(run.unsecured || []).includes(gun.id));
+      if (locked) {
+        run.unsecured = run.unsecured || [];
+        run.unsecured.push(locked.id);
+      }
     }
-    const pay = enemy.elite ? 3 : 1;
-    changeCredits(Math.round((bosses.includes(enemy.type) ? 35 : enemy.type === 'warden' ? 15 : guests.includes(enemy.type) || specials.includes(enemy.type) ? 6 : 2) * pay * (run.route?.creditMult || 1)));
     if (enemy.elite === 'splitting' && !enemy.splitChild) {
       const spec = DFWaves.elites.splitting;
       for (let i = 0; i < spec.splitCount; i++) addEnemy(spec.splitInto, enemy.x + (i - .5) * 16, enemy.y, true);
@@ -1567,7 +2031,8 @@ function step(dt) {
       run.fuses.push({x: enemy.x, y: enemy.y, fuse: spec.fuse, radius: spec.radius, damage: spec.damage, volatile: true});
     }
     leaveRemains(enemy);
-    burst(enemy.x,enemy.y,'#88473b',15);
+    combatCue('kill',enemy,enemy.angle);
+    burst(enemy.x,enemy.y,'#88473b',10);
     if (!run.route?.noPowers && (run.kills % 7 === 0 || specials.includes(enemy.type)) && run.left + run.enemies.length > 1) {
       const options = Object.keys(powers);
       run.drops.push({x:enemy.x,y:enemy.y,power:options[Math.floor(roll()*options.length)],ttl:15});
@@ -1591,8 +2056,8 @@ function step(dt) {
       return false;
     }
     if (!op || (drop.heal && op.p.hp === op.p.max)) return true;
-    if (drop.heal) op.p.hp = Math.min(op.p.max, op.p.hp + 22);
-    else run.reserve += 16;
+    if (drop.heal) op.p.hp = Math.min(op.p.max, op.p.hp + (run.distortions?.includes('hunger') ? 11 : 22));
+    else run.reserve += run.distortions?.includes('scarce') ? 11 : 16;
     tone(420,690,.12,.04);
     return false;
   });
@@ -1620,13 +2085,31 @@ function step(dt) {
 }
 
 function finishWave() {
+  run.lastRoom = {...run.fightStats};
   run.cleared++;
   if (run.squad.length > 1) run.duoClears = (run.duoClears || 0) + 1;
   awardExperience(35+run.wave*3);
   grantContracts();
-  changeCredits(Math.round(12 * (run.route?.creditMult || 1)));
+  if (run.visit) {
+    if (run.visit.kind === 'treasure') changeCredits(run.route.cache);
+    openOutpost(run.visit.kind==='merchant');
+    return;
+  }
+  changeCredits(globalThis.DFOverhaul ? DFOverhaul.payClear(run) : Math.round(12 * (run.route?.creditMult || 1)));
   const reward = DFWaves.wave(run.wave).boss?.reward;
-  if (reward === 'victory' || run.wave >= DFWaves.total) victory();
+  if (run.wave === 4 && run.route?.clearReward === 'Scout rifle' && !run.jungleRifleAwarded) {
+    run.jungleRifleAwarded = true;
+    run.owned.add('Scout rifle');
+    run.reserve += 32;
+    slotWeapon('Scout rifle');
+  }
+  if (run.wave<5 && globalThis.DFOverhaul) { openOutpost(); return; }
+  if (reward === 'loop' && globalThis.DFOverhaul) {
+    DFOverhaul.offerCycle(run);
+    screen('upgrade', `CYCLE ${DFWaves.cycle(run.wave)} CLEARED`, 'Signal broken', 'The relay loops. Pick one Distortion. It stays for the rest of the descent.');
+    return;
+  }
+  if (reward === 'victory' || (!globalThis.DFOverhaul && run.wave >= DFWaves.total)) victory();
   else if (reward === 'weapon') weaponReward();
   else if (reward === 'tier') tierReward();
   else salvage();
@@ -1683,8 +2166,9 @@ function explodeBarrel(first) {
     for (const enemy of run.enemies) {
       const gap = distance(barrel,enemy);
       if (enemy.hp>0 && gap<115 && clearShot(barrel,enemy)) {
-        enemy.hp -= 145*(1-gap/190);
+        hurtEnemy(enemy,145*(1-gap/190));
         enemy.hit = .14;
+        if (gap < 80) flay(enemy);
       }
     }
     for (const op of livingOps()) {
@@ -1698,7 +2182,7 @@ function explodeBarrel(first) {
     }
   }
   tone(78,28,.38,.18,'sawtooth');
-  for (const op of hurt) damagePlayer(28, op);
+  for (const op of hurt) damagePlayer(28,op,'barrel blast',barrel);
 }
 
 function drawBattlefield() {
@@ -1766,8 +2250,35 @@ function updateHud() {
   paintHud();
 }
 
+const fieldOverloads = {
+  0:'Dead Air stuns enemies already on the field for 3 seconds.',
+  1:'Feedback is unfinished. It spends the charge without adding the planned chain lightning.',
+  2:'Blackout is unfinished. It spends the charge without adding the planned stealth or melee finisher.',
+  3:'Last Stand adds 40 reserve rounds and prevents normal incoming damage for 8 seconds.'
+};
+
+function paintEquipmentIcon(button,name,key,amount) {
+  const signature = `${name}:${key}:${amount ?? ''}`;
+  if (button.dataset.icon === signature) return;
+  button.dataset.icon = signature;
+  const icon = shopArt(name);
+  icon.className = 'equipment-icon';
+  const binding = document.createElement('kbd');
+  binding.textContent = key;
+  binding.setAttribute('aria-hidden','true');
+  button.replaceChildren(binding,icon);
+  if (amount !== undefined) {
+    const count = document.createElement('span');
+    count.textContent = `×${amount}`;
+    button.append(count);
+  }
+  button.title = amount === undefined ? name : `${name} ×${amount}`;
+  button.setAttribute('aria-label',button.title);
+}
+
 function paintHud() {
-  const {p, wave, left, enemies, ammo, reserve, dodge} = run;
+  const {p,wave,left,enemies,ammo,reserve} = run;
+  const squad = run.squad;
   const boss = enemies.find(enemy => bosses.includes(enemy.type));
   $('boss').hidden = !boss;
   if (boss) {
@@ -1775,51 +2286,64 @@ function paintHud() {
     $('bossHealth').max = boss.maxHp;
     $('bossHealth').value = boss.hp;
   }
-  $('weapon').textContent = run.weapon;
-  const level = rankAt(record.xp);
-  const nextPerk = perks[level];
-  $('xpStatus').title = run.perkTime>0 ? 'Perk unlocked for future runs' : '';
-  $('xpStatus').textContent = run.perkTime>0 ? run.perkNotice :
-    nextPerk ? `LV ${level} · XP ${record.xp}/${nextPerk.xp}` : `LV ${level} · ${record.xp} XP`;
-  $('radio').classList.toggle('speaking',run.dialogueTime>0);
-  if (!run.dialogueTime && $('dialogue').textContent) $('dialogue').textContent = '';
-  const secondary = throwables[run.secondary];
-  $('secondaryCycle').textContent = `E ${secondary.name} ×${run.throwStock[run.secondary]}`;
-  $('secondaryThrow').disabled = !run.throwStock[run.secondary];
-  const squad = run.squad || [{p}];
-  $('health').textContent = squad.length > 1
-    ? squad.map((op, index) => `P${index+1} ${op.dead ? 'OUT' : Math.ceil(op.p.hp)}`).join(' · ')
-    : Math.ceil(p.hp) + ' / ' + p.max;
-  $('hp').max = Math.max(...squad.map(op => op.p.max));
-  $('hp').value = Math.max(0, ...squad.map(op => op.dead ? 0 : op.p.hp));
-  $('credits').textContent = `${record.credits.toLocaleString()}${run.armor ? ' · '+Math.ceil(run.armor)+' ARM' : ''}`;
-  $('score').textContent = liveScore().toLocaleString();
-  $('combo').textContent = run.streak >= 2 ? `${run.streak}X` : '';
-  $('streak').textContent = '';
-  $('powers').textContent = squad.flatMap((op, index) => Object.entries(op.powers || {}).filter(([,seconds])=>seconds>0)
-    .map(([key,seconds])=>`${squad.length>1?'P'+(index+1)+' ':''}${powers[key].name} ${Math.ceil(seconds)}s`)).join(' · ');
-  $('map').textContent = `${run.region.name} · ${run.region.sectors[run.sector]}`;
-  $('regionRange').textContent = `Waves ${run.region.first}–${run.region.last}`;
-  $('wave').textContent = String(wave).padStart(2,'0');
-  $('remaining').textContent = `${left + enemies.length} remaining`;
-  $('ammo').textContent = (squad.length > 1 ? squad.map(op => op.ammo).join(' · ') : ammo) + ' / ' + reserve;
-  $('status').textContent = squad.some(op => op.reload) ? 'Reloading' : ammo + reserve === 0 ? 'Melee only' : '';
+  $('health').textContent = squad.length>1
+    ? squad.map((op,index)=>`P${index+1} ${op.dead?'OUT':Math.ceil(op.p.hp)}`).join(' · ')
+    : `${Math.ceil(p.hp)} / ${p.max}`;
+  $('hp').max = p.max;
+  $('hp').value = p.hp;
+  $('armorStatus').textContent = wave>1 && run.armor ? `+${Math.ceil(run.armor)} armor` : '';
   const partner = squad[1];
-  $('partner').textContent = !partner ? '' : partner.dead ? 'Partner is out until the next route' :
-    partner.p.hp <= 0 ? 'Stand on your partner to revive' : `Partner ${heroes[partner.hero].name}`;
-  $('mobility').textContent = dodge ? 'Dodge '+dodge.toFixed(1)+'s' : '';
-  $('mobilityBar').value = dodge ? 0 : 1;
-  const guest = enemies.find(enemy=>guests.includes(enemy.type));
-  const locked = run.squad?.[0]?.target;
-  $('guest').textContent = locked?.elite && DFWaves.elites[locked.elite]
-    ? `${DFWaves.elites[locked.elite].name.toUpperCase()} ${(enemyNames[locked.type] || locked.type).toUpperCase()}`
-    : guest ? enemyNames[guest.type] : '';
-  for (const button of $('belt').children) button.setAttribute('aria-pressed',String(button.dataset.weapon === run.weapon));
+  $('partner').textContent = partner && !partner.dead && partner.p.hp<=0 ? 'Stand near partner to revive' : '';
+  $('wave').textContent = String((wave-1)%DFWaves.total+1).padStart(2,'0');
+  $('map').textContent = visitRoom()?.name ?? run.region.name;
+  $('remaining').textContent = run.visit ? '' : `${left+enemies.length} left`;
+  const unsecured = run.unsecured?.length ?? run.unsecuredCount ?? 0;
+  $('unsecured').hidden = !unsecured;
+  $('unsecured').textContent = unsecured ? `${unsecured} unsecured` : '';
+  const prompts = ['WASD to move · Space to fire',
+    'Shift to dodge', 'Tag an enemy, then finish with V', 'Use cover against Spitters',
+    'Dodge sideways, then fire'];
+  const coaching = !run.visit && run.elapsed-(run.roomStartedAt ?? run.elapsed) < 8;
+  $('combatPrompt').textContent = coaching ? prompts[wave-1] || '' : '';
+  const standing = pitUnder(p.x,p.y,8);
+  const striking = run.bolt && !run.bolt.hit;
+  $('alert').hidden = !(standing || striking || run.flicker>0);
+  $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':'';
+  $('weapon').textContent = run.weapon;
+  $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${reserve}`;
+  $('status').textContent = squad.some(op=>op.reload) ? 'Reloading' : ammo+reserve===0 ? 'Melee only' : '';
+  $('belt').hidden = equippedGuns(run).length<2;
+  for (const button of $('belt').children) button.setAttribute('aria-pressed',String(button.dataset.weapon===run.weapon));
+
+  let carried = false;
   for (const [key,item] of Object.entries(consumables)) {
     const button = $('item'+key);
-    button.textContent = `${key.toUpperCase()} ${item.label} ×${run.stock[key]}`;
-    button.disabled = !run.stock[key] || !item.available(run);
+    const amount = run.stock[key];
+    button.hidden = !amount;
+    button.disabled = !amount || !item.available(run);
+    if (amount) { carried = true; paintEquipmentIcon(button,item.name,key.toUpperCase(),amount); }
   }
+  $('combatSupplies').hidden = !carried;
+  const secondary = throwables[run.secondary];
+  const amount = run.throwStock[run.secondary];
+  $('secondaryControls').hidden = wave<6 || !Object.values(run.throwStock).some(Boolean);
+  if (!$('secondaryControls').hidden) paintEquipmentIcon($('secondaryCycle'),secondary.name,'E',amount);
+  $('secondaryThrow').disabled = !amount;
+
+  $('powers').textContent = squad.flatMap((op,index)=>Object.entries(op.powers || {}).filter(([,seconds])=>seconds>0)
+    .map(([key,seconds])=>`${squad.length>1?'P'+(index+1)+' ':''}${powers[key].name} ${Math.ceil(seconds)}s`)).join(' · ');
+  const notice = run.airdropNotice && run.elapsed<run.airdropNotice.until ? run.airdropNotice.text : '';
+  if ($('airdropNotice').textContent !== notice) $('airdropNotice').textContent = notice;
+  const overload = $('touchOverload');
+  const active = run.overload && run.overloadTime>0 && [0,3].includes(run.hero);
+  const ready = [0,3].includes(run.hero) && run.meter>=DFArmory.combo.meterFull;
+  overload.hidden = !active && !ready;
+  overload.disabled = !!active || DFNet.role==='guest';
+  overload.textContent = active ? `${run.overload.name} · ${Math.ceil(run.overloadTime)}s` : 'T · Overload ready';
+  $('loadout').hidden = mode!=='play' || run.visit || (
+    $('belt').hidden && $('combatSupplies').hidden && $('secondaryControls').hidden && overload.hidden &&
+    !$('powers').textContent && !notice
+  );
 }
 
 function line(x,y,toX,toY,color,width=1) {
@@ -1856,6 +2380,11 @@ function buildYard() {
     seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  if (run?.visit) {
+    paintVisitRoom(random);
+    scenery.getContext('2d').drawImage(canvas,0,0);
+    return;
+  }
   if (arena !== arenas[0]) {
     if (arena.kind==='hospital') paintHospital(random);
     else if (arena.kind) paintDistrict(random);
@@ -1978,17 +2507,20 @@ function buildThemedArena(random) {
     }
   }
   if (theme === 1) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (const [color,width] of [['#162f2a',92],['#254941',72],['#3b6051',51]]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(0,371);
-      ctx.bezierCurveTo(330,213,588,373,1120,272);
-      ctx.stroke();
+    paintJungleRoom();
+    if (!jungleRoom()) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const [color,width] of [['#162f2a',92],['#254941',72],['#3b6051',51]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(0,371);
+        ctx.bezierCurveTo(330,213,588,373,1120,272);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
     for (let i=0;i<80;i++) {
       const x=random()*W;
       const edge = random()<.5 ? 22 : H-22;
@@ -2130,55 +2662,104 @@ function block(surface,x,y,w,h,front,top,side,depth) {
   surface.fill();
 }
 
-function drawEnemy(enemy) {
-  const {x,y,r,angle,type,hit,phase,windup,female} = enemy;
-  const guest = guestLooks[type];
+function drawAttackWarning(enemy) {
+  const {x,y,r,type,windup,attackAngle:angle} = enemy;
   const boss = bosses.includes(type);
   const shock = type === 'gatekeeper' && !enemy.nextCharge;
+  if (!windup || !Number.isFinite(angle)) return;
+  if (type==='brawler') {
+    ctx.fillStyle = '#ff68514f';
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.arc(x,y,66,angle-1.16,angle+1.16);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (type === 'choir') {
+    for (let i=0;i<14;i++) {
+      const a=enemy.attackAngle+i*TAU/14;
+      line(x+Math.cos(a)*35,y+Math.sin(a)*35,x+Math.cos(a)*128,y+Math.sin(a)*128,'#c994ba94',1.6);
+    }
+  }
+  if (type === 'inlaw' || type === 'choir' || type === 'carol') {
+    ctx.strokeStyle = '#ff9dc8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x,y,35+(1-windup/.78)*62,0,TAU);
+    ctx.stroke();
+  }
+  const color = shock ? '#a3ddff' : type === 'spitter' ? '#c0ee80' : '#ff9d6e';
+  const length = shock ? 355 : type === 'spitter' ? 320 : boss ? 205 : 111;
+  if (type === 'gatekeeper' && !shock) {
+    const ax = Math.cos(angle), ay = Math.sin(angle);
+    ctx.fillStyle = '#e85a2940';
+    ctx.beginPath();
+    ctx.moveTo(x - ay*r,y + ax*r);
+    ctx.lineTo(x + ay*r,y - ax*r);
+    ctx.lineTo(x + ax*length + ay*r,y + ay*length - ax*r);
+    ctx.lineTo(x + ax*length - ay*r,y + ay*length + ax*r);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.setLineDash([5,7]);
+  if (type === 'ram') {
+    const angle = enemy.attackAngle;
+    const ax = Math.cos(angle), ay = Math.sin(angle);
+    for (const side of [-1,1]) {
+      const x0 = x-ay*r*side, y0 = y+ax*r*side;
+      line(x0,y0,x0+ax*360,y0+ay*360,'#ffae6e',2);
+    }
+  }
+  for (const offset of shock ? [-.38,-.19,0,.19,.38] : type === 'wake' ? [-.22,0,.22] : [0]) {
+    line(x,y,x+Math.cos(angle+offset)*length,y+Math.sin(angle+offset)*length,color,boss ? 3.6 : 3);
+  }
+  ctx.restore();
+  dot(x,y,4,color);
+}
+
+function drawCombatCue(cue) {
+  const {kind,x,y,r,angle,life} = cue;
+  ctx.save();
+  ctx.translate(x,y);
+  const reduced = record.career?.reducedMotion;
+  ctx.globalAlpha = reduced ? 1 : Math.min(1,life * 7);
+  if (kind === 'kill') {
+    ctx.rotate(angle);
+    ctx.fillStyle = '#1c1518';
+    const scale = reduced ? .75 : .55 + life * .55;
+    ctx.scale(scale,scale);
+    ctx.fillRect(-r,-r*.52,r*1.42,r*1.04);
+    ctx.fillRect(r*.45,-r*.4,r*.55,r*.8);
+    line(-r,r*.51,r,r*.51,'#ebaa90',3);
+    line(-r,-r*.51,-r,r*.51,'#ebaa90',3);
+  } else if (kind === 'dodge') {
+    ctx.strokeStyle = '#b7f9fd';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0,0,r+8,r+5,0,0,TAU);
+    ctx.stroke();
+  } else if (kind === 'block') {
+    ctx.rotate(angle);
+    line(-8,-11,5,0,'#9fe1ff',4);
+    line(5,0,-8,11,'#9fe1ff',4);
+    line(-12,-6,-4,0,'#f1faff',3);
+    line(-4,0,-12,6,'#f1faff',3);
+  } else {
+    line(-5,-5,5,5,'#fff0c4',4);
+    line(5,-5,-5,5,'#fff0c4',4);
+  }
+  ctx.restore();
+}
+
+function drawEnemy(enemy) {
+  const {x,y,r,angle,type,hit,phase,female} = enemy;
+  const guest = guestLooks[type];
+  const boss = bosses.includes(type);
   if (specials.includes(type)) glow(x,y,r*2.5,type === 'volt' ? '#ffdc634c' : '#ff94b350');
-  if (boss) glow(x,y,90,'#9475fa64');
+  if (boss) glow(x,y,90,enemy.recovery > 0 ? '#ffd59480' : '#9475fa64');
   if (enemy.elite && DFWaves.elites[enemy.elite]) glow(x,y,r*2.4,DFWaves.elites[enemy.elite].color+'99');
   if (type === 'shade' && run?.flicker > 0 && livingOps().every(op => distance(enemy, op.p) > 170)) return;
-  if (windup) {
-    if (type==='brawler') {
-      ctx.fillStyle = '#ff68514f';
-      ctx.beginPath();
-      ctx.moveTo(x,y);
-      ctx.arc(x,y,66,angle-1.16,angle+1.16);
-      ctx.closePath();
-      ctx.fill();
-    }
-    if (type === 'choir') {
-      for (let i=0;i<14;i++) {
-        const a=enemy.attackAngle+i*TAU/14;
-        line(x+Math.cos(a)*35,y+Math.sin(a)*35,x+Math.cos(a)*128,y+Math.sin(a)*128,'#c994ba94',1.6);
-      }
-    }
-    if (type === 'inlaw' || type === 'choir' || type === 'carol') {
-      ctx.strokeStyle = '#ff9dc8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(x,y,35+(1-windup/.78)*62,0,TAU);
-      ctx.stroke();
-    }
-    const color = shock ? '#a3ddff' : type === 'spitter' ? '#c0ee80' : '#ff9d6e';
-    const length = shock ? 355 : type === 'spitter' ? 320 : boss ? 182 : 111;
-    ctx.save();
-    ctx.setLineDash([5,7]);
-    if (type === 'ram') {
-      const angle = enemy.attackAngle;
-      const ax = Math.cos(angle), ay = Math.sin(angle);
-      for (const side of [-1,1]) {
-        const x0 = x-ay*r*side, y0 = y+ax*r*side;
-        line(x0,y0,x0+ax*360,y0+ay*360,'#ffae6e',2);
-      }
-    }
-    for (const offset of shock ? [-.38,-.19,0,.19,.38] : type === 'wake' ? [-.22,0,.22] : [0]) {
-      line(x,y,x+Math.cos(angle+offset)*length,y+Math.sin(angle+offset)*length,color,boss ? 2 : 1.5);
-    }
-    ctx.restore();
-    glow(x,y,r*2.5,type === 'spitter' ? '#a8de6477' : '#ef744968');
-  }
   ctx.save();
   ctx.translate(x,y);
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
@@ -2188,9 +2769,15 @@ function drawEnemy(enemy) {
   ctx.fillStyle = '#10171496';
   ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
   for (const side of [-1,1]) {
-    const arm = side*r*.78 - r*.18;
-    block(ctx,arm,r*.02+side*stride,r*.32,r*.72,skin,'#c2c597','#52614f',2);
-    block(ctx,side*r*.32-r*.18,r*.54+side*stride,r*.35,r*.45,'#343637','#53524a','#232429',2);
+    const armGone = (enemy.lost === 'left' && side < 0) || (enemy.lost === 'right' && side > 0);
+    if (!armGone) {
+      const arm = side*r*.78 - r*.18;
+      block(ctx,arm,r*.02+side*stride,r*.32,r*.72,enemy.flayed ? '#6e221c' : skin,'#c2c597','#52614f',2);
+    } else {
+      ctx.fillStyle = '#4a1210';
+      ctx.fillRect(side*r*.55, r*.05, r*.22, r*.2);
+    }
+    if (!(enemy.lost === 'leg' && side > 0)) block(ctx,side*r*.32-r*.18,r*.54+side*stride,r*.35,r*.45,'#343637','#53524a','#232429',2);
   }
   block(ctx,-r*.62,-r*.02,r*1.24,r*.73,coat,'#b4979c','#42353c',r*.19);
   if (female) {
@@ -2271,6 +2858,29 @@ function drawEnemy(enemy) {
     line(-r*.45,-r*.48,r*.48,-r*.48,'#e497da',3);
   }
   if (type === 'spitter') glow(0,0,19,'#b8fb6548');
+  if (enemy.flayed) {
+    ctx.fillStyle = '#9a241ccc';
+    ctx.fillRect(-r*.5, -r*.02, r, r*.5);
+    ctx.strokeStyle = '#f3d5c8';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-r*.15, r*.08);
+    ctx.lineTo(r*.2, r*.32);
+    ctx.stroke();
+  }
+  for (const hole of enemy.holes || []) {
+    ctx.fillStyle = '#0c0404';
+    ctx.strokeStyle = '#2a0808';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(hole.x, hole.y, Math.max(2.2, r * .18), Math.max(1.5, r * .12), 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    if (enemy.bleed > 0) {
+      ctx.fillStyle = '#c4282e';
+      ctx.fillRect(hole.x - 1, hole.y + r * .08, 2, r * .35);
+    }
+  }
   ctx.restore();
 }
 
@@ -2282,7 +2892,10 @@ function drawPlayer(op) {
   ctx.globalAlpha = op.dead ? .35 : flickering ? .52 : 1;
   dot(-3,8,20,'#0a0b09a0');
   const index = op.hero ?? (mode === 'title' || mode === 'dead' ? selectedHero : run.hero);
+  ctx.save();
+  ctx.scale(Math.cos(p.angle) < 0 ? -1 : 1,1);
   paintHero(ctx,index);
+  ctx.restore();
   if (op.down && p.hp <= 0 && !op.dead) {
     ctx.strokeStyle = '#ffb067';
     ctx.lineWidth = 2;
@@ -2294,23 +2907,24 @@ function drawPlayer(op) {
   const weaponName = run?.weapon ?? 'Service pistol';
   const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName];
   const heavy = weapons[weaponName].impact || weapons[weaponName].throw;
-  block(ctx,12,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
+  const mount = index === 2 ? 8 : 12;
+  block(ctx,mount,5,length,heavy?11:7,'#10171b',weapons[weaponName].color,'#172830',heavy?4:2);
   if (op.flash) {
     ctx.fillStyle = '#ffe0a0';
-    ctx.fillRect(12+length,3,11,9);
-    ctx.fillRect(10+length,5,17,4);
+    ctx.fillRect(mount+length,3,11,9);
+    ctx.fillRect(mount+length-2,5,17,4);
   }
   ctx.restore();
 }
 
-function paintHero(surface,index) {
+function paintHero(surface,id) {
   const disc = (x,y,rx,ry,color) => {
     surface.fillStyle = color;
     surface.beginPath();
     surface.ellipse(x,y,rx,ry,0,0,TAU);
     surface.fill();
   };
-  const poly = (points,color) => {
+  const facet = (points,color) => {
     surface.fillStyle = color;
     surface.beginPath();
     surface.moveTo(...points[0]);
@@ -2318,40 +2932,152 @@ function paintHero(surface,index) {
     surface.closePath();
     surface.fill();
   };
-  const hero = heroes[index];
-  const broad = index === 3;
-  const torso = broad ? 21 : 13;
-  block(surface,-torso,6,torso*2,17,hero.coat,hero.accent,'#363c42',3);
-  if (index === 1) block(surface,-14,-22,28,12,'#2a1c22','#6a4038','#140c10',2);
-  if (index === 2) block(surface,-15,-24,30,14,'#121820','#4a5c70','#0c1016',2);
-  const head = broad ? 15 : 12;
-  block(surface,-head,-19,head*2,23,hero.skin,'#ffe4ae','#90705c',4);
+  const plate = (x,y,w,h,fill,light,shadow) => block(surface,x,y,w,h,fill,light,shadow,3);
+  const eyes = (span,y) => {
+    for (const side of [-1,1]) disc(side*span,y,1.7,2.6,'#232127');
+  };
+
+  if (id === 0) {
+    plate(-15,13,30,10,'#283849','#5a6471','#171f2b');
+    plate(-13,3,26,15,'#25364a','#586980','#141d2d');
+    plate(-4,4,8,11,'#c0b6a0','#e1d4b8','#625d54');
+    for (const side of [-1,1]) {
+      disc(side*15,6,5,5,'#bb805e');
+      disc(side*16,11,4.7,4,'#202c42');
+      plate(side*11-4,15,8,7,'#9a352e','#c15c46','#522621');
+    }
+    plate(-12,-18,24,21,'#d5a078','#f0c19a','#86573f');
+    plate(-14,-25,28,12,'#a62f37','#d85a56','#50252a');
+    facet([[-8,-24],[7,-24],[11,-14],[-10,-14]],'#f1e9d6');
+    facet([[-13,-15],[16,-15],[19,-11],[5,-9],[-14,-11]],'#ce514d');
+    eyes(4.6,-6);
+    facet([[-8,-9],[-3,-7],[-3,-5],[-8,-7]],'#3a2e29');
+    facet([[8,-9],[3,-7],[3,-5],[8,-7]],'#3a2e29');
+    for (const x of [-9,0,9]) {
+      disc(x,16,4,4,'#153e49');
+      disc(x,15.5,2.7,2.7,'#66e8ec');
+      disc(x-.8,14.6,.8,.8,'#edffff');
+    }
+    return;
+  }
+
+  if (id === 1) {
+    plate(-11,17,9,8,'#62402e','#947254','#362822');
+    plate(2,17,9,8,'#62402e','#947254','#362822');
+    plate(-13,3,26,17,'#bc501f','#ed8a37','#71381f');
+    for (const side of [-1,1]) disc(side*14,11,5,4.4,'#69442e');
+    const shell = [[-14,-20],[-7,-26],[7,-26],[16,-20],[20,-10],[18,1],[11,8],[-10,8],[-19,0],[-20,-10]];
+    facet(shell,'#72341c');
+    facet([[-14,-19],[-7,-25],[7,-25],[16,-18],[18,-10],[16,0],[11,6],[-10,6],[-17,-1],[-18,-10]],'#f18a37');
+    facet([[-14,-19],[-7,-25],[7,-25],[12,-21],[5,-18],[-7,-19],[-16,-9],[-18,-10]],'#ffb55d');
+    facet([[16,-18],[18,-10],[16,0],[11,6],[3,6],[11,-1],[13,-14]],'#c95a24');
+    disc(0,-8,12,13,'#803b24');
+    disc(0,-7,9.6,10,'#e9b18b');
+    facet([[-7,-14],[-2,-16],[6,-14],[4,-9],[0,-12],[-3,-10]],'#553327');
+    eyes(3.7,-7);
+    disc(0,-2,2.3,1.25,'#a45643');
+    surface.fillStyle = '#f4c88f';
+    surface.fillRect(-.7,7,1.4,11);
+    return;
+  }
+
+  if (id === 2) {
+    facet([[-12,9],[-24,4],[-26,-4],[-21,0],[-12,1]],'#5d6977');
+    facet([[-24,4],[-26,-4],[-21,0],[-20,4]],'#e8e2d2');
+    disc(-4,8,15,10,'#3f4855');
+    disc(-7,6,11,7,'#697789');
+    disc(-13,9,4,4,'#343d4a');
+    disc(2,9,3.2,4.2,'#303847');
+    for (const x of [-13,-5,4,12]) {
+      disc(x,15,4.1,5.1,'#b0825a');
+      disc(x+1,17,3.8,3.4,'#e8e0d1');
+    }
+    facet([[-10,-10],[-8,-26],[0,-18],[4,-10]],'#343c4a');
+    facet([[6,-11],[15,-27],[19,-24],[20,-10]],'#343c4a');
+    facet([[-7,-22],[-1,-15],[-5,-12]],'#ae766a');
+    facet([[16,-22],[17,-13],[12,-15]],'#ae766a');
+    disc(5,-7,14,12,'#8995a5');
+    disc(-4,-7,6,6,'#424d61');
+    disc(13,-10,6,7,'#546174');
+    disc(2,-10,7,5,'#b0b9bd');
+    for (const x of [-1,11]) {
+      disc(x,-10,2.8,1.8,'#d6a16c');
+      disc(x,-6.1,1.9,2.5,'#261f23');
+    }
+    disc(7,2,10.4,6.8,'#e3ddcf');
+    disc(11,6,2.8,4.3,'#b96267');
+    disc(9,0,4.5,3.1,'#262a30');
+    return;
+  }
+
+  plate(-16,15,32,10,'#26374d','#52617a','#151d2b');
+  disc(0,11,22,14,'#795848');
+  plate(-19,3,38,16,'#e3ddcc','#fff4df','#9b9186');
   for (const side of [-1,1]) {
-    disc(side*(broad ? 5 : 4.5),-10,broad ? 4.8 : 3.4,4.6,'#fff7dc');
-    disc(side*(broad ? 5 : 4.5),-9.5,1.5,2.1,'#1c1e22');
+    disc(side*19,10,4.8,6.2,'#e1a681');
+    disc(side*15,-8,3.7,5,'#ca8b69');
   }
-  disc(0,-2,broad ? 5 : 3.5,2.2,'#7b463b');
-  if (index === 0) {
-    block(surface,-13,-24,26,8,hero.coat,'#9eb0c4','#1a2838',2);
-    surface.strokeStyle = '#8d4a3a';
-    surface.lineWidth = 1.5;
-    surface.beginPath();
-    surface.moveTo(-4,-6);
-    surface.lineTo(4,-1);
-    surface.stroke();
+  plate(-14,-20,28,23,'#dda281','#f5c5a1','#946148');
+  facet([[-15,-17],[-13,-24],[-3,-25],[7,-23],[13,-24],[16,-19],[14,-12],[10,-18],[-1,-18],[-8,-16]],'#69452f');
+  for (const side of [-1,1]) {
+    const x = side*6.1;
+    plate(x-5,-12,10,8,'#30343a','#4f5357','#232529');
+    disc(x,-8.2,3.7,2.65,'#f7e6cf');
+    disc(x+.2,-8.4,1.45,2,'#272329');
   }
-  if (broad) {
-    disc(0,2,9,5,hero.skin);
-    disc(0,1,4,1.4,'#7b463b');
-    disc(0,-19,13,4,'#72412f');
-    poly([[-4,5],[4,5],[2,10],[5,18],[-5,18],[-2,10]],'#596993');
+  surface.fillStyle = '#33383b';
+  surface.fillRect(-2,-9.5,4,1.9);
+  disc(0,-1.5,4.5,1.9,'#743f35');
+  disc(0,2,4.7,2.2,'#86523c');
+  facet([[-3,4],[3,4],[2.3,9],[5,16],[0,19],[-5,16],[-2.3,9]],'#3f679f');
+}
+
+function drawShot(b) {
+  const style = b.style || 'slug';
+  if (style === 'shell') {
+    glow(b.x, b.y, 14, b.color);
+    dot(b.x, b.y, 4.5, '#fff3d4');
+    return;
   }
+  if (style === 'pellet') {
+    line(b.x, b.y, b.x - b.dx * .008, b.y - b.dy * .008, b.color, 4);
+    return;
+  }
+  if (style === 'lance') {
+    line(b.x, b.y, b.x - b.dx * .05, b.y - b.dy * .05, '#f3ffd4', 1.5);
+    return;
+  }
+  if (style === 'spray') {
+    dot(b.x, b.y, 2.1, b.color);
+    return;
+  }
+  if (style === 'arc') {
+    glow(b.x, b.y, 9, '#9ad8ff77');
+    line(b.x, b.y, b.x - b.dx * .02, b.y - b.dy * .02, '#e7f7ff', 2);
+    return;
+  }
+  line(b.x, b.y, b.x - b.dx * .016, b.y - b.dy * .016, b.color, 3);
 }
 
 function draw() {
+  const cam = globalThis.DFOverhaul ? DFOverhaul.camera(run, W, H) : {x:0, y:0, w:W, h:H};
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+  if (run?.shake > 0.4 && !record.career?.reducedMotion) {
+    const mag = Math.min(7, run.shake);
+    ctx.translate((Math.random() - .5) * mag, (Math.random() - .5) * mag);
+    run.shake *= .84;
+  }
+  if (cam.w > W || cam.h > H) {
+    ctx.fillStyle = arena.floor || '#121416';
+    ctx.fillRect(0, 0, cam.w, cam.h);
+  }
   ctx.drawImage(scenery,0,0);
-  for (let x=24;x<W-20;x+=54) line(x,23,x,H-23,'#111a1724',2);
-  for (let y=24;y<H-20;y+=54) line(23,y,W-23,y,'#111a1724',2);
+  drawFieldGround();
+  if (!run?.visit) {
+    for (let x=24;x<W-20;x+=54) line(x,23,x,H-23,'#111a1724',2);
+    for (let y=24;y<H-20;y+=54) line(23,y,W-23,y,'#111a1724',2);
+  }
   for (const box of obstacles) {
     const {x,y,w,h} = box;
     line(x,y+h,x+w,y+h,'#111719',6);
@@ -2359,7 +3085,7 @@ function draw() {
     line(x+2,y+2,x+w-2,y+2,'#fce5b262',3);
   }
   const theme = arenas.indexOf(arena);
-  for (let i = 0; i < 54 && theme <= 2; i++) {
+  for (let i = 0; i < 54 && theme <= 2 && !run?.visit; i++) {
     const x = (i*173 + animation*(theme === 2 ? 29 : 105))%W;
     const y = (i*307 + animation*(theme === 2 ? 49 : 275))%H;
     if (theme === 2) dot(x,y,1.5,'#e2f6ff9c');
@@ -2389,12 +3115,7 @@ function draw() {
       if (drop.heal) line(drop.x,drop.y-3,drop.x,drop.y+3,'#283326',2);
     }
     run.enemies.forEach(drawEnemy);
-    for (const shot of run.acid) {
-      glow(shot.x,shot.y,shot.boss ? 34 : 26,shot.electric ? '#ffd86988' : shot.radial ? '#ee83c977' : shot.boss ? '#79caff7a' : '#a5e86064');
-      line(shot.x,shot.y,shot.x-shot.dx*.06,shot.y-shot.dy*.06,shot.boss ? '#92cfff' : '#9bcc59',3);
-      dot(shot.x,shot.y,5,shot.electric ? '#fff2a5' : shot.radial ? '#ffbfe4' : shot.boss ? '#e4f3ff' : '#d9fda5');
-    }
-    for (const b of run.bullets) line(b.x,b.y,b.x-b.dx*.022,b.y-b.dy*.022,b.color,2);
+    for (const b of run.bullets) drawShot(b);
     for (const pt of run.particles) {
       ctx.globalAlpha = clamp(pt.life*3,0,1);
       if (pt.casing) {
@@ -2429,7 +3150,8 @@ function draw() {
   const anchors = run ? (livingOps().length ? livingOps() : run.squad) : [{p}];
   const cx = anchors.reduce((sum, op) => sum + (op.p?.x ?? p.x), 0) / anchors.length;
   const cy = anchors.reduce((sum, op) => sum + (op.p?.y ?? p.y), 0) / anchors.length;
-  const night = ctx.createRadialGradient(cx,cy,55,cx,cy,Math.max(W,H)*.82);
+  const lightsOut = run?.flicker>0;
+  const night = ctx.createRadialGradient(cx,cy,55,cx,cy,Math.max(W,H)*(lightsOut ? .53 : .82));
   night.addColorStop(0,'#05070a00');
   night.addColorStop(.38, run?.route?.darkness ? '#040608d0' : '#04060888');
   night.addColorStop(1,'#020305f2');
@@ -2441,7 +3163,11 @@ function draw() {
     glow(lamp.x,lamp.y,58,arena.light);
     glow(lamp.x,lamp.y,18,'#ffe2a888');
   }
-  drawArenaAir();
+  if (run?.visit) drawVisitLandmark();
+  else {
+    drawArenaAir();
+    drawFieldSky();
+  }
   for (const op of operators) if (op.flash) {
     const body = op.p || p;
     glow(body.x,body.y,130,'#ff9c5266');
@@ -2510,6 +3236,21 @@ function draw() {
       ctx.fillStyle = '#6aa8c255';
       ctx.fillRect(0, run.wave % 2 ? 0 : H - 90, W, 90);
     }
+    for (const cue of run.combatCues || []) drawCombatCue(cue);
+    for (const enemy of run.enemies) drawAttackWarning(enemy);
+    for (const shot of run.acid) {
+      const tailX = shot.x-shot.dx*.048;
+      const tailY = shot.y-shot.dy*.048;
+      const color = shot.electric ? '#fff2a5' : shot.radial ? '#ffbfe4' : shot.boss ? '#b8e4ff' : '#dbf899';
+      line(shot.x,shot.y,tailX,tailY,'#111922',8);
+      line(shot.x,shot.y,tailX,tailY,color,4);
+      dot(shot.x,shot.y,8,'#111922');
+      dot(shot.x,shot.y,5.5,color);
+    }
+    if (touch.move || touch.fire !== null) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     if (touch.move) {
       ctx.strokeStyle = '#e8a23aaa';
       ctx.lineWidth = 3;
@@ -2527,13 +3268,25 @@ function draw() {
       ctx.arc(aim.x, aim.y, 28, 0, TAU);
       ctx.stroke();
     }
+    if (touch.move || touch.fire !== null) ctx.restore();
   }
+  if (mode === 'final-hit' && run?.finalThreat) {
+    const {x,y,r} = run.finalThreat;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffe1a6';
+    ctx.beginPath();
+    ctx.arc(x,y,r+8,0,TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
   paintBroadcast();
+  positionSpeech(cam);
+  positionVisitAction(cam);
 }
 
 function pause() {
   if (DFNet.role === 'guest') return;
-  if (mode === 'play') screen('pause','RELAY 09','Paused','Your run is on hold.','Resume');
+  if (mode === 'play') showPause();
   else if (mode === 'pause') screen('play');
 }
 
@@ -2564,23 +3317,43 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
   });
 }
 window.addEventListener('keydown', event => {
+  if (event.code==='Space' && mode==='play') combatSpaceHeld = true;
+  if (event.code==='Space' && combatSpaceHeld && mode!=='play') {
+    event.preventDefault();
+    return;
+  }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (DFNet.role === 'guest') {
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault();
     keys.add(event.code);
     return;
   }
+  if (mode==='final-hit' || mode==='biome-title') { event.preventDefault(); return; }
+  if (event.code==='Escape' && !document.querySelector('dialog[open]') && ['route','armory','pause','confirm','bunker','prep','debrief'].includes(mode)) {
+    event.preventDefault(); backFromMenu(); return;
+  }
+  if (mode==='dead' && event.code==='KeyR' && !event.repeat) { $('action').click(); return; }
+  if (mode==='reward' && event.code==='Enter' && !event.repeat && event.target===$('title')) {
+    event.preventDefault();
+    $('action').click();
+    return;
+  }
   if (event.code === 'KeyP' && !event.repeat) {
     pause();
     return;
   }
-  if ((mode === 'title' || mode === 'dead') && !event.repeat && /^[1-4]$/.test(event.key)) {
-    selectHero(Number(event.key)-1);
+  if (mode === 'title' && !event.repeat && /^[1-4]$/.test(event.key)) {
+    selectHero(rosterOrder[Number(event.key)-1]);
     return;
   }
-  if (mode === 'outpost' && !event.repeat && ['ArrowLeft','ArrowUp','ArrowRight'].includes(event.code)) {
+  if (mode === 'play' && run?.visit && !event.repeat && (event.code === 'KeyE' || event.code === 'KeyH')) {
     event.preventDefault();
-    $('routes').children[['ArrowLeft','ArrowUp','ArrowRight'].indexOf(event.code)]?.click();
+    interactVisit(run.squad[event.code === 'KeyH' ? 1 : 0]);
+    return;
+  }
+  if (mode === 'outpost' && !event.repeat && event.code === 'ArrowUp') {
+    event.preventDefault();
+    openRouteScreen();
     return;
   }
   if (mode === 'upgrade' && !event.repeat && /^[1-3]$/.test(event.key)) {
@@ -2592,40 +3365,79 @@ window.addEventListener('keydown', event => {
   keys.add(event.code);
   if (event.code === 'Space' && !event.repeat) shotQueued = true;
   if (event.code === 'KeyF' && !event.repeat) barrelQueued = true;
+  if (event.code === 'KeyQ' && !event.repeat) airdropQueued = true;
+  if (event.code === 'KeyT' && !event.repeat) overloadQueued = true;
   if (event.code === 'KeyY' && !event.repeat) barrelQueued2 = true;
-  if (!event.repeat && /^Digit[1-8]$/.test(event.code)) equipWeapon(weaponSlots[Number(event.code.at(-1))-1]);
+  if (!event.repeat && /^Digit[1-3]$/.test(event.code)) equipWeapon(run.loadout?.[gunRoles[Number(event.code.at(-1))-1]]);
   if (!event.repeat) {
     const item = Object.keys(consumables).find(key=>consumables[key].key === event.code);
     if (item) useItem(item);
   }
-  if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !event.repeat) dodge();
+  if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !event.repeat) dodgeQueued = true;
 });
-window.addEventListener('keyup', event => keys.delete(event.code));
-window.addEventListener('blur', () => { if (mode === 'play' && DFNet.role !== 'guest') pause(); });
-function selectHero(index) {
-  selectedHero = index;
-  for (const [i,button] of [...$('roster').querySelectorAll('button')].entries()) {
-    button.setAttribute('aria-pressed', String(index === i));
+window.addEventListener('keyup', event => {
+  if (event.code==='Space' && combatSpaceHeld) {
+    combatSpaceHeld = false;
+    event.preventDefault();
   }
+  keys.delete(event.code);
+});
+window.addEventListener('blur', () => { if (mode === 'play' && DFNet.role !== 'guest') pause(); });
+const rosterButtons = [...$('roster').querySelectorAll('button')];
+
+function selectHero(id) {
+  selectedHero = id;
+  selectCareer(id);
+  refreshRoster();
 }
-for (const [i,button] of [...$('roster').querySelectorAll('button')].entries()) {
+
+for (const button of rosterButtons) {
   button.onclick = () => {
-    selectHero(i);
+    selectHero(Number(button.dataset.hero));
     $('action').focus({preventScroll:true});
   };
-  const portrait = button.querySelector('canvas');
-  const surface = portrait.getContext('2d');
-  surface.translate(28,30);
-  paintHero(surface,i);
 }
 $('action').onclick = () => {
   if (DFNet.role === 'guest') return;
-  if (mode === 'pause') pause();
-  else if (mode === 'reward') equipReward();
-  else begin();
+  if (mode==='title') requestDeploy();
+  else if (mode==='prep') begin();
+  else if (mode==='bunker') checkpointFor() ? resumeOperator() : showPrep();
+  else if (mode==='pause') pause();
+  else if (mode==='confirm') cancelConfirm();
+  else if (mode==='armory') exitArmory();
+  else if (mode==='reward') equipReward();
+  else if (mode==='biome-clear') continuePastGatekeeper();
+  else if (mode==='dead') {
+    if (lastDebrief.daily) startDaily(lastDebrief.seed);
+    else if (lastDebrief.firstDeath) showBunker(true);
+    else begin();
+  } else if (mode==='debrief') {
+    if (lastDebrief.daily) openRecords(true);
+    else showBunker(true);
+  } else if (mode==='victory') begin();
 };
+if (globalThis.DFOverhaul) DFOverhaul.boot(record, {
+  openBunker: () => showBunker(),
+  continueRun: resumeOperator,
+  daily: () => startDaily(),
+  melee() { const op = run?.squad?.[0]; if (op && globalThis.DFOverhaul) DFOverhaul.swing(run, op, run.enemies); },
+  overload() {
+    if (mode!=='play' || DFNet.role==='guest') return;
+    DFOverhaul.overload(run);
+    canvas.focus({preventScroll:true});
+    updateHud();
+  }
+});
+bindFirstSession();
 $('pause').onclick = pause;
-$('recordButton').onclick = openRecords;
+$('openRoutes').onclick = openRouteScreen;
+$('backToOutpost').onclick = closeRouteScreen;
+$('visitAction').onclick = () => {
+  if (DFNet.role === 'guest') DFNet.send({t:'input',interact:true});
+  else interactVisit(run?.squad?.[0]);
+  if (mode === 'play') canvas.focus({preventScroll:true});
+};
+$('recordButton').onclick = () => openRecords(false);
 for (const button of $('shopTabs').children) button.onclick = () => {
   $('shopTabs').dataset.filter = button.dataset.filter;
   renderShop();
@@ -2638,8 +3450,6 @@ for (const key of Object.keys(consumables)) {
 }
 $('touchReload').onclick = () => { const op = run?.squad?.[0]; if (op) op.intent = {...(op.intent||blankIntent()), reload:true, reloadEdge:true}; reload(); };
 $('touchDodge').onclick = () => dodge();
-$('touchThrow').onclick = () => throwSecondary();
-$('touchCycle').onclick = () => cycleThrowable();
 $('touchBarrel').onclick = () => { barrelQueued = true; };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
 globalThis.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
@@ -2656,6 +3466,7 @@ $('sound').onclick = async () => {
   }
   $('sound').textContent = sound ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed',String(sound));
+  syncMenuMusic();
   tone(280,400,.1,.04);
 };
 function careerLine() {
@@ -2666,10 +3477,11 @@ function careerLine() {
 $('records').textContent = careerLine();
 
 function publishShell() {
-  if (DFNet.role !== 'host' || !run) return;
+  if (DFNet.role !== 'host' || !run || run.daily) return;
   DFNet.send({
     t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
-    owned:[...run.owned], mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
+    owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
+    visit:run.visit,
     squad:run.squad.map(op => ({
       slot:op.slot, hero:op.hero, x:op.p.x, y:op.p.y, hp:op.p.hp, max:op.p.max,
       speed:op.p.speed, angle:op.p.angle, ammo:op.ammo, dead:op.dead, down:op.down
@@ -2678,14 +3490,14 @@ function publishShell() {
 }
 
 function publishMotion() {
-  if (DFNet.role !== 'host' || mode !== 'play' || !run) return;
+  if (DFNet.role !== 'host' || mode !== 'play' || !run || run.daily) return;
   const now = performance.now();
   if (now - DFNet.lastSnap < 40) return;
   DFNet.lastSnap = now;
   DFNet.send({
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
-    left:run.left, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
-    dialogue:run.dialogueTime > 0 ? `${heroes[run.hero].name}: “${run.dialogue}”` : '',
+    left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
+    dialogue:run.dialogueTime > 0 ? run.dialogue : '', dialogueSpeaker:run.dialogueSpeaker, visit:run.visit,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
       ammo:op.ammo, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
@@ -2693,13 +3505,16 @@ function publishMotion() {
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
-      elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null
+      attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery,
+      elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
+      holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
     })),
-    bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color})),
+    combatCues:run.combatCues || [],
+    bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug'})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
     drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal, power:drop.power || null})),
     barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent})),
-    hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || []}
+    hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || [], pits:run.pits || [], bolt:run.bolt || null, weather:run.weather || 'clear'}
   });
 }
 
@@ -2717,13 +3532,13 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    hero:msg.hero, weapon:msg.weapon, owned:new Set(msg.owned),
+    hero:msg.hero, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
     thrown:[], zones:[], throwDelay:0, dialogue:'', dialogueTime:0, perkNotice:'', perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
-    squad, p:squad[0].p, wave:msg.wave, sector:msg.sector, region,
+    squad, p:squad[0].p, wave:msg.wave, sector:msg.sector, region, visit:msg.visit || null,
     kills:0, score:0, streak:0, streakTime:0, powers:squad[0].powers,
     enemies:[], bullets:[], acid:[], target:null, particles:[], drops:[],
     ammo:squad[0].ammo, mag:msg.mag, reserve:msg.reserve, damage:msg.damage,
@@ -2731,8 +3546,10 @@ function ghostFromShell(msg) {
     flash:0, spawn:0, left:0, elapsed:0, glide:{x:0,y:0}
   };
   run.rng = makeRng(run.seed);
-  obstacles = makeCover(arena, run.seed+run.wave*19013, run.sector);
+  if (!run.loadout) setLoadout(run);
+  obstacles = buildWaveCover();
   buildYard();
+  renderLoadout();
   screen('play');
   updateHud();
 }
@@ -2751,7 +3568,15 @@ function applyMotion(msg) {
   run.weapon = msg.weapon;
   run.reserve = msg.reserve;
   run.left = msg.left;
+  run.armor = msg.armor ?? run.armor;
+  run.unsecuredCount = msg.unsecuredCount ?? 0;
   run.streak = msg.streak;
+  run.elapsed = msg.elapsed ?? run.elapsed;
+  run.roomStartedAt = msg.roomStartedAt ?? run.roomStartedAt;
+  run.meter = msg.meter;
+  run.overload = msg.overload;
+  run.overloadTime = msg.overloadTime;
+  run.visit = msg.visit || null;
   if (msg.score != null) run.score = msg.score;
   if (msg.cleared != null) run.cleared = msg.cleared;
   run.enemies = msg.enemies.map(enemy => ({...enemyStats[enemy.type], ...enemy}));
@@ -2760,15 +3585,19 @@ function applyMotion(msg) {
     run.jam = msg.hazard.jam || 0;
     run.surgeIn = msg.hazard.surge;
     run.iceCracks = msg.hazard.cracks || [];
+    run.pits = msg.hazard.pits || [];
+    run.bolt = msg.hazard.bolt || null;
+    run.weather = msg.hazard.weather || 'clear';
   }
+  run.combatCues = msg.combatCues || [];
   run.bullets = msg.bullets;
   run.acid = msg.acid;
   run.drops = msg.drops.map(drop => ({...drop, ttl:8}));
   run.barrels = msg.barrels.map(barrel => ({...barrel, r:15}));
-  if (msg.dialogue) {
-    run.dialogueTime = .4;
-    $('dialogue').textContent = msg.dialogue;
-  }
+  run.dialogue = msg.dialogue || '';
+  run.dialogueTime = msg.dialogue ? .4 : 0;
+  run.dialogueSpeaker = msg.dialogueSpeaker;
+  positionSpeech(DFOverhaul.camera(run,W,H));
   updateHud();
 }
 
@@ -2783,13 +3612,16 @@ function publishGuestInput() {
     fire:keys.has('Space'),
     reload:keys.has('KeyR'),
     dodge:keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    barrel:keys.has('KeyF')
+    barrel:keys.has('KeyF'),
+    interact:keys.has('KeyE')
   });
 }
 
 function showLinked(label, detail, dead = false) {
   mode = dead ? 'dead' : 'linked';
   $('overlay').hidden = false;
+  $('speech').hidden = true;
+  $('visitAction').hidden = true;
   $('panel').classList.add('compact');
   $('eyebrow').textContent = label || 'LINKED';
   $('title').textContent = dead ? 'Signal lost' : 'Hold';
@@ -2803,14 +3635,19 @@ function showLinked(label, detail, dead = false) {
   $('relicPick').hidden = true;
   $('hud').hidden = !run || dead;
   $('loadout').hidden = true;
+  document.body.classList.remove('combat-layout');
 }
 
 function setPlayMode(next) {
   if (DFNet.role === 'guest') return;
   playMode = next;
+  $('action').textContent = next==='solo' ? 'Play Solo' : next==='duo' ? 'Play local duo' :
+    next==='link' ? 'Start linked run' : 'Waiting on host';
+  $('action').disabled = next==='join';
   for (const button of $('squadPick').querySelectorAll('[data-play]')) {
     button.setAttribute('aria-pressed', String(button.dataset.play === next));
   }
+  if (mode==='title') refreshRoster();
   $('linkRow').hidden = next !== 'link' && next !== 'join';
   $('joinForm').hidden = next !== 'join';
   $('duoHint').hidden = next !== 'duo';
@@ -2837,6 +3674,7 @@ DFNet.onInput = msg => {
   guestInput.barrel = !!msg.barrel;
   guestInput.reloadHeld = !!msg.reload;
   guestInput.dodgeHeld = !!msg.dodge;
+  if (msg.interact && run.visit) guestInput.interact = true;
 };
 DFNet.onShell = ghostFromShell;
 DFNet.onMotion = applyMotion;
@@ -2845,7 +3683,7 @@ DFNet.onPhase = msg => {
     if (run && mode !== 'play') screen('play');
     return;
   }
-  showLinked(msg.label, msg.detail, msg.mode === 'dead');
+  showLinked(msg.label, msg.detail, msg.mode === 'dead' || msg.mode === 'debrief');
 };
 for (const button of $('squadPick').querySelectorAll('[data-play]')) {
   button.onclick = () => setPlayMode(button.dataset.play);
@@ -2875,6 +3713,7 @@ globalThis.DFSim = {
 };
 
 mountCareerControls();
+if (!globalThis.DF_HEADLESS) refreshRoster();
 const boot = new URLSearchParams(location.search);
 if (boot.has('autostart')) {
   if (DF.styles.some(style => style.id === boot.get('style'))) {
@@ -2885,14 +3724,26 @@ if (boot.has('autostart')) {
   begin();
 }
 
+let tickBank = 0;
 function frame(time) {
-  const dt = Math.min((time-lastTime)/1000,.034);
+  const frameDt = Math.min((time-lastTime)/1000,.25);
   lastTime = time;
-  animation += dt;
+  if (mode !== 'final-hit') animation += frameDt;
+  if (document.hidden) { requestAnimationFrame(frame); return; }
+  if (!globalThis.DF_HEADLESS) readMenuPad();
   if (DFNet.role === 'guest') publishGuestInput();
-  else if (mode === 'play') step(dt);
+  else if (mode === 'play') {
+    tickBank = Math.min(tickBank + frameDt, 4 / 60);
+    const stepDt = 1 / 60;
+    let ticks = 0;
+    while (tickBank >= stepDt && ticks < 4) {
+      step(stepDt);
+      tickBank -= stepDt;
+      ticks++;
+    }
+  }
   if (DFNet.role === 'host') publishMotion();
-  draw();
+  if (mode !== 'route') draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

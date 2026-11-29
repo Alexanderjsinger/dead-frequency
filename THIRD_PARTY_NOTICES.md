@@ -33,3 +33,7 @@ Not copied or adapted. No skill files are in this repo. The ideas we use are dra
 
 ## Do not install as a skill
 Broad, general-purpose game skills (like the one above) trigger on nearly every task and pull in framework, ECS or genre-template advice that conflicts with this project's architecture. Borrow specific ideas through a ticket instead.
+
+## Operator portraits
+
+The Trainer, Hood, Mack, and Toast portraits use the character sheet supplied by the game owner for this update. The sheet carries the KIRA and Studio Kodama marks. The game also includes original canvas sprites drawn from that reference.

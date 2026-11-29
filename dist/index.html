@@ -7,60 +7,61 @@
 <meta name="description" content="A wave-based zombie roguelite. Drop in solo, with a partner at the same keyboard, or over a frequency link.">
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=kit5">
-<script src="data/waves.js?v=kit5" defer></script>
-<script src="data/armory.js?v=kit5" defer></script>
-<script src="field-systems.js?v=kit5" defer></script>
-<script src="terrain.js?v=kit5" defer></script>
-<script src="progression.js?v=kit5" defer></script>
-<script src="net.js?v=kit5" defer></script>
-<script src="game.js?v=kit5" defer></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=jungle-ux-rc2">
+<script src="data/waves.js?v=jungle-ux-rc2" defer></script>
+<script src="data/armory.js?v=jungle-ux-rc2" defer></script>
+<script src="data/rooms.js?v=jungle-ux-rc2" defer></script>
+<script src="overhaul.js?v=jungle-ux-rc2" defer></script>
+<script src="field-systems.js?v=jungle-ux-rc2" defer></script>
+<script src="terrain.js?v=jungle-ux-rc2" defer></script>
+<script src="progression.js?v=jungle-ux-rc2" defer></script>
+<script src="net.js?v=jungle-ux-rc2" defer></script>
+<script src="session-store.js?v=jungle-ux-rc2" defer></script>
+<script src="first-session.js?v=jungle-ux-rc2" defer></script>
+<script src="game.js?v=jungle-ux-rc2" defer></script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
 </head>
-<body>
-<main class="shell">
+<body class="menu-layout">
+<main class="shell" id="gameShell">
 <header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="false">Sound off</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
-<section class="stage" aria-label="Survival arena">
 <div class="hud" id="hud" aria-label="Combat status" hidden>
   <div class="hud-vitals">
-    <div class="coin" id="credits">0</div>
-    <div class="bars">
-      <div class="bar heart"><span class="icon" aria-hidden="true">♥</span><progress id="hp" aria-label="Health"></progress></div>
-      <div class="bar stamina"><span class="icon" aria-hidden="true">»</span><progress id="mobilityBar" aria-label="Dodge" max="1" value="1"></progress></div>
-    </div>
-    <span id="health"></span>
-    <small id="xpStatus"></small>
+    <div class="health-readout"><span aria-hidden="true">♥</span><strong id="health"></strong><small id="armorStatus"></small></div>
+    <progress id="hp" aria-label="Health"></progress>
     <small id="partner"></small>
-    <small id="powers"></small>
   </div>
   <div class="hud-wave">
-    <strong id="score">0</strong>
-    <div id="combo"></div>
-    <span>WAVE <strong id="wave"></strong> <span id="map"></span></span>
-    <small id="regionRange"></small>
-    <small id="remaining"></small>
-    <small id="guest"></small>
-    <small id="streak"></small>
+    <div class="wave-readout">Wave <strong id="wave"></strong><span id="map"></span></div>
+    <div class="wave-details"><small id="remaining"></small><small id="unsecured" hidden></small></div>
+    <small id="combatPrompt"></small>
+    <div id="alert" class="alert" hidden></div>
     <div id="boss" class="boss" hidden><span id="bossName"></span><progress id="bossHealth" aria-label="Boss health"></progress></div>
   </div>
   <div class="hud-ammo">
     <span id="weapon">Service pistol</span>
     <strong id="ammo"></strong>
     <small id="status"></small>
-    <small id="mobility"></small>
   </div>
 </div>
+<section class="stage" aria-label="Survival arena">
 <canvas id="arena" tabindex="-1" width="1120" height="640" aria-label="Top-down combat arena"></canvas>
 <div class="overlay" id="overlay">
 <section class="panel" id="panel" aria-labelledby="title">
 <p class="eyebrow" id="eyebrow">JUNGLE / WAVES 1–5</p>
-<h1 id="title">DEAD<br><em>FREQUENCY</em></h1>
-<p class="description" id="description">The relay went dark. Something answered.<br>Pick a broadcast, then drop in solo, beside a partner on this keyboard, or over a four-character link.</p>
+<h1 id="title" tabindex="-1">DEAD<br><em>FREQUENCY</em></h1>
+<p class="description" id="description">The relay went dark. Something answered.</p>
 <div id="roster" class="roster" role="group" aria-label="Choose a character">
-<button type="button" aria-keyshortcuts="1" aria-pressed="true"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>1</kbd> Harrow</span></button>
-<button type="button" aria-keyshortcuts="2" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>2</kbd> Vesper</span></button>
-<button type="button" aria-keyshortcuts="3" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>3</kbd> Nox</span></button>
-<button type="button" aria-keyshortcuts="4" aria-pressed="false"><canvas width="56" height="56" aria-hidden="true"></canvas><span><kbd>4</kbd> Mack</span></button>
+<button type="button" data-hero="0" aria-keyshortcuts="1" aria-pressed="true"><span class="roster-portrait trainer" aria-hidden="true"></span><span><kbd aria-hidden="true">1</kbd> Trainer</span><small class="operator-progress"></small></button>
+<button type="button" data-hero="1" aria-keyshortcuts="2" aria-pressed="false"><span class="roster-portrait hood" aria-hidden="true"></span><span><kbd aria-hidden="true">2</kbd> Hood</span><small class="operator-progress"></small></button>
+<button type="button" data-hero="3" aria-keyshortcuts="3" aria-pressed="false"><span class="roster-portrait mack" aria-hidden="true"></span><span><kbd aria-hidden="true">3</kbd> Mack</span><small class="operator-progress"></small></button>
+<button type="button" data-hero="2" aria-keyshortcuts="4" aria-pressed="false"><span class="roster-portrait toast" aria-hidden="true"></span><span><kbd aria-hidden="true">4</kbd> Toast</span><small class="operator-progress"></small></button>
 </div>
+<button class="primary" id="action" autofocus>Play Solo</button>
+<details id="dropOptions"><summary>Co-op &amp; broadcast styles</summary>
+<p id="duoHint" hidden>Player two moves with IJKL and fires with U.</p>
 <div id="squadPick" class="picker" role="group" aria-label="How you drop in">
   <button type="button" data-play="solo" aria-pressed="true">Solo</button>
   <button type="button" data-play="duo">Local duo</button>
@@ -73,37 +74,93 @@
 </div>
 <div id="stylePick" class="picker styles" role="group" aria-label="Broadcast style"></div>
 <div id="relicPick" class="picker relics" role="group" aria-label="Relic" hidden></div>
-<button class="primary" id="action" autofocus>Begin run <span aria-hidden="true">↵</span></button>
+</details>
 <div id="choices" class="choices" hidden></div>
-<div id="intermission" hidden>
-<div class="wallet" aria-label="Credits">
-  <div><span>Available credits</span><strong id="balance"></strong></div>
-  <div><span>Spent this stop</span><strong id="spent"></strong></div>
-  <div><span>Spent this run</span><strong id="totalSpent"></strong></div>
+<div id="pauseTools" class="pause-tools" hidden>
+  <dl id="pauseMetrics" class="metrics"></dl>
+  <details id="fieldGuide">
+    <summary>Field guide & controls</summary>
+    <div class="guide-grid">
+      <section><h2>Move and fight</h2><p><kbd>WASD</kbd> / arrows move · <kbd>Space</kbd> fire · <kbd>R</kbd> reload · <kbd>Shift</kbd> dodge · <kbd>V</kbd> melee · <kbd>F</kbd> target a barrel.</p>
+      <p><kbd>1</kbd>–<kbd>3</kbd> weapons · <kbd>E</kbd> cycle throwables · <kbd>G</kbd> throw · <kbd>Z</kbd>/<kbd>X</kbd>/<kbd>C</kbd> use supplies.</p>
+      <p>Touch uses a left stick to move and a right stick to aim and fire. In local duo, player two moves with <kbd>IJKL</kbd> and fires with <kbd>U</kbd>.</p></section>
+      <section><h2><kbd>T</kbd> Overload</h2><p id="overloadHelp"></p></section>
+      <section><h2><kbd>Q</kbd> Airdrop</h2><p>Tap Q during combat to pay for the next affordable support drop. It lands near you after a short delay. The planned code-entry screen is still open.</p><p id="airdropHelp"></p></section>
+    </div>
+  </details>
 </div>
-<p id="routeHeading" class="route-heading"></p>
-<div class="routes" id="routes" role="group" aria-label="Choose your route"></div>
+<p id="prepLoadout" class="loadout-preview" hidden></p>
+<section id="debriefPanel" hidden>
+  <dl id="debriefStats" class="metrics"></dl>
+  <div id="ledger" class="ledger">
+    <section><h2>✓ Kept</h2><p id="kept"></p></section>
+    <section><h2>× Run ended</h2><p id="lost"></p></section>
+  </div>
+</section>
+<div id="secondaryActions" class="session-actions" hidden>
+  <button type="button" id="newRun" hidden>New run</button>
+  <button type="button" id="quitRun" hidden>Quit run</button>
+  <button type="button" id="confirmEnd" hidden>Quit run</button>
+  <button type="button" id="showDebrief" hidden>Debrief</button>
+  <button type="button" id="extractRun" hidden>Extract</button>
+  <button type="button" id="returnTitle" hidden>Title</button>
+</div>
+<div id="intermission" hidden>
+<section id="stationResults" class="station-band">
+  <h2>Last room</h2><p id="roomReceipt"></p><dl id="roomMetrics" class="metrics"></dl>
+</section>
+<section class="station-band">
+  <h2>Status</h2><dl id="stationStatus" class="metrics"></dl><small id="stationOwned"></small>
+</section>
+<section class="station-band">
+  <h2>Loadout</h2><p id="outpostSlots" class="slot-rule"></p>
+</section>
+<p id="bunkerSpotlight" class="shop-status" hidden></p>
+<div class="shop-tabs" id="bunkerTabs" role="group" aria-label="Bunker categories" hidden>
+  <button data-category="guns">Guns</button><button data-category="blades">Blades</button>
+  <button data-category="vitals">Vitals</button><button data-category="cards">Cards</button>
+</div>
+<button type="button" id="bandOffer" hidden></button>
 <div class="shop-tabs" id="shopTabs" role="group" aria-label="Shop categories">
+  <button type="button" data-filter="kit">Field kit</button>
   <button type="button" data-filter="weapons">Firearms</button>
   <button type="button" data-filter="throwables">Throwables</button>
   <button type="button" data-filter="supplies">Supplies</button>
   <button type="button" data-filter="heavy">Heavy weapons</button>
 </div>
 <div class="shop" id="shop" role="group" aria-label="Outpost shop"></div>
-<p class="shop-status" id="shopStatus" role="status"></p><small id="outpostBark"></small>
+<p class="shop-status" id="shopStatus" role="status"></p>
+<div id="stationActions" class="session-actions">
+  <button type="button" id="openArmory">Armory</button>
+  <button class="primary" id="openRoutes" type="button" aria-keyshortcuts="ArrowUp">Follow the frequency <span aria-hidden="true">↑</span></button>
+</div>
 </div>
 <div class="records" id="records"></div>
 </section>
 </div>
+<button type="button" id="visitAction" class="visit-action" aria-keyshortcuts="E" hidden></button>
+<div id="speech" class="speech" role="status" aria-live="polite" hidden><span id="speechText"></span></div>
+</section>
 <div id="loadout" class="loadout" aria-label="Combat loadout" hidden>
   <div id="belt" role="group" aria-label="Weapon slots"></div>
-  <div role="group" aria-label="Secondary weapons"><button id="secondaryCycle" aria-keyshortcuts="E">E Select throwable</button><button id="secondaryThrow" aria-keyshortcuts="G">G Throw</button></div>
-  <div role="group" aria-label="Consumables"><button id="itemz" aria-keyshortcuts="Z">Z Medkit</button><button id="itemx" aria-keyshortcuts="X">X Armor</button><button id="itemc" aria-keyshortcuts="C">C Ammo pack</button></div>
+  <div id="secondaryControls" role="group" aria-label="Secondary weapons" hidden>
+    <button id="secondaryCycle" aria-keyshortcuts="E"></button><button id="secondaryThrow" aria-keyshortcuts="G">Throw <kbd>G</kbd></button>
+  </div>
+  <div id="combatSupplies" role="group" aria-label="Consumables" hidden>
+    <button id="itemz" aria-keyshortcuts="Z"></button><button id="itemx" aria-keyshortcuts="X"></button><button id="itemc" aria-keyshortcuts="C"></button>
+  </div>
+  <small id="powers" class="field-status"></small>
+  <small id="airdropNotice" class="field-status" role="status"></small>
+  <button id="touchOverload" type="button" class="overload-ready" aria-keyshortcuts="T" hidden></button>
 </div>
-<div id="radio" class="radio" hidden><span id="dialogue"></span></div>
-</section>
-<footer class="controls" aria-label="Game controls"><span><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</span><span><kbd>Space</kbd> Fire</span><span><kbd>R</kbd> Reload</span><span><kbd>Shift</kbd> Dodge</span><span><kbd>P</kbd> Pause</span><span><kbd>F</kbd> Barrel</span><span><kbd>1–8</kbd> Weapon</span><span><kbd>E</kbd> Throwable</span><span><kbd>G</kbd> Throw</span><span id="duoHint" hidden>Partner <kbd>IJKL</kbd> move · <kbd>U</kbd> fire · <kbd>O</kbd> reload · <kbd>;</kbd> dodge · <kbd>Y</kbd> barrel. A link partner uses the same keys as you.</span></footer>
-<div class="touch" aria-label="Touch controls"><span>Left stick moves · Right stick aims and fires</span><button id="touchReload">Reload</button><button id="touchDodge">Dodge</button><button id="touchThrow">Throw</button><button id="touchCycle">Cycle</button><button id="touchBarrel">Barrel</button></div>
+<div class="touch combat-touch" aria-label="Touch controls">
+  <button id="touchReload">Reload</button><button id="touchDodge">Dodge</button>
+  <button id="touchMelee" data-teach="3">Melee</button><button id="touchBarrel" data-teach="6">Barrel</button>
+</div>
+<dialog id="offerDialog" aria-labelledby="offerTitle">
+  <h2 id="offerTitle"></h2><p id="offerDetail"></p>
+  <div class="session-actions"><button type="button" id="cancelOffer">Back</button><button type="button" id="confirmOffer" class="primary">Confirm</button></div>
+</dialog>
 <dialog id="recordsDialog" aria-labelledby="recordsHeading">
   <header><div><h2 id="recordsHeading">Local leaderboard</h2><p>Top 10 completed runs on this browser.</p></div><button id="closeRecords" type="button">Close</button></header>
   <p id="scoreEmpty">Finish a run to record your first score.</p>
@@ -113,5 +170,17 @@
   <section><h3>Weapon mastery</h3><ul id="masteryList"></ul></section>
 </dialog>
 </main>
+<section id="routeScreen" class="route-screen" aria-labelledby="routeRegion" hidden>
+  <header class="route-header">
+    <button id="backToOutpost" type="button" aria-keyshortcuts="Escape">← Outpost</button>
+    <span id="routeWave"></span>
+    <h1 id="routeRegion"></h1>
+  </header>
+  <div id="routeGraph" class="route-graph" role="group" aria-label="Available route icons"></div>
+  <footer class="route-preview">
+    <div role="status" aria-live="polite" aria-atomic="true"><strong id="routeName"></strong><p id="routeDetail"></p></div>
+    <small id="routeHint"></small>
+  </footer>
+</section>
 </body>
 </html>

@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-Open the printed address. The default port is 8741.
+Open the printed address. The default port is 8741. Choose **Play Solo** to enter the Jungle, or open **Co-op & broadcast styles** for the other drop-in modes. See [PLAYTEST.md](PLAYTEST.md) for the first-session release checks.
 
 ### Controls
 
@@ -28,7 +28,11 @@ Open the printed address. The default port is 8741.
 | Barrel | F | Y | F |
 | Pause | P | — | — |
 
-`1`–`8` switch weapons. `E` cycles throwables, `G` throws. `Z`, `X`, and `C` use the medkit, armor, and ammo. The medkit goes to whoever is hurt worse. The host handles the outpost and upgrades.
+`1`–`3` select the sidearm, primary, or heavy slot. `V` swings your melee weapon. `E` cycles throwables, `G` throws. `Z`, `X`, and `C` use the medkit, armor, and ammo. The medkit goes to whoever is hurt worse. The host handles the outpost and upgrades. In safe rooms, press `E` beside the cache or trader, or tap the interaction. Local player two can interact with `H`.
+
+## Routes
+
+Open the map from the outpost. Choose a route icon once to preview the encounter and payoff, then choose that icon again to enter. With a keyboard, use the arrow keys and Enter. Escape brings you back to the outpost. Merchant and Treasure are safe rooms with a trader or a cache to interact with.
 
 ## Broadcasts, contracts, relics
 

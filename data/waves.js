@@ -96,7 +96,7 @@ W({wave:2, act:1, budget:18, maxAlive:10, interval:.5, edges:2, mix:{drifter:3, 
 W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3, runner:2, sprinter:2}, intro:'sprinter'}),
 W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3, runner:2, sprinter:1, spitter:2}, intro:'spitter'}),
 W({wave:5, act:1, budget:22, maxAlive:12, interval:.42, edges:3, mix:{drifter:3, runner:2, spitter:1},
-boss:{type:'gatekeeper', hpMult:1.7, arriveAt:.4, reward:'weapon'}}),
+boss:{type:'gatekeeper', chargeRecovery:.54, hpMult:1.7, arriveAt:.4, reward:'weapon'}}),
 
 // Act 2: Harbor. Shields and charges. Specials begin.
 W({wave:6, act:2, budget:38, maxAlive:15, interval:.4, edges:3, mix:{drifter:3, runner:2, guard:2}, intro:'guard'}),

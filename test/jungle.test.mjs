@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import {createRun} from '../sim/headless.mjs';
+
+test('Jungle routes always offer Wild Wave and a safer alternative after wave three', () => {
+  const {DFOverhaul:overhaul} = createRun(48291);
+  let restricted = 0;
+  for (let seed=1; seed<=200; seed++) {
+    const map = overhaul.buildMap(seed,1);
+    for (const [floor,nodes] of map.floors.entries()) {
+      for (const node of nodes) {
+        const targets = node.links.map(id => overhaul.mapNode(map,id));
+        assert(targets.every(target => target?.floor === floor + 1));
+        if (floor < 4) assert(targets.length > 0);
+        if (floor === 1 && targets.length === 1) restricted++;
+        if (floor !== 2) continue;
+        assert.equal(targets.length,2);
+        assert(targets.some(target => target.type === 'wild'));
+        assert(targets.some(target => ['treasure','merchant'].includes(target.type)));
+        const run = {wave:3,mapPath:[node.id],loadout:{primary:'Rivet SMG'}};
+        const wild = targets.find(target => target.type === 'wild');
+        assert.match(overhaul.routePreview(run,wild),/Warden.*Scout rifle.*replaces Rivet SMG/);
+        overhaul.takeNode(run,wild,route => {
+          assert.deepEqual(Array.from(route.extra),['warden']);
+          assert.equal(route.clearReward,'Scout rifle');
+        });
+      }
+    }
+  }
+  assert(restricted > 0);
+});
+
+test('all authored Jungle rooms keep their operator and entry lanes clear', () => {
+  const sandbox = createRun(48291);
+  const {DFSim:sim} = sandbox;
+  for (let wave=1; wave<=5; wave++) {
+    assert.equal(sim.run.wave,wave);
+    assert.equal(vm.runInContext(`{
+      const room = jungleRoom();
+      const [x,y] = room.start;
+      DFOverhaul.bounds(run,W,H).w === W &&
+      !obstacles.some(box => overlaps(x-40,y,20,box) || overlaps(x+40,y,20,box)) &&
+      room.entries.every(([x,y]) => !obstacles.some(box => overlaps(x,y,46,box)));
+    }`,sandbox),true);
+    sim.nextWave(0);
+  }
+  assert.equal(sim.run.region.name,'Harbor');
+  assert.equal(vm.runInContext('DFOverhaul.bounds(run,W,H).w',sandbox),2240);
+});
+
+test('a dodge cue requires an actual attack stopped by dodge protection', () => {
+  const sandbox = createRun(48291);
+  const kinds = () => Array.from(sandbox.DFSim.run.combatCues, cue => cue.kind);
+  vm.runInContext('dodge()',sandbox);
+  assert.deepEqual(kinds(),[]);
+  vm.runInContext("damagePlayer(20, run.squad[0], 'Spitter acid bolt')",sandbox);
+  assert.deepEqual(kinds(),['dodge']);
+  vm.runInContext("damagePlayer(20, run.squad[0], 'Spitter acid bolt')",sandbox);
+  assert.deepEqual(kinds(),['dodge']);
+  assert.equal(sandbox.DFSim.run.p.hp,100);
+});
+
+test('the Wild Wave rifle grant survives a checkpoint and cannot grant ammo twice', () => {
+  const sandbox = createRun(48291,{wave:4});
+  const codes = sandbox.DFSim;
+  codes.run.route.clearReward = 'Scout rifle';
+  codes.run.owned.add('Rivet SMG');
+  codes.run.loadout.primary = 'Rivet SMG';
+  vm.runInContext('finishWave()',sandbox);
+  assert.equal(codes.run.loadout.primary,'Scout rifle');
+  assert.equal(codes.run.jungleRifleAwarded,true);
+  assert.equal(vm.runInContext("record.career.armory.owned.includes('Scout rifle')",sandbox),false);
+  const before = codes.run.reserve;
+  vm.runInContext(`
+    DF_HEADLESS = false;
+    DFOverhaul.saveCheckpoint(run,record);
+    const saved = DFOverhaul.peekCheckpoint();
+    run = DFOverhaul.restore(saved,makeOperator,W);
+    setLoadout(run,saved.loadout);
+    DF_HEADLESS = true;
+    finishWave();
+  `,sandbox);
+  assert.equal(codes.run.reserve,before);
+  assert.equal(codes.run.loadout.primary,'Scout rifle');
+});
+
+test('Treasure is a safe visit and pays the advertised cache once', () => {
+  const sandbox = createRun(48291,{wave:3});
+  const {DFSim:sim,DFOverhaul:overhaul} = sandbox;
+  const balance = () => vm.runInContext('record.credits',sandbox);
+  const startingCredits = balance();
+  sim.run.pendingRoute = overhaul.routeFor('treasure');
+  sim.nextWave();
+  assert.equal(sim.run.visit.kind,'treasure');
+  vm.runInContext('interactVisit(run.squad[0])',sandbox);
+  assert.equal(sim.run.visit.claimed,undefined);
+  sim.setIntent(0,{move:{x:0,y:-1}});
+  for (let frame=0;frame<70;frame++) sim.step(1/60);
+  assert.equal(sim.run.enemies.length,0);
+  assert.equal(balance(),startingCredits);
+  vm.runInContext('interactVisit(run.squad[0]); interactVisit(run.squad[0])',sandbox);
+  for (let frame=0;frame<80;frame++) sim.step(1/60);
+  assert.equal(sim.mode,'outpost');
+  assert.equal(balance(),startingCredits+36);
+  sim.nextWave();
+  assert.equal(sim.run.wave,5);
+  assert.equal(sim.run.visit,null);
+});
+
+test('Merchant leads from its own safe layout to the discounted outpost', () => {
+  const sandbox = createRun(48291,{wave:6});
+  const {DFSim:sim,DFOverhaul:overhaul} = sandbox;
+  const credits = vm.runInContext('record.credits',sandbox);
+  sim.run.pendingRoute = overhaul.routeFor('merchant');
+  sim.nextWave();
+  assert.equal(sim.run.visit.kind,'merchant');
+  assert.equal(vm.runInContext('DFOverhaul.bounds(run,W,H).w',sandbox),1120);
+  assert.equal(sim.run.enemies.length,0);
+  sim.setIntent(0,{move:{x:0,y:-1}});
+  for (let frame=0;frame<60;frame++) sim.step(1/60);
+  vm.runInContext('interactVisit(run.squad[0])',sandbox);
+  assert.equal(sim.mode,'outpost');
+  assert.equal(sim.run.shopSale,.7);
+  assert.equal(vm.runInContext('record.credits',sandbox),credits);
+});
+
+test('regenerating a map from a checkpoint preserves the selected route', () => {
+  const {DFOverhaul:overhaul} = createRun(48291);
+  const save = {wave:2,seed:48291,mapPath:['1:0:0','1:1:1']};
+  overhaul.ensureMap(save);
+  assert.deepEqual(Array.from(save.mapPath),['1:0:0','1:1:1']);
+  assert.deepEqual(Array.from(overhaul.choicesFrom(save), node=>node.id),
+    Array.from(overhaul.mapNode(save.descentMap,save.mapPath.at(-1)).links).sort());
+});
+
+test('hit accuracy counts each trigger once while damage counts all resolved impacts', () => {
+  const sandbox = createRun(48291);
+  vm.runInContext(`{
+    const trigger = {hit:false};
+    const first = {hp:8};
+    const second = {hp:16};
+    trackCombat('shots');
+    hurtEnemy(first,20,trigger);
+    hurtEnemy(first,20,trigger);
+    hurtEnemy(second,4,trigger);
+  }`,sandbox);
+  assert.equal(sandbox.DFSim.run.fightStats.shots,1);
+  assert.equal(sandbox.DFSim.run.fightStats.hits,1);
+  assert.equal(sandbox.DFSim.run.fightStats.dealt,12);
+});

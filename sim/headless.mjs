@@ -115,10 +115,15 @@ export function createRun(seedValue, options = {}) {
   vm.createContext(sandbox);
   const files = [
     'dist/data/waves.js',
+    'dist/data/armory.js',
+    'dist/data/rooms.js',
+    'dist/overhaul.js',
     'dist/field-systems.js',
     'dist/terrain.js',
     'dist/progression.js',
     'dist/net.js',
+    'dist/session-store.js',
+    'dist/first-session.js',
     'dist/game.js'
   ];
   for (const file of files) {

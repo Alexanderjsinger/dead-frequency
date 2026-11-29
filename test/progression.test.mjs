@@ -86,3 +86,10 @@ test('applyRelic changes the run only for an owned relic', () => {
   DF.applyRelic(run, {...record.career, relic: 'medic'});
   assert.equal(run.stock.z, 0);
 });
+
+test('leaderboard hydration keeps scores for the new and retired operators', () => {
+  const saved = DF.blankRecord();
+  const names = ['Trainer','Hood','Mack','Toast','Harrow','Vesper','Nox'];
+  saved.scores = names.map((hero,index) => ({hero, score:100-index, wave:2, kills:12}));
+  assert.deepEqual(DF.hydrate(saved).scores.map(row => row.hero),names);
+});

@@ -1,5 +1,7 @@
 # Controls
 
+In Jungle UX RC2, **P → Field guide & controls** shows the current operator’s Overload and the next affordable Airdrop. A single **Q** press uses the current paid drop prototype. The directional entry in Phase 19 is the planned flow. **T** spends a full 60-point meter. Trainer and Mack have implemented effects. Hood and Toast still have placeholder activations.
+
 One map for every device. Any new action gets a row here in the same change, with a binding for **every** column. A key may only appear once per player.
 
 Existing bindings are in the current build; new ones arrive with the phase shown.

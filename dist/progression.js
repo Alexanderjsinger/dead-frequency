@@ -25,7 +25,7 @@ const DFRelics = {
   mags:{name:'Linked magazines', detail:'+20 reserve rounds.'}
 };
 
-const DFHeroNames = ['Harrow', 'Vesper', 'Nox', 'Mack'];
+const DFHeroNames = ['Trainer', 'Hood', 'Mack', 'Toast', 'Harrow', 'Vesper', 'Nox'];
 const DFRetiredHeroes = {Popeye:'Harrow', 'Betty Boop':'Vesper', 'Felix the Cat':'Nox'};
 
 const DF = {
@@ -33,7 +33,10 @@ const DF = {
   contracts: DFContracts,
   relics: DFRelics,
   blankCareer() {
-    return {bosses:0, wins:0, contracts:{}, style:'signal', relic:null, mastery:{}};
+    return {bosses:0, wins:0, cyclesCleared:0, contracts:{}, style:'signal', relic:null, mastery:{},
+      armory:{owned:['Service pistol','Combat knife'], tracks:{}, blueprints:[]},
+      loadout:{sidearm:'Service pistol', primary:null, heavy:null, melee:'Combat knife', cards:[]},
+      vitals:{}, cores:0, cards:{}, runs:[], bestDepth:0, friendlyFire:false, reducedMotion:false};
   },
   blankRecord() {
     return {best:0, total:0, credits:0, xp:0, scores:[], career:this.blankCareer()};
@@ -58,6 +61,25 @@ const DF = {
     if (incoming && typeof incoming === 'object') {
       career.bosses = Number.isSafeInteger(incoming.bosses) && incoming.bosses >= 0 ? incoming.bosses : 0;
       career.wins = Number.isSafeInteger(incoming.wins) && incoming.wins >= 0 ? incoming.wins : 0;
+      career.cyclesCleared = Number.isSafeInteger(incoming.cyclesCleared) && incoming.cyclesCleared >= 0 ? incoming.cyclesCleared : career.wins;
+      career.cores = Number.isSafeInteger(incoming.cores) && incoming.cores >= 0 ? incoming.cores : 0;
+      career.bestDepth = Number.isSafeInteger(incoming.bestDepth) && incoming.bestDepth >= 0 ? incoming.bestDepth : 0;
+      career.friendlyFire = incoming.friendlyFire === true;
+      career.reducedMotion = incoming.reducedMotion === true;
+      if (incoming.armory && Array.isArray(incoming.armory.owned)) {
+        career.armory.owned = incoming.armory.owned.filter(id => typeof id === 'string' && id.length < 48).slice(0, 80);
+        if (!career.armory.owned.includes('Service pistol')) career.armory.owned.unshift('Service pistol');
+      }
+      if (incoming.armory && typeof incoming.armory === 'object') {
+        if (Array.isArray(incoming.armory.blueprints)) career.armory.blueprints = incoming.armory.blueprints.filter(id=>typeof id==='string');
+        if (incoming.armory.tracks && typeof incoming.armory.tracks === 'object') career.armory.tracks = incoming.armory.tracks;
+      }
+      if (incoming.loadout && typeof incoming.loadout === 'object') {
+        career.loadout = {...career.loadout, ...incoming.loadout, cards: Array.isArray(incoming.loadout.cards) ? incoming.loadout.cards.slice(0, 3) : []};
+      }
+      if (incoming.vitals && typeof incoming.vitals === 'object') career.vitals = incoming.vitals;
+      if (incoming.cards && typeof incoming.cards === 'object') career.cards = incoming.cards;
+      if (Array.isArray(incoming.runs)) career.runs = incoming.runs.slice(-20);
       career.style = DFStyles.some(style => style.id === incoming.style) ? incoming.style : 'signal';
       if (incoming.contracts && typeof incoming.contracts === 'object') {
         for (const contract of DFContracts) {
@@ -199,9 +221,8 @@ function mountCareerControls() {
     button.dataset.style = style.id;
     button.innerHTML = `<strong>${style.name}</strong><small>${style.detail}</small>`;
     button.onclick = () => {
-      record.career.style = style.id;
+      setDeviceStyle(style.id);
       applyBroadcast(style.id);
-      saveRecord();
       for (const peer of styles.children) peer.setAttribute('aria-pressed', String(peer === button));
     };
     styles.append(button);
