@@ -115,6 +115,9 @@ export function createRun(seedValue, options = {}) {
   sandbox.cancelAnimationFrame = () => {};
   vm.createContext(sandbox);
   const files = [
+    'dist/data/audio.js',
+    'dist/audio-mixer.js',
+    'dist/audio-events.js',
     'dist/data/enemies.js',
     'dist/data/waves.js',
     'dist/data/armory.js',

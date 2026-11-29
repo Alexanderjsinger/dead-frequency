@@ -192,39 +192,10 @@ let barrelQueued2 = false;
 let meleeQueued = false;
 const guestInput = {active:false, move:[0,0], fire:false, barrel:false, seen:0};
 let audio;
-let samplesReady;
 const samples = new Map();
 
 function loadGunSamples() {
-  samplesReady ??= Promise.allSettled(['shot','casing','reload'].map(async name => {
-    const response = await fetch(`audio/${name}.mp3`);
-    if (!response.ok) throw new Error(`Audio unavailable: ${name}`);
-    samples.set(name,await audio.decodeAudioData(await response.arrayBuffer()));
-  })).then(results => {
-    if (results.some(result => result.status === 'rejected')) samplesReady = undefined;
-  });
-  return samplesReady;
-}
-
-function gunSound(name, volume, delay = 0, duration) {
-  if (inSim) { emit('sound', {kind:'gun', name, volume, delay, duration}); return; }
-  playGun(name, volume, delay, duration);
-}
-
-function playGun(name, volume, delay = 0, duration) {
-  const buffer = samples.get(name);
-  if (!sound || audio?.state !== 'running' || !buffer) return;
-  const source = audio.createBufferSource();
-  const gain = audio.createGain();
-  const start = audio.currentTime + delay;
-  const length = Math.min(buffer.duration,duration ?? buffer.duration);
-  source.buffer = buffer;
-  gain.gain.setValueAtTime(volume,start);
-  gain.gain.setValueAtTime(volume,start+Math.max(0,length-.035));
-  gain.gain.linearRampToValueAtTime(0,start+length);
-  source.connect(gain);
-  gain.connect(audio.destination);
-  source.start(start,0,length);
+  return mixer?.preload();
 }
 
 function changeCredits(amount) {
@@ -277,18 +248,21 @@ function paintSound() {
 
 async function unlockSound() {
   if (!sound) return;
-  syncMenuMusic();
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
     audio ??= new Audio();
+    mixer ??= new DFAudioMixer(audio,DFAudio,samples);
+    mixer.setEnabled(sound);
     if (audio.state !== 'running') await audio.resume();
     if (sound && audio.state === 'running') void loadGunSamples();
+    syncMenuMusic();
   } catch {}
 }
 
 function syncMenuMusic() {
   if (globalThis.DF_HEADLESS) return;
+  mixer?.setEnabled(sound);
   if (!menuMusic && (!sound || mode==='play')) return;
   if (!menuMusic) {
     menuMusic = document.createElement('audio');
@@ -296,10 +270,14 @@ function syncMenuMusic() {
     menuMusic.src = 'audio/menu-eerie.mp3';
     menuMusic.loop = true;
     menuMusic.preload = 'auto';
-    menuMusic.volume = .42;
+    menuMusic.volume = 1;
     document.body.append(menuMusic);
   }
-  if (sound && mode !== 'play') {
+  if(menuMusic && mixer && !menuMusic.audioNode){
+    menuMusic.audioNode=audio.createMediaElementSource(menuMusic);
+    menuMusic.audioNode.connect(mixer.groups.music);
+  }
+  if (sound && mixer && mode !== 'play' && !document.hidden) {
     const started = menuMusic.play();
     if (started?.catch) started.catch(() => {});
   } else menuMusic.pause();
@@ -311,23 +289,7 @@ let lastTime = 0;
 
 function tone(from, to, duration, volume, type = 'triangle') {
   if (inSim) { emit('sound', {kind:'tone', from, to, duration, volume, type}); return; }
-  playTone(from, to, duration, volume, type);
-}
-
-function playTone(from, to, duration, volume, type = 'triangle') {
-  if (!sound || !audio || audio.state !== 'running') return;
-  const oscillator = audio.createOscillator();
-  const gain = audio.createGain();
-  const now = audio.currentTime;
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(from, now);
-  oscillator.frequency.exponentialRampToValueAtTime(to, now + duration);
-  gain.gain.setValueAtTime(volume, now);
-  gain.gain.exponentialRampToValueAtTime(.001, now + duration);
-  oscillator.connect(gain);
-  gain.connect(audio.destination);
-  oscillator.start();
-  oscillator.stop(now + duration);
+  deliverSound({kind:'tone',from,to,duration,volume,type});
 }
 
 function screen(next, eyebrow, title, description, action) {
@@ -344,6 +306,7 @@ function screen(next, eyebrow, title, description, action) {
 }
 
 function paintScreen({next, eyebrow, title, description, action}) {
+  if(next!=='play')mixer?.stopAll();
   const choosingRoute = next === 'route';
   document.body.classList.toggle('map-layout',choosingRoute);
   $('routeScreen').hidden = !choosingRoute;
@@ -420,10 +383,11 @@ function clearInput() {
 function practiceSettings() {
   if (globalThis.DF_HEADLESS) return null;
   const params = new URLSearchParams(location.search);
-  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard','frenzied','role','field'].some(flag=>params.has(flag)) ? params : null;
+  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard','frenzied','role','field','audio'].some(flag=>params.has(flag)) ? params : null;
 }
 
 function begin(options = {}) {
+  recentAudio.length=0;
   if (DFNet.role === 'guest') return;
   const practice = options.daily ? null : practiceSettings();
   if (options.daily || practice) {
@@ -586,12 +550,14 @@ function prepareWaveRoom() {
   }
   if(run.practiceParams?.has('field'))startFieldPractice();
   else if (run.practiceParams?.has('role')) startRolePractice(run.practiceParams.get('role'));
+  if(run.practiceParams?.has('audio'))startAudioPractice();
   syncLeft();
   addReserve(run,DFArmory.ammo.waveGrant[DFWaves.act(run.wave).id-1]);
   enterField();
 }
 
 function enterField() {
+  mixer?.stopAll();
   buildYard();
   renderLoadout();
   run.streak = run.streakTime = run.comboKills = 0;
@@ -623,7 +589,7 @@ function reload(op = run?.squad?.[0]) {
   }
   op.reload = run.reloadSpeed * (weapons[run.weapon].trait?.reload ?? 1);
   run.reload = op.reload;
-  gunSound('reload',.7);
+  weaponReloadSound(op);
 }
 
 function dodge(op = run?.squad?.[0]) {
@@ -1053,6 +1019,11 @@ function equipWeapon(name) {
     op.slingCharge=0;
     op.reload = op.burst = 0;
   }
+  for(const op of run.squad){
+    stopWeaponLoop(op);
+    for(const key of ['reload-','cock-'])deliverSound({kind:'stop',key:key+op.slot});
+    sampleSound(DFAudio.weapons[name]?.equip,op.p);
+  }
   run.weapon = name;
   run.ammo = run.squad[0].ammo;
   run.reload = run.burst = 0;
@@ -1190,7 +1161,7 @@ function detonate(blast) {
   for (const barrel of run.barrels) {
     if (!barrel.spent && distance(blast, barrel) < blast.radius) explodeBarrel(barrel);
   }
-  tone(70, 30, .3, .12, 'sawtooth');
+  sampleSound('grenade',blast);
 }
 
 function advanceBoss(enemy) {
@@ -1418,6 +1389,7 @@ function shoot(op, target) {
     const bullet=run.bullets.at(-1);
     if (trigger.feedback) bullet.chain=Math.max(1,bullet.chain||0)+trigger.feedback-1;
   }
+  weaponShotSound(op,weapon);
   if (weapon.style==='bone' || run.overload?.name==='Last stand') {
     op.ammo=run.mag;
   } else if (heated) {
@@ -1444,20 +1416,10 @@ function shoot(op, target) {
   op.flash = .07;
   if (op.slot === 0) run.flash = op.flash;
   burst(x,y,'#ffc283',4);
-  if (weapon.impact || weapon.throw) {
-    tone(110,45,.19,.11,'square');
-    return;
-  }
-  if (run.weapon === 'Quill crossbow') {
-    tone(255,110,.1,.04,'triangle');
-    return;
-  }
+  const audioSpec=DFAudio.weapons[run.weapon] || DFAudio.fallback;
+  if(!audioSpec.casing || audioSpec.reloadCasing || weapon.impact || weapon.throw)return;
   const shellAngle = p.angle + Math.PI*.58;
   run.particles.push({x,y,dx:Math.cos(shellAngle)*85,dy:Math.sin(shellAngle)*85,life:.39,color:'#e3bd5b',casing:true});
-  const quiet = weapon.trait?.quiet;
-  const compactShot = quiet || run.weapon === 'Rivet SMG';
-  gunSound('shot',quiet ? .13 : compactShot ? .31 : .52,0,compactShot ? .25 : .48);
-  gunSound('casing',quiet ? .18 : .49,.2);
 }
 
 function burst(x, y, color, count) {
@@ -1820,6 +1782,7 @@ function stepOperators(dt) {
     }
     if (op.dead) continue;
     const intent = op.intent || blankIntent();
+    if(!intent.fire && !intent.barrel)stopWeaponLoop(op);
     if (intent.reloadEdge) reload(op);
     if (!op.dodge && op.secondDodge) {op.dodge=op.secondDodge;op.secondDodge=0;}
     if (intent.dodgeEdge) dodge(op);
@@ -2113,9 +2076,7 @@ function drainEvents() {
     if (event.type === 'hud') paintHud();
     else if (event.type === 'screen') paintScreen(event.data);
     else if (event.type === 'sound') {
-      const data = event.data;
-      if (data.kind === 'tone') playTone(data.from, data.to, data.duration, data.volume, data.type);
-      else playGun(data.name, data.volume, data.delay, data.duration);
+      deliverSound(event.data);
     }
   }
 }
@@ -2661,7 +2622,7 @@ function explodeBarrel(first) {
       }
     }
   }
-  tone(78,28,.38,.18,'sawtooth');
+  if(first.kind!=='water')sampleSound('fuel',first);
   for (const [op,barrel] of hurt) damagePlayer(28,op,'barrel blast',barrel);
   if (queue.length > 1) reactOnRadio('barrel');
 }
@@ -3829,6 +3790,7 @@ function drawEnemyHealth(enemy, cam, boss = false) {
 }
 
 function draw() {
+  mixer?.update();
   const cam = globalThis.DFOverhaul ? DFOverhaul.camera(run, W, H) : {x:0, y:0, w:W, h:H};
   ctx.save();
   ctx.translate(-cam.x, -cam.y);
@@ -4326,6 +4288,7 @@ $('sound').onclick = () => {
   sound = !sound;
   DFSessionStore.setSound(profileStorage,sessionSave,sound);
   paintSound();
+  mixer?.setEnabled(sound);
   if (sound) void unlockSound();
   else syncMenuMusic();
 };
@@ -4355,6 +4318,7 @@ function publishMotion() {
   if (now - DFNet.lastSnap < 40) return;
   DFNet.lastSnap = now;
   DFNet.send({
+    audioStream,sounds:recentAudio.filter(e=>run.elapsed-e.at<=DFAudio.eventAge),
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
     shots:run.fightStats?.shots, left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
     dog:run.dog,arcs:run.arcs || [],radio:currentRadio(), spawnWarning:run.spawnWarning, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
@@ -4480,6 +4444,7 @@ function applyMotion(msg) {
   const remaining=obstacles.filter(b=>!destroyed.some(d=>d.x===b.x && d.y===b.y));
   if(remaining.length!==obstacles.length){obstacles=remaining;buildYard();}
   run.barrels = msg.barrels.map(barrel => ({...barrel, r:15}));
+  receiveSounds(msg);
   run.radioCall = msg.radio || null;
   paintRadio();
   updateHud();
@@ -4605,6 +4570,10 @@ globalThis.DFSim = {
 
 mountCareerControls();
 if (!globalThis.DF_HEADLESS) refreshRoster();
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)mixer?.stopAll();
+  syncMenuMusic();
+});
 const boot = new URLSearchParams(location.search);
 if (boot.has('autostart')) {
   if (DF.styles.some(style => style.id === boot.get('style'))) {

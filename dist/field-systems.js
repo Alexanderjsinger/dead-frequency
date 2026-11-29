@@ -256,7 +256,8 @@ function projectileBlast(spot,prop,trigger) {
   }
   const barrel = run.barrels.find(drum=>!drum.spent && distance(drum,spot)<radius && clearShot(spot,drum));
   if (barrel && radius>=85 && !prop.zone) explodeBarrel(barrel);
-  tone(95,34,.34,.135,'sawtooth');
+  if(!prop.stun && !prop.zone)sampleSound(prop===throwables.grenade || prop===throwables.launcher ? 'grenade':'heavyBlast',spot);
+  else tone(95,34,.34,.135,'sawtooth');
 }
 
 function updateThrowables(dt) {
