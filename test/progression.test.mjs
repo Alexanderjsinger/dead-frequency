@@ -93,3 +93,17 @@ test('leaderboard hydration keeps scores for the new and retired operators', () 
   saved.scores = names.map((hero,index) => ({hero, score:100-index, wave:2, kills:12}));
   assert.deepEqual(DF.hydrate(saved).scores.map(row => row.hero),names);
 });
+
+test('artifact migration keeps a valid legacy selection and caps the chosen slots at three', () => {
+  const saved = DF.blankRecord();
+  saved.career.relic = 'iron';
+  saved.career.contracts.boss = true;
+  saved.career.loadout.cards = ['medic','medic','invalid','scout'];
+  saved.career.cards = {medic:1,scout:2,mags:1};
+  const career = DF.hydrate(saved).career;
+  assert.deepEqual(Array.from(career.loadout.cards),['medic','scout','iron']);
+  assert.equal(career.relic,null);
+  assert.equal(DF.artifactRank(career,'mags'),1);
+  assert.equal(DF.artifactRank(career,'iron'),1);
+  assert.deepEqual(Array.from(DF.selectedArtifacts(career,['iron','medic','scout','mags'])),['iron','medic','scout']);
+});

@@ -379,3 +379,35 @@ function paintHospital(random) {
   ctx.strokeRect(8,8,W-16,H-16);
   scenery.getContext('2d').drawImage(canvas,0,0);
 }
+
+function drawFieldExit({x,y}) {
+  const steady = record.career.reducedMotion;
+  const pulse = steady ? 0 : Math.sin(animation*3)*3;
+  ctx.save();
+  ctx.translate(x,y);
+  glow(0,-18,80,'#8ce9c87d');
+  ctx.fillStyle = '#102823';
+  ctx.fillRect(-28,-34,56,37);
+  ctx.strokeStyle = '#b6ffe1';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-28,5);
+  ctx.lineTo(-28,-19);
+  ctx.ellipse(0,-19,28,29,0,Math.PI,TAU);
+  ctx.lineTo(28,5);
+  ctx.stroke();
+  ctx.strokeStyle = '#58bd9b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0,5,34+pulse,12,0,0,TAU);
+  ctx.stroke();
+  for (const j of [0,9]) {
+    line(-8,-7+j,0,-15+j,'#ebffed',3);
+    line(0,-15+j,8,-7+j,'#ebffed',3);
+  }
+  ctx.font = 'bold 16px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e6ffeb';
+  ctx.fillText('EXIT',0,-56);
+  ctx.restore();
+}

@@ -168,6 +168,7 @@ let mode = 'title';
 let run;
 let playMode = 'solo';
 let barrelQueued2 = false;
+let meleeQueued = false;
 const guestInput = {active:false, move:[0,0], fire:false, barrel:false, seen:0};
 let audio;
 let samplesReady;
@@ -243,7 +244,6 @@ function grantContracts() {
   awardExperience(fresh.reduce((sum, contract) => sum + contract.xp, 0));
   run.perkNotice = fresh.map(contract => `${contract.name} · ${DF.relics[contract.relic].name}`).join('  ');
   run.perkTime = 7;
-  mountRelics();
 }
 let sound = false;
 let menuMusic;
@@ -317,26 +317,24 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('stylePick').hidden = browsing;
   $('linkRow').hidden = browsing || (playMode !== 'link' && playMode !== 'join');
   $('duoHint').hidden = browsing || playMode !== 'duo';
-  if (browsing) $('relicPick').hidden = true;
-  else mountRelics();
   $('overlay').hidden = next === 'play' || next === 'final-hit';
   const inRun = next === 'play' || next === 'pause';
   $('hud').hidden = !inRun;
   $('loadout').hidden = next !== 'play';
   document.body.classList.toggle('combat-layout',next==='play');
+  document.body.classList.toggle('field-cleared',next==='play' && !!run?.exit);
+  document.body.dataset.screen = next;
   $('recordButton').disabled = inRun;
   $('speech').hidden = true;
   $('visitAction').hidden = true;
+  $('exitAction').hidden = true;
+  $('combatKeys').hidden = next !== 'play';
+  $('openControls').disabled = DFNet.role === 'guest';
   document.body.classList.toggle('visit-layout',next === 'play' && !!run?.visit);
   $('pause').disabled = next !== 'play' && next !== 'pause';
   $('pause').textContent = next === 'pause' ? 'Resume [P]' : 'Pause [P]';
   document.body.classList.toggle('final-hit',next==='final-hit');
-  if (next === 'play') {
-    for (const control of document.querySelectorAll('[data-teach]')) {
-      control.hidden = run.wave<Number(control.dataset.teach);
-    }
-    canvas.focus({preventScroll:true});
-  }
+  if (next === 'play') canvas.focus({preventScroll:true});
   $('panel').classList.toggle('compact', next !== 'title');
   syncMenuMusic();
   if (next === 'play') return;
@@ -367,7 +365,7 @@ let overloadQueued = false;
 
 function clearInput() {
   keys.clear();
-  shotQueued = barrelQueued = dodgeQueued = airdropQueued = overloadQueued = false;
+  shotQueued = barrelQueued = dodgeQueued = airdropQueued = overloadQueued = meleeQueued = false;
   touch.move = touch.fire = null;
 }
 
@@ -401,7 +399,6 @@ function begin(options = {}) {
   };
   run.rng = makeRng(run.seed);
   if (duo) run.squad.push(makeOperator(1, nextRosterHero(selectedHero), max, speed, W/2+40));
-  DF.applyRelic(run, record.career);
   const start = globalThis.DF_WAVE || (debug && params.has('wave') ? Math.max(1, Number(params.get('wave')) || 1) : 1);
   run.wave = start - 1;
   if (globalThis.DFOverhaul) DFOverhaul.prepareRun(run, record);
@@ -449,9 +446,12 @@ function rallySquad() {
 function nextWave(sector = 1) {
   run.resumeAtRoute = false;
   run.wave++;
+  run.exit = null;
   run.roomStartedAt = run.elapsed;
   run.airdropNotice = null;
+  run.unlockedArtifact = null;
   run.fightStats = statsForRun();
+  run.meleeFuel = 100;
   run.bossStarted = false;
   run.endBark = false;
   run.region = regionForWave(run.wave);
@@ -535,7 +535,7 @@ function dodge(op = run?.squad?.[0]) {
   op.rollX = v.x || v.y ? v.x : Math.cos(op.p.angle);
   op.rollY = v.x || v.y ? v.y : Math.sin(op.p.angle);
   op.roll = .19;
-  op.dodge = 1.4;
+  op.dodge = 1.4 * (1 - ([0,.25,.3,.35][run.cards?.cardio] || 0));
   op.dodgeWindow = .25;
   op.priorProtection = op.invuln;
   op.dodgeConfirmed = false;
@@ -588,6 +588,7 @@ function captureIntents() {
       intent.barrel = !!guestInput.barrel;
       intent.reload = !!guestInput.reloadHeld;
       intent.dodge = !!guestInput.dodgeHeld;
+      intent.melee = !!guestInput.melee;
     } else {
       intent.move = normalizeMove(
         Number(keys.has('KeyL')) - Number(keys.has('KeyJ')),
@@ -605,12 +606,12 @@ function captureIntents() {
     intent.dodgeEdge = (intent.dodge && !prev.dodge) || (op.slot === 0 && dodgeQueued);
     intent.throwEdge = intent.throw && !prev.throw;
     intent.cycleEdge = intent.cycle && !prev.cycle;
-    intent.meleeEdge = intent.melee && !prev.melee;
+    intent.meleeEdge = (intent.melee && !prev.melee) || (op.slot===0 && meleeQueued);
     intent.overloadEdge = (intent.overload && !prev.overload) || (op.slot===0 && overloadQueued);
     intent.airdropEdge = (intent.airdrop && !prev.airdrop) || (op.slot===0 && airdropQueued);
     op.intent = intent;
   }
-  dodgeQueued = airdropQueued = overloadQueued = false;
+  dodgeQueued = airdropQueued = overloadQueued = meleeQueued = false;
 }
 
 function overlaps(x, y, r, box) {
@@ -825,7 +826,7 @@ function weaponReward() {
   if (!name) { salvage(); return; }
   const ammo = {'Service pistol':36,'Rivet SMG':84,'Breach shotgun':24,'Scout rifle':32,'Arc carbine':90,'Bazooka':8,'Grenade launcher':12,'Cat bomb catapult':10}[name];
   run.rewardWeapon = name;
-  run.rewardAmmo = ammo;
+  run.rewardAmmo = ammo ?? Math.max(12,3*run.mag);
   const detail = shop.find(item => item.name === name)?.detail || 'A new weapon for the next act.';
   if (openingBoss) {
     run.pendingBoss = true;
@@ -866,17 +867,20 @@ function equippedGuns(state) {
   return gunRoles.map(role=>state.loadout?.[role]).filter(Boolean);
 }
 function setLoadout(state,preferred = {}) {
+  state.owned.add('Service pistol');
   const fallback = state.weapon;
   state.loadout = Object.fromEntries(gunRoles.map(role=>{
-    const valid = name=>state.owned.has(name) && weapons[name] && gunRole(name)===role;
+    const valid = name=>state.owned.has(name) && Object.hasOwn(weapons,name) && gunRole(name)===role;
+    if (role !== 'sidearm' && preferred[role] === null && gunRole(fallback) !== role) return [role,null];
     return [role,[preferred[role],fallback,...state.owned].find(valid) ?? null];
   }));
-  const name = equippedGuns(state).includes(fallback) ? fallback : equippedGuns(state)[0];
+  const name = equippedGuns(state).includes(fallback) ? fallback : state.loadout.sidearm;
   state.weapon = name;
   state.mag = 12 + weapons[name].extraMag;
   for (const op of state.squad) op.ammo = Math.min(op.ammo,state.mag);
   state.ammo = state.squad[0].ammo;
 }
+
 function slotWeapon(name) {
   const role = gunRole(name);
   if (!role || !weapons[name] || !run.owned.has(name)) return;
@@ -889,7 +893,7 @@ function equipWeapon(name) {
   run.mag += weapons[name].extraMag - weapons[previous].extraMag;
   for (const op of run.squad) {
     op.magazines.set(previous, op.ammo);
-    if (op.magazines.has(name)) op.ammo = op.magazines.get(name);
+    if (op.magazines.has(name)) op.ammo = Math.min(run.mag,op.magazines.get(name));
     else {
       op.ammo = Math.min(run.mag, run.reserve);
       run.reserve -= op.ammo;
@@ -992,8 +996,15 @@ function selectTarget(op = run.squad[0]) {
 }
 
 function isCloaked(enemy) {
+  if (enemy.type !== 'shade' || enemy.hit) return false;
   const quarry = nearestOp(enemy);
-  return enemy.type === 'shade' && !enemy.hit && quarry && distance(enemy,quarry.p)>105 &&
+  const lamp = [1,1.4,1.5,1.6][run.cards?.nightlight] || 1;
+  if (lamp > 1 && quarry) {
+    const angle = Math.atan2(enemy.y-quarry.p.y,enemy.x-quarry.p.x);
+    if (Math.cos(angle-quarry.p.angle) >= Math.cos(.42) && distance(enemy,quarry.p) < 420*lamp &&
+        clearShot(quarry.p,enemy)) return false;
+  }
+  return quarry && distance(enemy,quarry.p)>105 &&
     Math.sin(run.elapsed*2.7+enemy.phase)<.72;
 }
 
@@ -1067,13 +1078,13 @@ function shieldBlocks(enemy, bullet) {
   return Math.cos(incoming-enemy.angle)>.36;
 }
 
-const combatCueLife = {hit:.24, kill:.5, block:.32, dodge:.42};
+const combatCueLife = {hit:.24, kill:.5, block:.32, dodge:.42, slash:.18, execute:.6};
 
 function combatCue(kind, point, angle = 0) {
   const cues = run.combatCues ??= [];
   const {x,y} = point;
   if (cues.some(cue => cue.kind === kind && distance(cue, point) < 10 && cue.life > combatCueLife[kind] * .67)) return;
-  cues.push({kind,x,y,r:point.r || 15,angle,life:combatCueLife[kind]});
+  cues.push({kind,x,y,r:point.r || 15,angle,arc:point.arc,life:combatCueLife[kind]});
   if (cues.length > 32) cues.shift();
 }
 
@@ -1490,7 +1501,7 @@ function die() {
 function stepOperators(dt) {
   for (const op of run.squad) {
     for (const key of Object.keys(op.powers)) op.powers[key] = Math.max(0, op.powers[key]-dt);
-    for (const timer of ['fire','dodge','roll','invuln','flash','dodgeWindow','priorProtection']) op[timer] = Math.max(0, (op[timer] || 0)-dt);
+    for (const timer of ['fire','dodge','roll','invuln','flash','dodgeWindow','priorProtection','meleeWait']) op[timer] = Math.max(0, (op[timer] || 0)-dt);
     if (op.flash <= 0 && op.slot === 0) run.flash = 0;
     if (op.reload > 0) {
       op.reload = Math.max(0, op.reload-dt);
@@ -1512,7 +1523,7 @@ function stepOperators(dt) {
     const intent = op.intent || blankIntent();
     if (intent.reloadEdge) reload(op);
     if (intent.dodgeEdge) dodge(op);
-    if (intent.meleeEdge && globalThis.DFOverhaul) DFOverhaul.swing(run, op, run.enemies);
+    if (intent.melee || intent.meleeEdge) DFOverhaul.swing(run, op, run.enemies);
     if (intent.overloadEdge && globalThis.DFOverhaul) DFOverhaul.overload(run);
     if (intent.airdropEdge && globalThis.DFOverhaul) {
       const drop = DFOverhaul.callNextDrop(run,record);
@@ -1548,7 +1559,7 @@ function stepOperators(dt) {
       jammed ? facing : op.target ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
     if (target) op.p.angle = Math.atan2(target.y-op.p.y, target.x-op.p.x);
     else if (v.x || v.y) op.p.angle = Math.atan2(v.y, v.x);
-    if (target && (intent.fire || op.burst) && !op.roll) shoot(op, target);
+    if (target && (intent.fire || barrel || op.burst) && !op.roll) shoot(op, target);
     else if (!target && run.weapon === 'Arc carbine' && !op.reload) op.burst = 0;
   }
   shotQueued = barrelQueued = barrelQueued2 = false;
@@ -1810,6 +1821,7 @@ function step(dt) {
   if (!globalThis.DF_LOCK_INTENT) captureIntents();
   run.elapsed += dt;
   run.dialogueTime = Math.max(0,run.dialogueTime-dt);
+  if (run.exit) { stepExit(dt); return; }
   if (run.visit) { stepVisit(dt); return; }
   if (globalThis.DFOverhaul) DFOverhaul.act(run, dt, livingOps());
   run.combatCues = (run.combatCues || []).filter(cue => (cue.life -= dt) > 0);
@@ -2056,7 +2068,10 @@ function step(dt) {
       return false;
     }
     if (!op || (drop.heal && op.p.hp === op.p.max)) return true;
-    if (drop.heal) op.p.hp = Math.min(op.p.max, op.p.hp + (run.distortions?.includes('hunger') ? 11 : 22));
+    if (drop.heal) {
+      const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
+      op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
+    }
     else run.reserve += run.distortions?.includes('scarce') ? 11 : 16;
     tone(420,690,.12,.04);
     return false;
@@ -2077,11 +2092,49 @@ function step(dt) {
   }
   updateHud();
   const entry = DFWaves.wave(run.wave);
-  if (run.budget <= 0 && !run.enemies.length && (!entry.boss || run.bossStarted)) finishWave();
+  if (run.budget <= 0 && !run.enemies.length && (!entry.boss || run.bossStarted)) openFieldExit();
   } finally {
     inSim = false;
     drainEvents();
   }
+}
+
+function openFieldExit() {
+  const origin = livingOps()[0]?.p;
+  if (!origin) return;
+  const {w,h} = DFOverhaul.bounds(run,W,H);
+  const p = {x:origin.x,y:origin.y};
+  for (const [dx,dy] of [[0,-110],[110,0],[-110,0],[0,110],[75,-75],[-75,-75],[75,75],[-75,75]]) {
+    const point = {x:clamp(p.x+dx,58,w-58),y:clamp(p.y+dy,62,h-58)};
+    if (distance(p,point)<70 || !clearShot(p,point) ||
+        obstacles.some(box=>overlaps(point.x,point.y,30,box))) continue;
+    Object.assign(p,point);
+    break;
+  }
+  run.exit = p;
+  shotQueued = barrelQueued = barrelQueued2 = dodgeQueued = meleeQueued = airdropQueued = overloadQueued = false;
+  run.target = null;
+  run.bullets.length = run.acid.length = run.thrown.length = run.fuses.length = run.zones.length = 0;
+  run.bolt = null;
+  run.dialogueTime = 0;
+  tone(250,540,.28,.065,'triangle');
+  updateHud();
+}
+
+function stepExit(dt) {
+  for (const op of livingOps()) {
+    const v = op.intent?.move;
+    if (!v || !(v.x || v.y)) continue;
+    move(op.p,v.x*op.p.speed*dt,v.y*op.p.speed*dt);
+    op.p.angle = Math.atan2(v.y,v.x);
+    if (distance(op.p,run.exit) <= 31) { enterFieldExit(); return; }
+  }
+}
+
+function enterFieldExit() {
+  if (mode !== 'play' || !run?.exit || DFNet.role === 'guest') return;
+  run.exit = null;
+  finishWave();
 }
 
 function finishWave() {
@@ -2096,7 +2149,13 @@ function finishWave() {
     return;
   }
   changeCredits(globalThis.DFOverhaul ? DFOverhaul.payClear(run) : Math.round(12 * (run.route?.creditMult || 1)));
-  const reward = DFWaves.wave(run.wave).boss?.reward;
+  const boss = DFWaves.wave(run.wave).boss;
+  const reward = boss?.reward;
+  const artifact = {gatekeeper:'quickdraw',choir:'foodfight',ram:'cardio',broadcast:'nightlight'}[boss?.type];
+  if (artifact && !run.daily && !record.career.cards[artifact]) {
+    record.career.cards[artifact] = 1;
+    run.unlockedArtifact = DFArmory.cards.find(card=>card.id===artifact).name;
+  }
   if (run.wave === 4 && run.route?.clearReward === 'Scout rifle' && !run.jungleRifleAwarded) {
     run.jungleRifleAwarded = true;
     run.owned.add('Scout rifle');
@@ -2157,7 +2216,7 @@ function findBarrel(op = run.squad?.[0]) {
 function explodeBarrel(first) {
   const queue = [first];
   first.spent = true;
-  const hurt = new Set();
+  const hurt = new Map();
   for (const barrel of queue) {
     run.blastRings.push({x:barrel.x,y:barrel.y,life:.36});
     run.stains.push({x:barrel.x,y:barrel.y,r:36,angle:0,scorch:true});
@@ -2172,7 +2231,7 @@ function explodeBarrel(first) {
       }
     }
     for (const op of livingOps()) {
-      if (distance(barrel, op.p)<95 && clearShot(barrel, op.p)) hurt.add(op);
+      if (!hurt.has(op) && distance(barrel, op.p)<95 && clearShot(barrel, op.p)) hurt.set(op, barrel);
     }
     for (const other of run.barrels) {
       if (!other.spent && distance(barrel,other)<115 && clearShot(barrel,other)) {
@@ -2182,7 +2241,7 @@ function explodeBarrel(first) {
     }
   }
   tone(78,28,.38,.18,'sawtooth');
-  for (const op of hurt) damagePlayer(28,op,'barrel blast',barrel);
+  for (const [op,barrel] of hurt) damagePlayer(28,op,'barrel blast',barrel);
 }
 
 function drawBattlefield() {
@@ -2278,6 +2337,23 @@ function paintEquipmentIcon(button,name,key,amount) {
   button.setAttribute('aria-label',button.title);
 }
 
+function paintMagazine(ammo) {
+  const pips = $('ammoPips');
+  const heat = !!heatSpec();
+  const capacity = heat ? 10 : Math.min(12,Math.max(1,run.mag));
+  const filled = heat ? Math.ceil((run.heat || 0)/10) :
+    Math.ceil(capacity * clamp(ammo,0,run.mag)/run.mag);
+  if (pips.dataset.capacity !== String(capacity)) {
+    pips.replaceChildren(...Array.from({length:capacity},()=>document.createElement('i')));
+    pips.dataset.capacity = capacity;
+  }
+  pips.classList.toggle('heat',heat);
+  if (pips.dataset.filled === String(filled) && pips.dataset.paintCapacity === String(capacity)) return;
+  pips.dataset.filled = filled;
+  pips.dataset.paintCapacity = capacity;
+  [...pips.children].forEach((pip,i)=>pip.classList.toggle('is-loaded',i<filled));
+}
+
 function paintHud() {
   const {p,wave,left,enemies,ammo,reserve} = run;
   const squad = run.squad;
@@ -2297,7 +2373,7 @@ function paintHud() {
   const partner = squad[1];
   $('partner').textContent = partner && !partner.dead && partner.p.hp<=0 ? 'Stand near partner to revive' : '';
   $('wave').textContent = String((wave-1)%DFWaves.total+1).padStart(2,'0');
-  $('map').textContent = visitRoom()?.name ?? run.region.name;
+  $('map').textContent = visitRoom()?.name ?? jungleRoom()?.name ?? run.region.name;
   $('remaining').textContent = run.visit ? '' : `${left+enemies.length} left`;
   const unsecured = run.unsecured?.length ?? run.unsecuredCount ?? 0;
   $('unsecured').hidden = !unsecured;
@@ -2306,14 +2382,17 @@ function paintHud() {
     'Shift to dodge', 'Tag an enemy, then finish with V', 'Use cover against Spitters',
     'Dodge sideways, then fire'];
   const coaching = !run.visit && run.elapsed-(run.roomStartedAt ?? run.elapsed) < 8;
-  $('combatPrompt').textContent = coaching ? prompts[wave-1] || '' : '';
+  $('combatPrompt').textContent = run.exit ? 'Wave clear · Exit open' : coaching ? prompts[wave-1] || '' : '';
+  document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
+  $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
   const standing = pitUnder(p.x,p.y,8);
   const striking = run.bolt && !run.bolt.hit;
-  $('alert').hidden = !(standing || striking || run.flicker>0);
+  $('alert').hidden = !!run.exit || !(standing || striking || run.flicker>0);
   $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':'';
   $('weapon').textContent = run.weapon;
   $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${reserve}`;
-  $('status').textContent = squad.some(op=>op.reload) ? 'Reloading' : ammo+reserve===0 ? 'Melee only' : '';
+  paintMagazine(ammo);
+  $('status').textContent = run.exit ? '' : run.heatLock ? 'Venting' : squad.some(op=>op.reload) ? 'Reloading' : ammo+reserve===0 ? 'Melee only' : '';
   $('belt').hidden = equippedGuns(run).length<2;
   for (const button of $('belt').children) button.setAttribute('aria-pressed',String(button.dataset.weapon===run.weapon));
 
@@ -2328,7 +2407,7 @@ function paintHud() {
   $('combatSupplies').hidden = !carried;
   const secondary = throwables[run.secondary];
   const amount = run.throwStock[run.secondary];
-  $('secondaryControls').hidden = wave<6 || !Object.values(run.throwStock).some(Boolean);
+  $('secondaryControls').hidden = !Object.values(run.throwStock).some(Boolean);
   if (!$('secondaryControls').hidden) paintEquipmentIcon($('secondaryCycle'),secondary.name,'E',amount);
   $('secondaryThrow').disabled = !amount;
 
@@ -2746,7 +2825,24 @@ function drawCombatCue(cue) {
   ctx.translate(x,y);
   const reduced = record.career?.reducedMotion;
   ctx.globalAlpha = reduced ? 1 : Math.min(1,life * 7);
-  if (kind === 'kill') {
+  if (kind === 'slash') {
+    ctx.strokeStyle = '#171c20';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0,0,r,angle-cue.arc,angle+cue.arc);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe2a6';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  } else if (kind === 'execute') {
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 18px monospace';
+    ctx.strokeStyle = '#151a14';
+    ctx.lineWidth = 4;
+    ctx.strokeText('+8 AMMO',0,-r-17);
+    ctx.fillStyle = '#fff0b1';
+    ctx.fillText('+8 AMMO',0,-r-17);
+  } else if (kind === 'kill') {
     ctx.rotate(angle);
     ctx.fillStyle = '#1c1518';
     const scale = reduced ? .75 : .55 + life * .55;
@@ -2807,11 +2903,19 @@ function drawEnemy(enemy) {
   if (type === 'shade' && run?.flicker > 0 && livingOps().every(op => distance(enemy, op.p) > 170)) return;
   ctx.save();
   ctx.translate(x,y);
+  if (!boss) ctx.scale(1.26,1.26);
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
   ctx.fillStyle = '#10171496';
   ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
   const canDraw = DFArt.ready && jungleRoom() && !enemy.lost && !enemy.flayed;
   const ground = r*.96;
+  if (!boss && type !== 'shade') {
+    ctx.strokeStyle = '#829a8652';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0,r*.83,r*.91,r*.29,0,0,TAU);
+    ctx.stroke();
+  }
   const drifter = canDraw && type === 'drifter' &&
     drawEnemySprite('enemy.drifter', Math.floor(animation*6+phase), 32, r*2.9/32, Math.cos(angle)<0, ground, hit);
   const gatekeeper = canDraw && run.wave === 5 && type === 'gatekeeper' &&
@@ -2961,7 +3065,7 @@ function drawPlayer(op) {
   }
   ctx.rotate(p.angle);
   const weaponName = run?.weapon ?? 'Service pistol';
-  const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName];
+  const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName] ?? (gunRole(weaponName)==='sidearm' ? 18 : 28);
   const heavy = weapons[weaponName].impact || weapons[weaponName].throw;
   const mount = index === 2 ? 8 : 12;
   let pistolArt = false;
@@ -3175,6 +3279,16 @@ function draw() {
         continue;
       }
       glow(drop.x,drop.y,22,drop.heal ? '#67ffa962' : '#ffb97162');
+      if (drop.heal && run.cards?.leftovers) {
+        ctx.fillStyle = '#f3be6f';
+        ctx.beginPath();
+        ctx.moveTo(drop.x-8,drop.y-5);
+        ctx.lineTo(drop.x+8,drop.y-5);
+        ctx.lineTo(drop.x,drop.y+9);
+        ctx.fill();
+        dot(drop.x,drop.y,2,'#b74934');
+        continue;
+      }
       ctx.fillStyle = drop.heal ? '#b6e6ae' : '#efd28c';
       ctx.fillRect(drop.x-5,drop.y-5,10,10);
       line(drop.x-3,drop.y,drop.x+3,drop.y,'#283326',2);
@@ -3203,11 +3317,12 @@ function draw() {
     ctx.globalCompositeOperation = 'lighter';
     ctx.beginPath();
     ctx.moveTo(body.x,body.y);
-    const beam = run?.route?.darkness ? 220 : 420;
+    const boost = [1,1.4,1.5,1.6][run?.cards?.nightlight] || 1;
+    const beam = (run?.route?.darkness ? 220 : 420) * boost;
     ctx.arc(body.x,body.y,beam,body.angle-.42,body.angle+.42);
     ctx.closePath();
     ctx.clip();
-    glow(body.x + Math.cos(body.angle)*90, body.y + Math.sin(body.angle)*90, 210, '#9ec8ff55');
+    glow(body.x + Math.cos(body.angle)*90, body.y + Math.sin(body.angle)*90, 210*boost, '#9ec8ff55');
     glow(body.x + Math.cos(body.angle)*40, body.y + Math.sin(body.angle)*40, 110, '#e8f3ff66');
     ctx.restore();
     if (mode === 'play' && op.powers?.shield) glow(body.x,body.y,45,'#ac88ff88');
@@ -3229,6 +3344,7 @@ function draw() {
     glow(lamp.x,lamp.y,58,arena.light);
     glow(lamp.x,lamp.y,18,'#ffe2a888');
   }
+  if (run?.exit) drawFieldExit(run.exit);
   if (run?.visit) drawVisitLandmark();
   else {
     drawArenaAir();
@@ -3271,7 +3387,7 @@ function draw() {
   const lock = mode === 'play' && run.target;
   if (lock && lock.hp > 0) {
     const {x,y,r,hp,maxHp,type} = lock;
-    const edge = r + 7;
+    const edge = r*(bosses.includes(type)?1:1.26) + 7;
     const color = '#ffe0a2';
     for (const signX of [-1,1]) {
       for (const signY of [-1,1]) {
@@ -3353,7 +3469,7 @@ function draw() {
 function pause() {
   if (DFNet.role === 'guest') return;
   if (mode === 'play') showPause();
-  else if (mode === 'pause') screen('play');
+  else if (mode === 'pause') { screen('play'); updateHud(); }
 }
 
 function point(event) {
@@ -3404,12 +3520,18 @@ window.addEventListener('keydown', event => {
     $('action').click();
     return;
   }
+  if (document.querySelector('dialog[open]')) return;
   if (event.code === 'KeyP' && !event.repeat) {
     pause();
     return;
   }
   if (mode === 'title' && !event.repeat && /^[1-4]$/.test(event.key)) {
     selectHero(rosterOrder[Number(event.key)-1]);
+    return;
+  }
+  if (mode === 'play' && run?.exit && !event.repeat && ['Enter','KeyE'].includes(event.code)) {
+    event.preventDefault();
+    enterFieldExit();
     return;
   }
   if (mode === 'play' && run?.visit && !event.repeat && (event.code === 'KeyE' || event.code === 'KeyH')) {
@@ -3433,6 +3555,7 @@ window.addEventListener('keydown', event => {
   if (event.code === 'KeyF' && !event.repeat) barrelQueued = true;
   if (event.code === 'KeyQ' && !event.repeat) airdropQueued = true;
   if (event.code === 'KeyT' && !event.repeat) overloadQueued = true;
+  if (event.code === 'KeyV' && !event.repeat) meleeQueued = true;
   if (event.code === 'KeyY' && !event.repeat) barrelQueued2 = true;
   if (!event.repeat && /^Digit[1-3]$/.test(event.code)) equipWeapon(run.loadout?.[gunRoles[Number(event.code.at(-1))-1]]);
   if (!event.repeat) {
@@ -3486,7 +3609,11 @@ if (globalThis.DFOverhaul) DFOverhaul.boot(record, {
   openBunker: () => showBunker(),
   continueRun: resumeOperator,
   daily: () => startDaily(),
-  melee() { const op = run?.squad?.[0]; if (op && globalThis.DFOverhaul) DFOverhaul.swing(run, op, run.enemies); },
+  melee() {
+    if (mode !== 'play' || run?.exit || run?.visit) return;
+    if (DFNet.role === 'guest') { DFNet.send({t:'input',melee:true}); return; }
+    DFOverhaul.swing(run,run.squad[0],run.enemies);
+  },
   overload() {
     if (mode!=='play' || DFNet.role==='guest') return;
     DFOverhaul.overload(run);
@@ -3497,6 +3624,7 @@ if (globalThis.DFOverhaul) DFOverhaul.boot(record, {
 bindFirstSession();
 $('pause').onclick = pause;
 $('openRoutes').onclick = openRouteScreen;
+$('exitAction').onclick = enterFieldExit;
 $('backToOutpost').onclick = closeRouteScreen;
 $('visitAction').onclick = () => {
   if (DFNet.role === 'guest') DFNet.send({t:'input',interact:true});
@@ -3547,7 +3675,7 @@ function publishShell() {
   DFNet.send({
     t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
-    visit:run.visit,
+    visit:run.visit, cards:run.cards,
     squad:run.squad.map(op => ({
       slot:op.slot, hero:op.hero, x:op.p.x, y:op.p.y, hp:op.p.hp, max:op.p.max,
       speed:op.p.speed, angle:op.p.angle, ammo:op.ammo, dead:op.dead, down:op.down
@@ -3563,7 +3691,7 @@ function publishMotion() {
   DFNet.send({
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
     left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
-    dialogue:run.dialogueTime > 0 ? run.dialogue : '', dialogueSpeaker:run.dialogueSpeaker, visit:run.visit,
+    dialogue:run.dialogueTime > 0 ? run.dialogue : '', dialogueSpeaker:run.dialogueSpeaker, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
       ammo:op.ammo, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
@@ -3604,7 +3732,7 @@ function ghostFromShell(msg) {
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
     thrown:[], zones:[], throwDelay:0, dialogue:'', dialogueTime:0, perkNotice:'', perkTime:0,
     bossStarted:false, barrels:[], stains:[], bodies:[], blastRings:[],
-    squad, p:squad[0].p, wave:msg.wave, sector:msg.sector, region, visit:msg.visit || null,
+    squad, p:squad[0].p, wave:msg.wave, sector:msg.sector, region, visit:msg.visit || null, cards:msg.cards || {},
     kills:0, score:0, streak:0, streakTime:0, powers:squad[0].powers,
     enemies:[], bullets:[], acid:[], target:null, particles:[], drops:[],
     ammo:squad[0].ammo, mag:msg.mag, reserve:msg.reserve, damage:msg.damage,
@@ -3633,6 +3761,10 @@ function applyMotion(msg) {
   run.ammo = run.squad[0].ammo;
   run.weapon = msg.weapon;
   run.reserve = msg.reserve;
+  run.mag = msg.mag ?? run.mag;
+  run.heat = msg.heat;
+  run.heatLock = msg.heatLock;
+  run.exit = msg.exit || null;
   run.left = msg.left;
   run.armor = msg.armor ?? run.armor;
   run.unsecuredCount = msg.unsecuredCount ?? 0;
@@ -3679,6 +3811,7 @@ function publishGuestInput() {
     reload:keys.has('KeyR'),
     dodge:keys.has('ShiftLeft') || keys.has('ShiftRight'),
     barrel:keys.has('KeyF'),
+    melee:keys.has('KeyV'),
     interact:keys.has('KeyE')
   });
 }
@@ -3688,6 +3821,7 @@ function showLinked(label, detail, dead = false) {
   $('overlay').hidden = false;
   $('speech').hidden = true;
   $('visitAction').hidden = true;
+  $('exitAction').hidden = true;
   $('panel').classList.add('compact');
   $('eyebrow').textContent = label || 'LINKED';
   $('title').textContent = dead ? 'Signal lost' : 'Hold';
@@ -3698,7 +3832,6 @@ function showLinked(label, detail, dead = false) {
   $('roster').hidden = true;
   $('squadPick').hidden = true;
   $('stylePick').hidden = true;
-  $('relicPick').hidden = true;
   $('hud').hidden = !run || dead;
   $('loadout').hidden = true;
   document.body.classList.remove('combat-layout');
@@ -3740,6 +3873,7 @@ DFNet.onInput = msg => {
   guestInput.barrel = !!msg.barrel;
   guestInput.reloadHeld = !!msg.reload;
   guestInput.dodgeHeld = !!msg.dodge;
+  guestInput.melee = !!msg.melee;
   if (msg.interact && run.visit) guestInput.interact = true;
 };
 DFNet.onShell = ghostFromShell;
@@ -3765,6 +3899,7 @@ globalThis.DFSim = {
   step,
   begin,
   nextWave,
+  enterFieldExit,
   setIntent(slot, intent) {
     const op = run?.squad?.[slot];
     if (!op) return;
@@ -3774,6 +3909,7 @@ globalThis.DFSim = {
     next.dodgeEdge = !!next.dodge && !prev.dodge;
     next.throwEdge = !!next.throw && !prev.throw;
     next.cycleEdge = !!next.cycle && !prev.cycle;
+    next.meleeEdge = !!next.melee && !prev.melee;
     op.intent = next;
   }
 };

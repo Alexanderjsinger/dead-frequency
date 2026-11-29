@@ -94,7 +94,6 @@ function refreshRoster() {
   $('records').textContent = sessionSave.careerMenuUnlocked ? careerLine() : '';
   $('action').textContent = playMode === 'join' ? 'Waiting on host' : checkpoint ? 'Continue' :
     playMode === 'duo' ? 'Play local duo' : playMode === 'link' ? 'Start linked run' : 'Play Solo';
-  mountRelics();
 }
 
 function resumeOperator() {
@@ -123,7 +122,7 @@ function requestDeploy() {
 }
 
 function showPrep() {
-  screen('prep',heroes[selectedHero].name,'Loadout','Review your gear before entering the Jungle.','Deploy');
+  screen('prep',heroes[selectedHero].name,'Ready to deploy','Check your kit before heading into the Jungle.','Deploy');
 }
 
 function showBunker(fromDebrief = false) {
@@ -243,7 +242,8 @@ function showGatekeeperClear() {
   const primary = run.loadout?.[gunRole(name)];
   const reward = run.owned.has(name) ? `${run.rewardAmmo} rounds for ${name}` : `${name} and ${run.rewardAmmo} rounds for this run`;
   const swap = primary && primary !== name ? ` Equip your reward at the Armory to replace ${primary}.` : '';
-  screen('biome-clear','JUNGLE CLEARED','Gatekeeper down',`Earned ${reward}.${swap} Harbor brings long lanes and shields.`,'Go deeper');
+  const artifact = run.unlockedArtifact ? ` ${run.unlockedArtifact} is now available in your starting loadout.` : '';
+  screen('biome-clear','JUNGLE CLEARED','Gatekeeper down',`Earned ${reward}.${swap}${artifact} Harbor brings long lanes and shields.`,'Go deeper');
 }
 
 function continuePastGatekeeper() {
@@ -321,11 +321,7 @@ function renderBunkerOffers() {
   } else {
     for (const card of DFArmory.cards) {
       const active = career.loadout.cards.includes(card.id);
-      const lock = !career.cards[card.id] ? 'Find this card during a run' :
-        !active && career.loadout.cards.length>=DFOverhaul.slots(career) ? 'No open card slot' : '';
-      add(card.name,active?'Remove':'Equip',card.effect,lock,()=>change(0,()=>{
-        career.loadout.cards = active ? career.loadout.cards.filter(id=>id!==card.id) : [...career.loadout.cards,card.id];
-      }));
+      add(card.name,active?'Unequip':'Equip',card.effect,artifactLock(card),()=>change(0,()=>toggleArtifact(card.id)));
     }
   }
   refreshShopStatus(true);
@@ -349,8 +345,10 @@ function renderBunkerOffers() {
   const unlock = DFArmory.guns.filter(item=>item.unlock==='credits' && !stock.includes(item.id))
     .sort((a,b)=>a.cost-b.cost);
   const spotlight = unlock.find(item=>unlocked(item) && item.cost<=record.credits) || unlock[0];
-  $('bunkerSpotlight').textContent = spotlight ? `${spotlight.name} · ${spotlight.cost} credits · ${record.credits} available` +
-    (unlocked(spotlight)?'':` · Reach wave ${spotlight.depth}`) : '';
+  $('bunkerSpotlight').textContent = bunkerTab === 'cards'
+    ? `${career.loadout.cards.length} of ${DF.artifactLimit} artifacts equipped. Changes apply on your next deployment.`
+    : spotlight ? `${spotlight.id} · ${spotlight.cost} credits · ${record.credits} available` +
+      (unlocked(spotlight)?'':` · Reach wave ${spotlight.depth}`) : '';
 }
 
 let offerAction;
@@ -375,6 +373,7 @@ function closeOffer(commit = false) {
 
 function renderSessionExtras(next) {
   $('pauseTools').hidden = next!=='pause';
+  $('editKit').hidden = !['title','prep','bunker','outpost','armory','pause'].includes(next);
   if (next==='pause') {
     showMetrics($('pauseMetrics'),[['Credits',record.credits],['Score',liveScore().toLocaleString()],
       ['Career level',rankAt(record.xp)],['Overload',`${Math.floor(run.meter || 0)} / ${DFArmory.combo.meterFull}`]]);
@@ -405,7 +404,7 @@ function renderSessionExtras(next) {
     const stat = run.lastRoom || run.fightStats;
     const receipt = run.route?.visit === 'treasure' ? 'Cache recovered · 36 credits' :
       run.route?.merchant ? 'Trading Post · 30% off at the Armory' : '';
-    $('roomReceipt').textContent = receipt;
+    $('roomReceipt').textContent = receipt || (run.unlockedArtifact ? `Artifact unlocked · ${run.unlockedArtifact}` : '');
     $('roomMetrics').hidden = !!receipt;
     showMetrics($('roomMetrics'),formatFight(stat));
   }
@@ -446,6 +445,10 @@ function openArmory() {
 }
 
 function bindFirstSession() {
+  $('editKit').onclick = openKit;
+  $('closeKit').onclick = closeKit;
+  $('kitDialog').addEventListener('cancel',event=>{event.preventDefault(); closeKit();});
+  $('openControls').onclick = () => { pause(); $('fieldGuide').open = true; $('fieldGuide').querySelector('summary').focus(); };
   $('newRun').onclick = confirmNewRun;
   $('quitRun').onclick = confirmQuit;
   $('confirmEnd').onclick = acceptConfirm;
@@ -479,6 +482,7 @@ function readMenuPad() {
   const pressed = Object.fromEntries(buttons.map(i=>[i,!!pad.buttons[i]?.pressed]));
   const just = i=>pressed[i] && !padNavigation[i];
   if ((mode==='play' || mode==='pause') && just(9)) pause();
+  else if (mode==='play' && run?.exit && just(0)) enterFieldExit();
   else if (mode==='play' && run?.visit && just(0)) interactVisit(run.squad[0]);
   else if (!['play','final-hit','biome-title'].includes(mode)) {
     const active = document.activeElement;
@@ -487,6 +491,7 @@ function readMenuPad() {
     const available = [...root.querySelectorAll('button,summary')].filter(el=>!el.disabled && el.getClientRects().length);
     if (just(1)) {
       if (dialog?.id==='offerDialog') closeOffer();
+      else if (dialog?.id==='kitDialog') closeKit();
       else if (dialog) dialog.close();
       else backFromMenu();
     } else if (just(0)) {
@@ -502,4 +507,130 @@ function readMenuPad() {
     }
   }
   padNavigation = pressed;
+}
+
+const kitSlotNames = {sidearm:'Sidearm',primary:'Primary',heavy:'Heavy',melee:'Blade',
+  throwable:'Throwable',active:'In hand',artifacts:'Artifacts'};
+let kitTab = 'sidearm';
+
+function artifactLock(card) {
+  if (!DF.fieldArtifacts.has(card.id)) return 'Field effect pending';
+  if (!DF.artifactRank(record.career,card.id)) return 'Undiscovered';
+  const selected = record.career.loadout.cards;
+  return !selected.includes(card.id) && selected.length >= DF.artifactLimit ? 'All three slots are full' : '';
+}
+
+function toggleArtifact(id) {
+  const selected = record.career.loadout.cards;
+  record.career.loadout.cards = DF.selectedArtifacts(record.career,
+    selected.includes(id) ? selected.filter(card=>card!==id) : [...selected,id]);
+}
+
+function openKit() {
+  if (DFNet.role === 'guest') return;
+  kitTab = mode === 'pause' ? 'active' : 'sidearm';
+  $('kitStatus').textContent = '';
+  renderKit();
+  $('kitDialog').showModal();
+  $('closeKit').focus();
+}
+
+function closeKit() {
+  $('kitDialog').close();
+  $('editKit').focus({preventScroll:true});
+}
+
+function renderKit() {
+  const career = ['title','prep','bunker'].includes(mode);
+  const pauseKit = mode === 'pause';
+  const owned = career ? record.career.armory.owned : [...run.owned];
+  const slots = career ? record.career.loadout : run.loadout;
+  $('kitScope').textContent = career ? `${heroes[selectedHero].name} · Next deployment` : 'Current run';
+  $('kitTitle').textContent = career ? 'Starting loadout' : 'Field loadout';
+  const values = pauseKit ? {active:run.weapon,throwable:throwables[run.secondary].name} :
+    {...Object.fromEntries(gunRoles.map(role=>[role,slots[role] ?? 'Empty'])),
+      melee:career ? slots.melee : run.meleeId,
+      ...(career ? {artifacts:`${slots.cards.length} / ${DF.artifactLimit}`} : {active:run.weapon,throwable:throwables[run.secondary].name})};
+  function button(label,detail,select,pressed,disabled = false) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    const title = document.createElement('strong');
+    const copy = document.createElement('small');
+    title.textContent = label;
+    copy.textContent = detail;
+    el.append(title,copy);
+    el.setAttribute('aria-pressed',String(pressed));
+    el.disabled = disabled;
+    el.onclick = select;
+    return el;
+  }
+  const tabs = Object.entries(values).map(([id,value]) => {
+    const tab = button(kitSlotNames[id],value,()=>{
+      kitTab = id;
+      $('kitStatus').textContent = '';
+      renderKit();
+      $('kitSlots').querySelector(`[data-slot="${id}"]`).focus();
+    },kitTab===id);
+    tab.dataset.slot = id;
+    return tab;
+  });
+  $('kitSlots').replaceChildren(...tabs);
+  const choices = [];
+  function add(label,detail,pressed,commit,lock) {
+    const choose = button(label,lock || detail,()=>{
+      commit();
+      if (career) {
+        saveRecord();
+        if (mode === 'prep') $('prepLoadout').textContent = loadoutSummary(record.career.loadout);
+        if (mode === 'bunker') renderBunkerOffers();
+      } else {
+        renderLoadout();
+        updateHud();
+        if (mode !== 'pause') {
+          DFOverhaul.saveCheckpoint(run,record);
+          if (mode === 'armory') renderShop();
+          else refreshShopStatus();
+        }
+      }
+      renderKit();
+      $('kitStatus').textContent = `${label} · ${pressed && kitTab==='artifacts' ? 'unequipped' : 'set'}`;
+      $('kitChoices').children[choices.indexOf(choose)]?.focus({preventScroll:true});
+    },pressed,!!lock);
+    choices.push(choose);
+  }
+  if (kitTab === 'artifacts') {
+    const artifacts = DFArmory.cards.filter(card=>DF.fieldArtifacts.has(card.id));
+    for (const card of artifacts) {
+      add(card.name,card.effect,slots.cards.includes(card.id),()=>toggleArtifact(card.id),artifactLock(card));
+    }
+  } else if (kitTab === 'throwable') {
+    for (const [id,item] of Object.entries(throwables).filter(([id])=>run.throwStock[id]>0)) {
+      add(item.name,`${run.throwStock[id]} on belt · G to throw`,run.secondary===id,()=>{run.secondary=id;});
+    }
+  } else if (kitTab === 'active') {
+    for (const name of equippedGuns(run)) add(name,'Select as active weapon',run.weapon===name,()=>equipWeapon(name));
+  } else if (kitTab === 'melee') {
+    const collection = career ? owned : record.career.armory.owned;
+    for (const item of DFArmory.melee.filter(item=>item.id==='Combat knife' || collection.includes(item.id))) {
+      add(item.id,item.trait,values.melee===item.id,()=>{
+        if (career) slots.melee = item.id;
+        else run.meleeId = item.id;
+      });
+    }
+  } else {
+    const apply = name=>{
+      slots[kitTab] = name;
+      if (!career && !equippedGuns(run).includes(run.weapon)) equipWeapon(name || run.loadout.sidearm);
+    };
+    for (const item of DFArmory.guns.filter(item=>item.slot===kitTab && owned.includes(item.id) && Object.hasOwn(weapons,item.id))) {
+      add(item.id,item.trait,slots[kitTab]===item.id,()=>apply(item.id));
+    }
+    if (kitTab !== 'sidearm') add('Empty slot','Keep the weapon in storage',!slots[kitTab],()=>apply(null));
+  }
+  if (!choices.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'Nothing stocked here yet.';
+    choices.push(empty);
+  }
+  $('kitChoices').replaceChildren(...choices);
 }

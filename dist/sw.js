@@ -1,4 +1,4 @@
-const CACHE = 'dead-frequency-jungle-ux-rc2-art1';
+const CACHE = 'dead-frequency-field-kit-rc1';
 self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
 });

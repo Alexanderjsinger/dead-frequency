@@ -160,15 +160,14 @@ const DFOverhaul = {
     if (run.owned.has(slot)) run.weapon = slot;
     run.meleeId = career.loadout.melee || 'Combat knife';
     run.meleeFuel = 100;
-    run.meleeWait = 0;
     run.comboKills = 0;
     run.meter = 0;
     run.heat = 0;
     run.heatLock = 0;
     run.distortions = [];
     run.unsecured = [];
-    run.cards = {...career.cards};
-    for (const id of career.loadout.cards || []) if (career.cards[id]) run.cards[id] = career.cards[id];
+    const artifacts = DF.selectedArtifacts(career);
+    run.cards = Object.fromEntries(artifacts.map(id=>[id,DF.artifactRank(career,id)]));
     run._vitals = career.vitals;
     const vit = DFArmory.vitals || {};
     const rank = career.vitals.vitality || 0;
@@ -179,15 +178,18 @@ const DFOverhaul = {
     }
     run.armor += Math.round((run.squad[0].p.max) * plate * (vit.plating?.perRank || .05));
     if (run.cards.quickdraw) run.fireDelay *= 1 - ([0, .2, .25, .3][run.cards.quickdraw] || 0);
-    if (run.cards.iron) run.damage += [0, 8, 10, 12][run.cards.iron] || 8;
-    if (run.cards.scout) run.reserve += [0, 40, 50, 60][run.cards.scout] || 40;
+    for (const id of artifacts) if (DF.relics[id]) DF.applyRelic(run,career,id);
+    if (run.cards.cardio) for (const op of run.squad) op.p.speed *= 1 + [.12,.15,.18][run.cards.cardio-1];
+    if (run.cards.packrat) {
+      run.reserve += Math.round(run.reserve * [.5,.6,.75][run.cards.packrat-1]);
+      for (const key of ['grenade','molotov','brick','stink']) run.throwStock[key] += [1,1,2][run.cards.packrat-1];
+    }
     run.scoreMult = 1;
     run.dog = run.cards.goodboy ? {hp: 40, x: run.p.x, y: run.p.y} : null;
     run.log = {seed: run.seed, waves: []};
   },
 
   act(run, dt, living) {
-    run.meleeWait = Math.max(0, (run.meleeWait || 0) - dt);
     run.heatLock = Math.max(0, (run.heatLock || 0) - dt);
     if (!run.heatLock) run.heat = Math.max(0, (run.heat || 0) - dt * 18);
     if ((run.overloadTime || 0) > 0) run.overloadTime -= dt;
@@ -252,44 +254,49 @@ const DFOverhaul = {
   },
 
   swing(run, op, enemies) {
-    const blade = (DFArmory.melee || []).find(item => item.id === run.meleeId) || DFArmory.melee[0];
-    if (!blade || run.meleeWait > 0) return;
-    if (blade.fuel != null) {
-      if (run.meleeFuel <= 0) return;
-      run.meleeFuel -= 8;
-    }
-    run.meleeWait = blade.rate || .35;
+    const blade = DFArmory.melee.find(item => item.id === run.meleeId) || DFArmory.melee[0];
+    if (op.dead || op.p.hp <= 0 || op.meleeWait > 0 || (blade.fuel && run.meleeFuel <= 0)) return;
+    if (blade.fuel) run.meleeFuel = Math.max(0,run.meleeFuel-8);
+    op.meleeWait = blade.rate;
+    const p = op.p;
     const motion = op.intent?.move;
-    const facing = op.intent?.aim || ((motion?.x || motion?.y) ? motion :
-      {x: Math.cos(op.p.angle || 0), y: Math.sin(op.p.angle || 0)});
-    const len = Math.hypot(facing.x, facing.y) || 1;
-    const fx = facing.x / len;
-    const fy = facing.y / len;
-    const reach = blade.reach || 46;
-    const arc = (blade.arc || 70) * Math.PI / 180;
+    const aim = op.intent?.aim;
+    const halfArc = blade.arc * Math.PI / 360;
+    const pAngle = Math.atan2(aim?.y ?? motion?.y ?? 0,aim?.x ?? motion?.x ?? 0);
+    const moving = Math.hypot(motion?.x || 0,motion?.y || 0) > .15;
+    const targets = enemies.filter(enemy=>enemy.hp > 0 && distance(p,enemy) <= blade.reach+enemy.r && clearShot(p,enemy))
+      .sort((a,b)=>distance(p,a)-distance(p,b));
+    const inArc = (enemy, angle, width) =>
+      Math.cos(Math.atan2(enemy.y-p.y,enemy.x-p.x)-angle) >= Math.cos(width) - .00001;
+    const assist = !aim && targets.find(enemy=>!moving || inArc(enemy,pAngle,Math.min(Math.PI,halfArc+.3)));
+    const angle = assist ? Math.atan2(assist.y-p.y,assist.x-p.x) : aim || moving ? pAngle : p.angle;
+    combatCue('slash',{...p,r:blade.reach,arc:halfArc},angle);
     let hit = false;
-    for (const enemy of enemies) {
-      if (enemy.hp <= 0) continue;
-      const dx = enemy.x - op.p.x;
-      const dy = enemy.y - op.p.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > reach + enemy.r) continue;
-      const angle = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dy * fy) / (dist || 1))));
-      if (blade.arc < 360 && angle > arc / 2) continue;
-      hit = true;
-      const stunned = (enemy.stun || 0) > 0 || enemy.hit > 0;
-      if (stunned) {
-        if (enemy.maxHp > 400) hurtEnemy(enemy,enemy.maxHp*.25);
-        else hurtEnemy(enemy,enemy.hp);
-        run.reserve += 8;
-      } else hurtEnemy(enemy,blade.damage*(1+(run._vitals?.knuckles || 0)*.08));
-      enemy.stun = Math.max(enemy.stun || 0, blade.id === 'Ball bat' ? .6 : .15);
+    for (const enemy of targets) {
+      if (!inArc(enemy,angle,halfArc)) continue;
+      const boss = bosses.includes(enemy.type);
+      const flank = Math.atan2(p.y-enemy.y,p.x-enemy.x);
+      const shield = shieldBlocks(enemy,{dx:enemy.x-p.x,dy:enemy.y-p.y});
+      const staggered = enemy.stun > 0 || enemy.hit > 0;
+      if (shield && blade.id !== 'Fire axe') { combatCue('block',enemy,flank); continue; }
+      const execute = !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
+        enemy.hp <= blade.damage*1.5));
+      const recovery = boss && enemy.recovery > 0 ? 1.6 : 1;
+      hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08));
+      if (!boss) enemy.stun = Math.max(enemy.stun || 0,blade.id === 'Ball bat' ? .6 : .23);
+      if (blade.id === 'Machete' && !boss) enemy.bleed = Math.max(enemy.bleed || 0,2);
       enemy.hit = .12;
-      if (enemy.hp <= 0) enemy.meleeKill = true;
-      else combatCue('hit',enemy);
-      run.noise = 0;
+      if (enemy.hp <= 0) {
+        enemy.meleeKill = true;
+        if (execute) {
+          run.reserve += 8;
+          combatCue('execute',enemy,angle);
+        }
+      } else combatCue('hit',enemy);
+      hit = true;
     }
-    if (hit) run.shake = (run.shake || 0) + (run._reduced ? 0 : 4);
+    if (hit && !record.career.reducedMotion) run.shake = (run.shake || 0) + 3;
+    tone(hit ? 150 : 270,hit ? 74 : 125,.09,hit ? .045 : .021,'triangle');
   },
 
   overload(run) {
@@ -443,6 +450,7 @@ const DFOverhaul = {
       tripSpent: run.tripSpent,
       jungleRifleAwarded: !!run.jungleRifleAwarded,
       jungleBossReward: run.jungleBossReward,
+      unlockedArtifact: run.unlockedArtifact,
       weapon: run.weapon,
       meleeId: run.meleeId,
       reserve: run.reserve,
@@ -461,6 +469,7 @@ const DFOverhaul = {
       unsecured: run.unsecured || [],
       meter: run.meter || 0,
       cards: run.cards || {},
+      resurrected: !!run.resurrected,
       hero: run.hero,
       squad: run.squad.map(op => ({hero: op.hero, hp: op.p.hp, max: op.p.max, ammo: op.ammo, speed:op.p.speed, magazines:[...op.magazines], dead: !!op.dead}))
     };
@@ -489,6 +498,7 @@ const DFOverhaul = {
     const run = {
       hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
       stock: {z: 0, x: 0, c: 0, ...snap.stock}, spent: snap.spent || 0, tripSpent: snap.tripSpent || 0, duoClears: snap.duoClears || 0,
+      unlockedArtifact: snap.unlockedArtifact,
       startXp: snap.startXp, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
       armor: snap.armor || 0, cleared: snap.cleared ?? snap.wave, bestStreak: snap.bestStreak || 0, seed: snap.seed,
       sector: snap.sector ?? 1, pendingBoss:!!snap.pendingBoss, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
@@ -502,10 +512,11 @@ const DFOverhaul = {
       fireDelay: snap.fireDelay ?? .19, reloadSpeed: snap.reloadSpeed ?? 1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0, flash: 0,
       spawn: 0, left: 0, elapsed: snap.elapsed || 0, tiers: snap.tiers || {}, fuses: [], iceCracks: [],
       distortions: snap.distortions || [], bands: snap.bands || [], unsecured: snap.unsecured || [],
-      cards: snap.cards || {},
-      meter: snap.meter || 0, meleeId: snap.meleeId || 'Combat knife', meleeFuel: 100, meleeWait: 0,
+      cards: snap.cards || {}, resurrected: !!snap.resurrected,
+      meter: snap.meter || 0, meleeId: snap.meleeId || 'Combat knife', meleeFuel: 100,
       comboKills: 0, resumingOutpost: true
     };
+    if (run.cards.goodboy) run.dog = {hp:40,x:lead.p.x,y:lead.p.y};
     return run;
   },
 
@@ -572,13 +583,6 @@ const DFOverhaul = {
     const names = [run.weapon, ...run.owned].filter((name, index, list) => list.indexOf(name) === index).slice(0, 3);
     void career;
     return names.map((name, index) => ({name, key: index + 1}));
-  },
-
-  slots(career) {
-    const cleared = career.cyclesCleared || 0;
-    if (cleared >= 2) return 3;
-    if (cleared >= 1) return 2;
-    return 1;
   },
 
   nodeKinds: {
@@ -717,11 +721,12 @@ const DFOverhaul = {
     const ctx = canvas.getContext('2d');
     const layout = new Map();
     const buttons = new Map();
+    host.dataset.region = regionForWave(run.wave+1).name.toLowerCase();
     host.replaceChildren(canvas);
 
     for (const row of map.floors) for (const node of row) {
-      const x = .16 + (node.column + 1) / (row.length + 1) * .72;
-      const y = .87 - node.floor * .185;
+      const x = .085 + (node.column + 1) / (row.length + 1) * .83;
+      const y = .86 - node.floor * .183;
       layout.set(node.id, {x:x*width, y:y*height});
       const selectable = open.has(node.id);
       const marker = document.createElement(selectable ? 'button' : 'span');
@@ -742,6 +747,10 @@ const DFOverhaul = {
         marker.type = 'button';
         marker.setAttribute('aria-label',name);
         marker.setAttribute('aria-pressed','false');
+        const caption = document.createElement('span');
+        caption.className = 'route-caption';
+        caption.textContent = name;
+        marker.append(caption);
         marker.onclick = () => activate(node);
         buttons.set(node.id, marker);
       } else {
@@ -767,26 +776,25 @@ const DFOverhaul = {
 
     const paintPaths = () => {
       ctx.clearRect(0,0,width,height);
-      ctx.save();
-      ctx.lineWidth = 1.5;
-      for (let i=0; i<14; i++) {
-        const x = i*75-85;
-        ctx.strokeStyle = i%3 ? '#7a9f7720' : '#7a9f773a';
+      for (const row of map.floors) {
+        const y = layout.get(row[0].id).y;
+        ctx.setLineDash([3,8]);
+        ctx.strokeStyle = '#cab98832';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(x,0);
-        ctx.bezierCurveTo(x+230,160,x-190,380,x+110,height);
+        ctx.moveTo(width*.07,y);
+        ctx.lineTo(width*.945,y);
         ctx.stroke();
       }
-      ctx.restore();
       for (const row of map.floors) for (const node of row) for (const id of node.links) {
         const from = layout.get(node.id);
         const to = layout.get(id);
         const taken = walked.has(node.id) && walked.has(id);
         const reachable = node.id === here && open.has(id);
         const active = reachable && selected?.id === id;
-        ctx.strokeStyle = active ? '#ffdc91' : reachable ? '#b28859' : taken ? '#88b795' : '#71807055';
-        ctx.lineWidth = active ? 4 : reachable || taken ? 3 : 1.6;
-        ctx.setLineDash(active || taken ? [] : reachable ? [9,6] : [4,8]);
+        ctx.strokeStyle = active ? '#ffdc91' : reachable ? '#c99d62' : taken ? '#91c19f' : '#91a98469';
+        ctx.lineWidth = active ? 5 : reachable || taken ? 3.4 : 1.6;
+        ctx.setLineDash(active || taken ? [] : reachable ? [11,6] : [2,8]);
         ctx.beginPath();
         ctx.moveTo(from.x,from.y);
         const bend = (from.y+to.y)/2;
@@ -798,9 +806,9 @@ const DFOverhaul = {
     const name = document.getElementById('routeName');
     const detail = document.getElementById('routeDetail');
     const hint = document.getElementById('routeHint');
-    name.textContent = '';
-    detail.textContent = '';
-    hint.textContent = 'Select an icon to preview. Select it again to enter.';
+    name.textContent = 'Choose your next stop';
+    detail.textContent = 'Highlight a route to see its encounter and reward.';
+    hint.textContent = 'Select twice to travel';
     const select = node => {
       selected = node;
       for (const [id,button] of buttons) button.setAttribute('aria-pressed',String(id===node.id));

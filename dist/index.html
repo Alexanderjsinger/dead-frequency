@@ -8,24 +8,24 @@
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=jungle-ux-rc2-art1">
-<script src="data/waves.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="data/armory.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="data/rooms.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="overhaul.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="field-systems.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="terrain.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="progression.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="net.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="session-store.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="first-session.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="art.js?v=jungle-ux-rc2-art1" defer></script>
-<script src="game.js?v=jungle-ux-rc2-art1" defer></script>
+<link rel="stylesheet" href="style.css?v=field-kit-rc1">
+<script src="data/waves.js?v=field-kit-rc1" defer></script>
+<script src="data/armory.js?v=field-kit-rc1" defer></script>
+<script src="data/rooms.js?v=field-kit-rc1" defer></script>
+<script src="overhaul.js?v=field-kit-rc1" defer></script>
+<script src="field-systems.js?v=field-kit-rc1" defer></script>
+<script src="terrain.js?v=field-kit-rc1" defer></script>
+<script src="progression.js?v=field-kit-rc1" defer></script>
+<script src="net.js?v=field-kit-rc1" defer></script>
+<script src="session-store.js?v=field-kit-rc1" defer></script>
+<script src="first-session.js?v=field-kit-rc1" defer></script>
+<script src="art.js?v=field-kit-rc1" defer></script>
+<script src="game.js?v=field-kit-rc1" defer></script>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </head>
-<body class="menu-layout">
+<body class="menu-layout" data-screen="title">
 <main class="shell" id="gameShell">
 <header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="false">Sound off</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
 <div class="hud" id="hud" aria-label="Combat status" hidden>
@@ -44,6 +44,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <div class="hud-ammo">
     <span id="weapon">Service pistol</span>
     <strong id="ammo"></strong>
+    <span id="ammoPips" class="ammo-pips" aria-hidden="true"></span>
     <small id="status"></small>
   </div>
 </div>
@@ -74,7 +75,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <form id="joinForm" hidden><input id="roomCode" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Frequency code" placeholder="CODE"><button type="submit">Tune</button></form>
 </div>
 <div id="stylePick" class="picker styles" role="group" aria-label="Broadcast style"></div>
-<div id="relicPick" class="picker relics" role="group" aria-label="Relic" hidden></div>
 </details>
 <div id="choices" class="choices" hidden></div>
 <div id="pauseTools" class="pause-tools" hidden>
@@ -82,15 +82,16 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <details id="fieldGuide">
     <summary>Field guide & controls</summary>
     <div class="guide-grid">
-      <section><h2>Move and fight</h2><p><kbd>WASD</kbd> / arrows move · <kbd>Space</kbd> fire · <kbd>R</kbd> reload · <kbd>Shift</kbd> dodge · <kbd>V</kbd> melee · <kbd>F</kbd> target a barrel.</p>
+      <section><h2>Move and fight</h2><p><kbd>WASD</kbd> / arrows move · <kbd>Space</kbd> fire · <kbd>R</kbd> reload · <kbd>Shift</kbd> dodge · <kbd>V</kbd> melee · <kbd>F</kbd> shoot the nearest clear barrel.</p>
       <p><kbd>1</kbd>–<kbd>3</kbd> weapons · <kbd>E</kbd> cycle throwables · <kbd>G</kbd> throw · <kbd>Z</kbd>/<kbd>X</kbd>/<kbd>C</kbd> use supplies.</p>
-      <p>Touch uses a left stick to move and a right stick to aim and fire. In local duo, player two moves with <kbd>IJKL</kbd> and fires with <kbd>U</kbd>.</p></section>
+      <p>Touch uses a left stick to move and a right stick to aim and fire. In local duo, player two moves with <kbd>IJKL</kbd>, fires with <kbd>U</kbd>, and uses melee with <kbd>B</kbd>. During a safe visit, <kbd>E</kbd> interacts. After a clear, walk into the portal or press <kbd>Enter</kbd>.</p></section>
       <section><h2><kbd>T</kbd> Overload</h2><p id="overloadHelp"></p></section>
-      <section><h2><kbd>Q</kbd> Airdrop</h2><p>Tap Q during combat to pay for the next affordable support drop. It lands near you after a short delay. The planned code-entry screen is still open.</p><p id="airdropHelp"></p></section>
+      <section><h2><kbd>Q</kbd> Airdrop</h2><p>Tap Q to call the next affordable support drop. It costs credits and lands near you after a short delay.</p><p id="airdropHelp"></p></section>
     </div>
   </details>
 </div>
 <p id="prepLoadout" class="loadout-preview" hidden></p>
+<button id="editKit" class="kit-entry" type="button">Loadout</button>
 <section id="debriefPanel" hidden>
   <dl id="debriefStats" class="metrics"></dl>
   <div id="ledger" class="ledger">
@@ -119,7 +120,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <p id="bunkerSpotlight" class="shop-status" hidden></p>
 <div class="shop-tabs" id="bunkerTabs" role="group" aria-label="Bunker categories" hidden>
   <button data-category="guns">Guns</button><button data-category="blades">Blades</button>
-  <button data-category="vitals">Vitals</button><button data-category="cards">Cards</button>
+  <button data-category="vitals">Vitals</button><button data-category="cards">Artifacts</button>
 </div>
 <button type="button" id="bandOffer" hidden></button>
 <div class="shop-tabs" id="shopTabs" role="group" aria-label="Shop categories">
@@ -142,6 +143,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <button type="button" id="visitAction" class="visit-action" aria-keyshortcuts="E" hidden></button>
 <div id="speech" class="speech" role="status" aria-live="polite" hidden><span id="speechText"></span></div>
 </section>
+<div id="exitActionRow" class="exit-row"><button id="exitAction" type="button" hidden>Enter portal <kbd>Enter</kbd></button></div>
+<footer id="combatKeys" class="combat-keys" aria-label="Keyboard shortcuts" hidden>
+  <span><kbd>WASD</kbd> Move</span><span><kbd>Space</kbd> Fire</span><span><kbd>R</kbd> Reload</span>
+  <span><kbd>Shift</kbd> Dodge</span><span><kbd>V</kbd> Melee</span><span><kbd>F</kbd> Barrel</span>
+  <button id="openControls" type="button"><kbd>P</kbd> Controls</button>
+</footer>
 <div id="loadout" class="loadout" aria-label="Combat loadout" hidden>
   <div id="belt" role="group" aria-label="Weapon slots"></div>
   <div id="secondaryControls" role="group" aria-label="Secondary weapons" hidden>
@@ -156,8 +163,14 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 </div>
 <div class="touch combat-touch" aria-label="Touch controls">
   <button id="touchReload">Reload</button><button id="touchDodge">Dodge</button>
-  <button id="touchMelee" data-teach="3">Melee</button><button id="touchBarrel" data-teach="6">Barrel</button>
+  <button id="touchMelee" >Melee</button><button id="touchBarrel" >Barrel</button>
 </div>
+<dialog id="kitDialog" class="kit-dialog" aria-labelledby="kitTitle">
+  <header><div><p class="eyebrow" id="kitScope"></p><h2 id="kitTitle">Loadout</h2></div><button id="closeKit" type="button">Done</button></header>
+  <div id="kitSlots" class="kit-slots" role="group" aria-label="Loadout slots"></div>
+  <div id="kitChoices" class="kit-choices" role="group" aria-label="Equipment choices"></div>
+  <p id="kitStatus" role="status"></p>
+</dialog>
 <dialog id="offerDialog" aria-labelledby="offerTitle">
   <h2 id="offerTitle"></h2><p id="offerDetail"></p>
   <div class="session-actions"><button type="button" id="cancelOffer">Back</button><button type="button" id="confirmOffer" class="primary">Confirm</button></div>

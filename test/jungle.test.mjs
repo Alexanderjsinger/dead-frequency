@@ -149,3 +149,57 @@ test('hit accuracy counts each trigger once while damage counts all resolved imp
   assert.equal(sandbox.DFSim.run.fightStats.hits,1);
   assert.equal(sandbox.DFSim.run.fightStats.dealt,12);
 });
+
+test('a wave four barrel chain resolves each operator hit once and records the actual blast', () => {
+  const sandbox = createRun(1,{wave:4});
+  const hit = vm.runInContext(`{
+    const first = {x:460,y:420,r:15,spent:false};
+    const second = {x:550,y:420,r:15,spent:false};
+    run.barrels = [first,second];
+    run.p.x = 640;
+    run.p.y = 420;
+    run.p.hp = 20;
+    explodeBarrel(first);
+    ({threat:run.finalThreat, source:run.lastHit, taken:run.fightStats.taken, spent:second.spent});
+  }`,sandbox);
+  assert.equal(hit.spent,true);
+  assert.equal(hit.threat.x,550);
+  assert.equal(hit.source,'barrel blast');
+  assert.equal(hit.taken,20);
+});
+
+test('the portal blocks stray threats until a single entry completes the room', () => {
+  const sandbox = createRun(48291);
+  const {DFSim:sim} = sandbox;
+  const previous = sim.run.cleared;
+  vm.runInContext(`{
+    run.budget = 0;
+    run.enemies.length = 0;
+    run.fuses = [{x:run.p.x,y:run.p.y,fuse:8,radius:95,damage:100}];
+  }`,sandbox);
+  sim.step(1/60);
+  assert(sim.run.exit);
+  assert.equal(sim.run.fuses.length,0);
+  assert.equal(sim.run.cleared,previous);
+  sim.enterFieldExit();
+  sim.enterFieldExit();
+  assert.equal(sim.mode,'outpost');
+  assert.equal(sim.run.cleared,previous+1);
+});
+
+test('melee respects cover and pays ammo only for a resolved stagger finish', () => {
+  const sandbox = createRun(48291);
+  vm.runInContext(`{
+    const op = run.squad[0];
+    run.enemies = [{x:op.p.x+40,y:op.p.y,r:13,hp:50,maxHp:50,angle:0,type:'drifter',hit:.12}];
+    obstacles = [{x:op.p.x+18,y:op.p.y-16,w:10,h:32}];
+    DFOverhaul.swing(run,op,run.enemies);
+  }`,sandbox);
+  const state = sandbox.DFSim.run;
+  assert.equal(state.enemies[0].hp,50);
+  const ammo = state.reserve;
+  vm.runInContext('obstacles=[]; run.squad[0].meleeWait=0; DFOverhaul.swing(run,run.squad[0],run.enemies)',sandbox);
+  assert.equal(state.enemies[0].hp,0);
+  assert.equal(state.reserve,ammo+8);
+  assert(state.combatCues.some(cue=>cue.kind==='execute'));
+});

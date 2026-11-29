@@ -89,6 +89,7 @@ export function createRun(seedValue, options = {}) {
     removeItem: key => store.delete(key)
   };
   sandbox.document = {
+    body: element('body'),
     documentElement: element('html'),
     getElementById(id) {
       if (!ids.has(id)) {
@@ -148,6 +149,7 @@ function play(seedValue, options = {}) {
         fire: true
       });
       sandbox.DFSim.step(dt);
+      if (sandbox.DFSim.run.exit) sandbox.DFSim.enterFieldExit();
     } else if (sandbox.DFSim.mode === 'upgrade') {
       const offer = sandbox.DFSim.run.offers?.[0];
       if (offer) offer[2](sandbox.DFSim.run);
@@ -192,6 +194,7 @@ if (!isCli) {
   const win = play(seed, {wave: 25, boss: true, frames: 1});
   for (const enemy of win.sandbox.DFSim.run.enemies) enemy.hp = 0;
   win.sandbox.DFSim.step(1 / 60);
+  win.sandbox.DFSim.enterFieldExit();
   console.log(`wave 25 clear mode: ${win.sandbox.DFSim.mode} wins ${win.sandbox.DFSim.run ? '' : ''}`);
   process.exit(win.sandbox.DFSim.mode === 'victory' ? 0 : 1);
 } else {
