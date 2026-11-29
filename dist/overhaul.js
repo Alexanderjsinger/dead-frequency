@@ -506,6 +506,7 @@ const DFOverhaul = {
     if (globalThis.DF_HEADLESS || run.practice || run.god || run.daily) return;
     const snap = {
       version: this.version, tree:{...run.tree}, treeState:{...run.treeState},
+      rivalHunt:run.rivalHunt,findsReceipt:run.findsReceipt,
       wave: run.wave,
       seed: run.seed,
       sector: run.sector,
@@ -581,6 +582,7 @@ const DFOverhaul = {
       squad.push(partner);
     }
     const run = {
+      rivalHunt:snap.rivalHunt?DFSessionStore.clone(snap.rivalHunt):null,findsReceipt:snap.findsReceipt,
       tree:snap.tree || {}, treeState:snap.treeState || {}, hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
       stock: {z: 0, x: 0, c: 0, ...snap.stock}, spent: snap.spent || 0, tripSpent: snap.tripSpent || 0, duoClears: snap.duoClears || 0,
       unlockedArtifact: snap.unlockedArtifact,
@@ -834,6 +836,10 @@ const DFOverhaul = {
       ink.scale(2.5,2.5);
       this.drawNodeIcon(ink,12.8,12.8,node.type,selectable || walked.has(node.id));
       marker.append(icon);
+      const hunt=run.rivalHunt;
+      if(hunt?.tracked && hunt.state==='seeking' && map.actStart+node.floor===hunt.wave){
+        const badge=document.createElement('span');badge.className='nose-mark';badge.textContent='◎';marker.append(badge);
+      }
       if (selectable && safe) {
         const paw=document.createElement('span');paw.className='nose-mark';paw.textContent='🐾';marker.append(paw);
       }
@@ -901,13 +907,13 @@ const DFOverhaul = {
     const detail = document.getElementById('routeDetail');
     const hint = document.getElementById('routeHint');
     name.textContent = 'Choose your next stop';
-    detail.textContent = 'Highlight a route to see its encounter and reward.';
+    detail.textContent = run.rivalHunt?.tracked && run.rivalHunt.state==='seeking' ? '◎ '+run.rivalHunt.rival.name+' · Wave '+run.rivalHunt.wave : 'Highlight a route to see its encounter and reward.';
     hint.textContent = 'Select twice to travel';
     const select = node => {
       selected = node;
       for (const [id,button] of buttons) button.setAttribute('aria-pressed',String(id===node.id));
       name.textContent = buttons.get(node.id).getAttribute('aria-label');
-      detail.textContent = this.routePreview(run,node);
+      detail.textContent = this.routePreview(run,node)+(run.rivalHunt?.tracked && run.rivalHunt.state==='seeking' && map.actStart+node.floor===run.rivalHunt.wave?' · ◎ '+run.rivalHunt.rival.name+' · '+huntPayout(run.rivalHunt)+' cr':'');
       hint.textContent = 'Select again to enter';
       paintPaths();
     };

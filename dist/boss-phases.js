@@ -32,13 +32,13 @@ function nearBossPoint(e,angle,range){
 
 function bossPatch(e,point,kind,delay=0) {
   run.zones.push({x:point.x,y:point.y,r:bossRules.patchRadius,time:bossRules.patchLife,phase:e.phase,
-    kind:delay?'ember':kind,delay,color:kind==='fire'?enemySignals.fire:'#dbc25e',hostile:true,ownerId:e.actorId,
+    kind:delay?'ember':kind,delay,color:kind==='fire'?enemySignals.fire:'#dbc25e',hostile:true,killer:threatOwner(e),ownerId:e.actorId,
     source:enemyNames[e.type]+(kind==='fire'?' ground fire':' cheese creep'),dps:bossRules.fireDps});
 }
 
 function bossStrike(e,point,radius,source) {
   for(const op of livingOps())if(distance(op.p,point)<=radius+op.p.r && clearShot(point,op.p))
-    damagePlayer(e.damage,op,enemyNames[e.type]+' '+source,point);
+    damagePlayer(e.damage,op,enemyNames[e.type]+' '+source,{x:point.x,y:point.y,killer:threatOwner(e)});
 }
 
 function tellBossMove(e,move,p) {
@@ -69,13 +69,13 @@ function launchBossMove(e) {
       action==='cover'?Math.min(e.coverRun,bossRules.coverCharge):bossRules.chargeTime;
     e.rushName=action;
   }else if(action==='ring'){
-    run.bossRings.push({x:e.x,y:e.y,r:0,damage:e.damage});
+    run.bossRings.push({killer:threatOwner(e),x:e.x,y:e.y,r:0,damage:e.damage});
   }else if(action==='call'){
     for(let i=0;i<bossRules.packCount;i++){
       const angle=e.attackAngle+(i%2?1:-1)*Math.PI/2;
       const pos=nearBossPoint(e,angle,bossRules.flank);
       addEnemy('packRaptor',pos.x,pos.y,true);
-      const pup=run.enemies.at(-1);pup.packId=e.actorId;pup.flankSide=i%2?1:-1;
+      const pup=run.enemies.at(-1);pup.packId=e.actorId;if(e.rival)pup.killer=threatOwner(e);pup.flankSide=i%2?1:-1;
     }
     e.packCalled=true;
   }else if(action==='pickles'){
@@ -86,7 +86,7 @@ function launchBossMove(e) {
     }
     for(const offset of bossRules.pickleAngles){
       const a=e.attackAngle+offset;
-      run.acid.push({x:e.x,y:e.y,dx:Math.cos(a)*bossRules.shotSpeed,dy:Math.sin(a)*bossRules.shotSpeed,
+      run.acid.push({killer:threatOwner(e),x:e.x,y:e.y,dx:Math.cos(a)*bossRules.shotSpeed,dy:Math.sin(a)*bossRules.shotSpeed,
         life:bossRules.shotLife,boss:true,source:'Cheeseburger pickle spread',damage:e.damage});
     }
   }else if(['fern','heart','cheese'].includes(action)){

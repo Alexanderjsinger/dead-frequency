@@ -126,6 +126,7 @@ export function createRun(seedValue, options = {}) {
     'dist/signature.js',
     'dist/data/rooms.js',
     'dist/overhaul.js',
+    'dist/rival.js',
     'dist/boss-phases.js',
     'dist/encounters.js',
     'dist/enemy-roles.js',

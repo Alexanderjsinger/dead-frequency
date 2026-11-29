@@ -45,9 +45,9 @@ function damageFieldCover(box,damage) {
   buildYard();
 }
 
-function igniteBody(body){
+function igniteBody(body,killer=null){
   if(body.wet>0) return;
-  body.burning=fieldRules.burnSeconds;
+  body.burnKiller=killer;body.burning=fieldRules.burnSeconds;
   if(body.type==='gatekeeper') body.doused=false;
 }
 
@@ -73,7 +73,7 @@ function stepFieldFire(dt){
     if(zone.kind!=='fire')continue;
     for(const drum of run.barrels){
       if(!drum.spent && drum.kind!=='water' && distance(zone,drum)<=zone.r+drum.r && clearShot(zone,drum))
-        explodeBarrel(drum);
+        explodeBarrel(drum,zone.killer);
     }
   }
   function tick(body,op){
@@ -81,7 +81,7 @@ function stepFieldFire(dt){
     if(!body.burning)return;
     const time=Math.min(dt,body.burning);
     body.burning-=time;
-    if(op)damagePlayer(time*fieldRules.operatorBurnDps,op,'burning fuel',body,true);
+    if(op)damagePlayer(time*fieldRules.operatorBurnDps,op,'burning fuel',{x:body.x,y:body.y,killer:body.burnKiller},true);
     else hurtEnemy(body,time*fieldRules.burnDps);
   }
   for(const op of livingOps()) tick(op.p,op);

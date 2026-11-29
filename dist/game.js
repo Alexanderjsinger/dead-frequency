@@ -132,6 +132,8 @@ for(const [id,role] of Object.entries(enemyRoles)){
   if(role.lunge) enemyStats[id].lunge=role.lunge;
 }
 enemyStats.packRaptor=bossRules.pup;
+enemyStats.sailor=rivalRules.sailor;enemyNames.sailor='Drunk Sailor';
+enemyStats.phantom=rivalRules.phantom;enemyNames.phantom='The Phantom';
 enemyNames.packRaptor='Raptor flanker';
 const portalSeconds = 11;
 const consumables = {
@@ -175,6 +177,8 @@ armFieldGuns();
 const treeLab = !globalThis.DF_HEADLESS && new URLSearchParams(location.search).has('tree-test');
 if (treeLab) DFSessionStore.key = 'dead-frequency-tree-test-v1';
 const queryFlags=new URLSearchParams(location.search);
+const huntReview=!globalThis.DF_HEADLESS && queryFlags.has('debug') && queryFlags.has('hunt-test');
+if(huntReview)DFSessionStore.key='dead-frequency-hunt-review-v1';
 const freshProfile=queryFlags.has('debug') && queryFlags.has('fresh');
 const scratch=new Map();
 const profileStorage=freshProfile ? {
@@ -297,7 +301,7 @@ function tone(from, to, duration, volume, type = 'triangle') {
 function screen(next, eyebrow, title, description, action) {
   mode = next;
   if (DFNet.role === 'host' && !run?.daily) DFNet.send({
-    t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || '',
+    t:'phase', hunt:huntSummary(run?.rivalHunt), mode:next, label:eyebrow || 'IN THE FIELD', detail:description || '',
     radio:next === 'final-hit' ? currentRadio() : undefined
   });
   clearInput();
@@ -429,24 +433,27 @@ function begin(options = {}) {
   const start = globalThis.DF_WAVE || Math.max(1, Math.floor(Number(practice?.get('wave'))) || 1);
   run.wave = start - 1;
   if (globalThis.DFOverhaul) DFOverhaul.prepareRun(run, record);
+  beginHunt();
   setLoadout(run,record.career.loadout);
   nextWave();
 }
 
 function seatGuest() {
-  if (!run || run.daily || run.finalized || run.squad.length > 1) return;
-  const lead = run.squad[0];
-  const partner = makeOperator(1, nextRosterHero(lead.hero), lead.p.max, lead.p.speed, clamp(lead.p.x+48, 40, W-40));
-  partner.p.y = lead.p.y;
-  partner.p.hp = lead.p.hp;
-  partner.ammo = 0;
-  fillMagazine(partner);
-  run.squad.push(partner);
-  if (run.wave !== 1) { run.budget += 8; run.maxAlive += 2; }
-  syncLeft();
+  if (!run || run.daily || run.finalized) return;
+  if (run.squad.length < 2) {
+    const lead = run.squad[0];
+    const partner = makeOperator(1, nextRosterHero(lead.hero), lead.p.max, lead.p.speed, clamp(lead.p.x+48, 40, W-40));
+    partner.p.y = lead.p.y;
+    partner.p.hp = lead.p.hp;
+    partner.ammo = 0;
+    fillMagazine(partner);
+    run.squad.push(partner);
+    if (run.wave !== 1) { run.budget += 8; run.maxAlive += 2; }
+    syncLeft();
+  }
   publishShell();
   if (DFNet.role === 'host' && mode !== 'play') {
-    DFNet.send({t:'phase', mode, label:$('eyebrow').textContent, detail:$('description').textContent});
+    DFNet.send({t:'phase', hunt:huntSummary(run.rivalHunt), mode, label:$('eyebrow').textContent, detail:$('description').textContent});
   }
 }
 
@@ -484,6 +491,7 @@ function nextWave(sector = 1) {
   run.wave++;
   run.exit = null;
   run.cacheReceiptUntil = 0;
+  run.stallWatch=null;run.phantomCalled=false;run.sailorCalled=false;
   run.roomStartedAt = run.elapsed;
   run.airdropNotice = null;
   run.resupplyCalls = run.resupplyReadyAt = 0;
@@ -541,7 +549,7 @@ function prepareWaveRoom() {
   openDirector();
   prepareBattlefield();
   const practiceRoom = globalThis.DF_BOSS_NOW || run.practiceParams?.has('boss') ||
-    Object.hasOwn(enemyRoles,run.practiceParams?.get('role'));
+    (Object.hasOwn(enemyRoles,run.practiceParams?.get('role')) || Object.hasOwn(huntContacts,run.practiceParams?.get('role')));
   run.openings = practiceRoom ? [] : [...(DFWaves.openings[run.wave] || [])];
   run.openingActive = !practiceRoom;
   advanceOpening();
@@ -723,6 +731,7 @@ function advanceOpening() {
   const group = run.openings.shift();
   if (!group) {
     run.openingActive = false;
+    if(scheduledHunt() && run.budget<=0)directorSpawn(null,true);
     for (const type of run.route.extra || []) directorSpawn(type,true);
     if (run.wave === 4 && run.route.clearReward === 'Scout rifle') {
       for (let i=0;i<roleRules.wildRunners;i++) {
@@ -824,14 +833,26 @@ function spawnPoint(entry, radius) {
 
 function directorSpawn(forced, freePoint, authoredPoint, variant) {
   const entry = DFWaves.wave(run.wave);
-  const type = forced || ((run.budgetStart - run.budget) >= run.budgetStart * .5 && run.guaranteed.length ? run.guaranteed.shift() : pickMix(entry));
+  const rolled = forced || ((run.budgetStart - run.budget) >= run.budgetStart * .5 && run.guaranteed.length ? run.guaranteed.shift() : pickMix(entry));
+  const hunt=!forced && scheduledHunt();
+  const sailor=!forced && !hunt && !run.openingActive && run.wave===rivalRules.sailorWave && !run.sailorCalled;
+  const type=hunt ? hunt.rival.type : sailor?'sailor':rolled;
   if (!type || !enemyStats[type]) return false;
-  const cost = DFWaves.costOf(type, guests);
-  if (!forced && cost > run.budget + .001) { run.budget = 0; return false; }
+  const cost = DFWaves.costOf(rolled, guests);
+  if (!forced && !hunt && cost > run.budget + .001) { run.budget = 0; return false; }
   const point = authoredPoint ? {x:authoredPoint[0],y:authoredPoint[1]} :
     spawnPoint(entry, enemyStats[type].r) || (freePoint ? entryPoint(enemyStats[type].r) : null);
   if (!point) return false;
-  addEnemy(type, point.x, point.y,false,variant);
+  if(hunt){
+    const rng=run.rng;
+    try{
+      run.rng=makeRng(hunt.seed);
+      const anchor=spawnPoint(entry,enemyStats[type].r) || point;
+      addEnemy(type,anchor.x,anchor.y,false,{rivalBase:true});
+    }finally{run.rng=rng;}
+  }else addEnemy(type, point.x, point.y,false,variant);
+  if(type==='sailor')run.sailorCalled=true;
+  if(type==='phantom')run.phantomCalled=true;
   if (!forced || guests.includes(type)) run.budget = Math.max(0, run.budget - cost);
   return true;
 }
@@ -869,10 +890,11 @@ function addEnemy(type,x,y,splitChild = false,variant) {
   const boss = bosses.includes(type);
   const bossSpec = boss ? entry.boss : null;
   const growth = boss ? scaling.bossHpPerWave : scaling.hpPerWave;
-  const eliteKey = boss || splitChild ? null : (forcedElite() || variant?.elite || ((!run.openingActive && entry.eliteChance && entry.eliteTypes.length && roll() < entry.eliteChance) ? entry.eliteTypes[Math.floor(roll() * entry.eliteTypes.length)] : null));
+  const named=variant?.rivalBase || (boss && run.rivalHunt?.rival.type===type && run.rivalHunt.wave===run.wave);
+  const eliteKey = boss || splitChild || named ? null : (forcedElite() || variant?.elite || ((!run.openingActive && entry.eliteChance && entry.eliteTypes.length && roll() < entry.eliteChance) ? entry.eliteTypes[Math.floor(roll() * entry.eliteTypes.length)] : null));
   const elite = eliteKey ? DFWaves.elites[eliteKey] : null;
   const chance = frenziedChance(run.wave);
-  const isFrenzied = !!run.practiceParams?.has('frenzied') || !!variant?.frenzied || (!run.openingActive && chance > 0 && roll() < chance);
+  const isFrenzied = !named && (!!run.practiceParams?.has('frenzied') || !!variant?.frenzied || (!run.openingActive && chance > 0 && roll() < chance));
   const power = 1 + scaling.powerCoupling * (run.damage / scaling.baseDamage - 1);
   let hp = stats.hp * scaling.difficulty * (1 + growth * (run.wave - 1)) * power * (elite?.hpMult || 1);
   if (bossSpec?.hpMult) hp *= bossSpec.hpMult;
@@ -892,7 +914,9 @@ function addEnemy(type,x,y,splitChild = false,variant) {
   if(type==='pumpkin') enemy.headHits=0;
   setupEncounter(enemy);
   if(boss){enemy.actorId=++run.encounterSerial;enemy.pattern=bossSheets[type]?.moves?.[0] || enemy.pattern;}
+  enemy.actorId ??= ++run.encounterSerial;
   if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(enemy, run);
+  if(named || type==='packRaptor' || type==='phantom')markHuntedEnemy(enemy);
   if (run.wave === 1) {
     enemy.speed *= entry.speedMult;
     enemy.damage *= entry.damageMult;
@@ -1169,7 +1193,7 @@ function detonate(blast) {
     if (distance(blast, op.p) < blast.radius) damagePlayer(blast.damage*.6,op,blast.source || 'explosion',blast);
   }
   for (const barrel of run.barrels) {
-    if (!barrel.spent && distance(blast, barrel) < blast.radius) explodeBarrel(barrel);
+    if (!barrel.spent && distance(blast, barrel) < blast.radius) explodeBarrel(barrel,blast.killer);
   }
   sampleSound('grenade',blast);
 }
@@ -1234,6 +1258,8 @@ function combatCue(kind, point, angle = 0) {
 
 function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', threat = op?.p, continuous = false) {
   if (run.god || !op || op.dead || op.p.hp <= 0 || damage <= 0 || op.powers.shield) return;
+  const attacker=creditedKiller(threat);
+  if(attacker?.rivalId && attacker.rivalId===run.rivalHunt?.rival.id)damage*=1+rivalRules.damagePerLevel*run.rivalHunt.rival.level;
   if (op.invuln) {
     if (op.dodgeWindow > 0 && !op.priorProtection && !op.dodgeConfirmed) {
       op.dodgeConfirmed = true;
@@ -1270,9 +1296,10 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
   if (p.hp > 0) return;
   if(threat?.streamUntil>run.elapsed)source+=' (boosted by The Influencer)';
   if(threat?.passenger)source+=' (Clown Car passenger)';
+  op.killer=attacker;
   op.lastHit = source;
   op.lastThreat = {x:threat.x,y:threat.y,r:threat.r ?? 15};
-  if (!livingOps().length) { run.lastHit = source; run.finalThreat = op.lastThreat; die(); }
+  if (!livingOps().length) { run.killer=op.killer;run.lastHit = source; run.finalThreat = op.lastThreat; die(); }
   else op.down = 10;
 }
 
@@ -1325,7 +1352,7 @@ function enemyAttack(enemy, gap, direct, dt) {
         const angle = attackAngle + offset;
         const speed = electric ? 385 : radial ? (choir ? 240 : 175) : boss ? 315 : 245;
         const actMult = DFWaves.scaling.damagePerAct[DFWaves.act(run.wave).id - 1];
-        run.acid.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,life:radial && !choir ? 1.17 : 1.7,boss:boss||choir,electric,radial,source,damage:(boss||choir ? 18 : electric ? 13 : radial ? 16 : 14)*difficulty*actMult*(guests.includes(enemy.type) ? 1.2 : 1)});
+        run.acid.push({killer:threatOwner(enemy),x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,life:radial && !choir ? 1.17 : 1.7,boss:boss||choir,electric,radial,source,damage:(boss||choir ? 18 : electric ? 13 : radial ? 16 : 14)*difficulty*actMult*(guests.includes(enemy.type) ? 1.2 : 1)});
       }
       tone(180,95,.25,.045,'sawtooth');
     } else enemy.charge = lunge?.seconds ?? (pattern === 'ram' ? .76 : boss ? .58 : .43);
@@ -1818,7 +1845,7 @@ function stepOperators(dt) {
           op.down = 0;
         } else {
           op.dead = true;
-          if (!livingOps().length) { run.lastHit = op.lastHit; run.finalThreat = op.lastThreat; die(); }
+          if (!livingOps().length) { run.killer=op.killer;run.lastHit = op.lastHit; run.finalThreat = op.lastThreat; die(); }
         }
       }
       continue;
@@ -2132,6 +2159,7 @@ function step(dt) {
     spawnEnemy();
     run.spawn = DFWaves.wave(run.wave).interval;
   }
+  stepContacts(dt);
   stepCreep(dt);
   if(mode!=='play') return;
   for (const blast of run.fuses || []) {
@@ -2166,6 +2194,7 @@ function step(dt) {
     const quarry=livingOps().filter(op=>!op.hidden && !(concealed && op.hero===run.hero))
       .sort((a,b)=>distance(a.p,enemy)-distance(b.p,enemy))[0];
     if (!quarry) {enemy.windup=0;enemy.intent=null;enemy.charge=0;continue;}
+    if(['sailor','phantom'].includes(enemy.type)){stepContactEnemy(enemy,quarry,dt);if(mode!=='play')return;continue;}
     if(bossSheets[enemy.type]?.moves || enemy.type==='packRaptor'){stepBossMove(enemy,quarry,dt);if(mode!=='play')return;continue;}
     if(newEncounters[enemy.type]){stepEncounter(enemy,quarry,dt);if(mode!=='play')return;continue;}
     const p = quarry.p;
@@ -2331,7 +2360,7 @@ function step(dt) {
   run.enemies = run.enemies.filter(enemy => {
     if (enemy.hp > 0) return true;
     encounterDefeat(enemy);
-    bossDefeat(enemy);
+    bossDefeat(enemy);rivalDefeated(enemy);
     run.kills++;
     if (trained('sudden-death') && run.overload?.name==='Dead air') run.squad[0].dodge=Math.max(0,run.squad[0].dodge-tuning.dodgeRefund);
     if (trained('pickpocket') && enemy.meleeKill) changeCredits(2);
@@ -2382,7 +2411,7 @@ function step(dt) {
     const deathBlast = (enemy.type==='bloater' ? roleRules.burst : !enemy.headGone && enemy.deathBlast) || (enemy.elite === 'volatile' && DFWaves.elites.volatile.deathBlast);
     if (deathBlast) {
       const {fuse,radius,damage} = deathBlast;
-      run.fuses.push({x:enemy.x,y:enemy.y,fuse,duration:fuse,radius,damage,waitForExit:enemy.type === 'bloater',
+      run.fuses.push({killer:threatOwner(enemy),x:enemy.x,y:enemy.y,fuse,duration:fuse,radius,damage,waitForExit:enemy.type === 'bloater',
         source:enemy.type === 'bloater' ? 'Bloater burst' : 'Volatile enemy blast'});
     }
     leaveRemains(enemy);
@@ -2468,6 +2497,7 @@ function openFieldExit() {
   }
   run.exit = {...p,remaining:portalSeconds};
   run.boxes=[];run.mimeWalls=[];
+  bankHunt();
   bankClearBonus();
   for (const drop of run.dropsIncoming || []) DFOverhaul.landDrop(run,drop,livingOps());
   run.dropsIncoming = [];
@@ -2619,7 +2649,7 @@ function findBarrel(op = run.squad?.[0]) {
   return chosen;
 }
 
-function explodeBarrel(first) {
+function explodeBarrel(first,killer=null) {
   if(first.spent)return;
   const queue = [first];
   first.spent = true;
@@ -2641,7 +2671,7 @@ function explodeBarrel(first) {
       }
     }
     for (const op of livingOps()) {
-      if (!hurt.has(op) && distance(barrel, op.p)<95 && clearShot(barrel, op.p)) {igniteBody(op.p);hurt.set(op, barrel);}
+      if (!hurt.has(op) && distance(barrel, op.p)<95 && clearShot(barrel, op.p)) {igniteBody(op.p,killer);hurt.set(op, {...barrel,killer});}
     }
     for (const other of run.barrels) {
       if (!other.spent && other.kind!=='water' && distance(barrel,other)<115 && clearShot(barrel,other)) {
@@ -2801,7 +2831,7 @@ function paintHud() {
   $('combatPrompt').textContent=run.visit ? (run.visit.kind==='merchant'?'Approach the trader':'F · Open the cache') :
     run.perkTime>0 && run.perkNotice?.startsWith('RELAY') ? run.perkNotice :
     teach ? (touchGuide ? ({reload:'Tap Reload',dodge:'Tap Dodge',melee:'Tap Melee',barrel:'Tap Use', 'weapon-swap':'Tap a gun on the belt', throwable:'Select a throwable, then tap Throw', overload:'Tap Overload', items:'Tap a supply on the belt', airdrop:'Tap the ammo drop to buy'})[teach.id] || teach.text : teach.text) :
-    firstShot ? (touchGuide?'Hold Fire to shoot':'Hold Space to fire') : wave===1 && run.elapsed<8 ? (touchGuide?'Drag the move stick':'WASD or arrows to move') : '';
+    run.huntNotice?.until>run.elapsed ? run.huntNotice.text : firstShot ? (touchGuide?'Hold Fire to shoot':'Hold Space to fire') : wave===1 && run.elapsed<8 ? (touchGuide?'Drag the move stick':'WASD or arrows to move') : '';
   for (const [button,id] of [['touchReload','reload'],['touchDodge','dodge'],['touchMelee','melee'],['touchBarrel','barrel']]) {
     $(button).hidden=DFNet.role!=='guest' && !seen.includes(id);
   }
@@ -3215,6 +3245,7 @@ function drawAttackWarning(enemy) {
   const shock = (type === 'gatekeeper' || enemy.pattern==='gatekeeper') && !enemy.nextCharge;
   const radialBoss = type === 'choir' || type === 'inlawBoss' || enemy.pattern==='choir';
   if ((!windup && !enemy.active) || !Number.isFinite(angle)) return;
+  if((type==='sailor' || type==='phantom') && enemy.intent){drawContactTell(enemy);return;}
   if(bossSheets[type]?.moves || type==='packRaptor'){drawBossTell(enemy);return;}
   if(newEncounters[enemy.type] && enemy.intent){drawEncounterTell(enemy);return;}
   if(enemy.intent){drawRoleTell(enemy);return;}
@@ -3418,6 +3449,20 @@ function drawEnemy(enemy) {
     for(const side of [-1,1]){line(0,0,side*r,-r*1.6,'#554638',9);line(side*r*.6,-r,side*r*1.35,-r*1.16,'#796452',5);}
   } else if (!painted && !bush && type!=='dog') drawEnemyBody(enemy,guest,boss);
   drawBossDetails(enemy);
+  if(type==='sailor'){
+    ctx.fillStyle='#dfdeca';ctx.fillRect(-r*.65,-r*1.65,r*1.3,r*.35);
+    line(r*.6,0,r*.95,-r*.8,'#92b48d',6);
+  }else if(type==='phantom'){
+    ctx.fillStyle='#8e86a9';ctx.beginPath();ctx.moveTo(-r,-r*.2);ctx.lineTo(0,-r*2);ctx.lineTo(r,-r*.2);ctx.closePath();ctx.fill();
+    dot(0,-r,4,'#241e32');
+  }
+  if(enemy.rival){
+    line(-r*.6,-r*1.5,r*.4,-r*.6,'#eac3a3',3);
+    if(enemy.tauntUntil>run.elapsed){
+      ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillStyle='#f3dec0';
+      ctx.fillText(rivalRules.taunts[enemy.rival.seed%rivalRules.taunts.length],0,r*2.4);
+    }
+  }
   drawRoleDetails(enemy);
   if(enemy.streamUntil && enemy.streamUntil>run?.elapsed){
     ctx.fillStyle='#deb7e7';ctx.font='bold 16px monospace';ctx.fillText('♥',-5,-r*2);
@@ -3813,7 +3858,7 @@ function drawEnemyHealth(enemy, cam, boss = false) {
     for(const gate of bossRules.gates)line(left+width*gate,top,left+width*gate,top+height,'#261e1a',2);
     drawBossMarker(type,enemy.bossPhase||0,left-14,top+height,22);
   }
-  const name = enemyNames[type] ?? type;
+  const name = enemy.rival ? enemy.rival.name+' · '+enemyNames[type]+' L'+enemy.rival.level : enemyNames[type] ?? type;
   const label = [enemy.frenzied && 'Frenzied', DFWaves.elites[elite]?.name, name,boss && bossSheets[type]?.beats[enemy.bossPhase||0]].filter(Boolean).join(' ');
   ctx.save();
   ctx.textAlign = 'center';
@@ -4038,11 +4083,11 @@ function draw() {
         line(left,top,left,top-signY*6,color,1.5);
       }
     }
-    if (!bosses.includes(type) && !isCloaked(lock)) drawEnemyHealth(lock,cam);
+    if (!lock.rival && !bosses.includes(type) && !isCloaked(lock)) drawEnemyHealth(lock,cam);
   }
   if (mode === 'play') {
     for (const enemy of run.enemies) {
-      if (bosses.includes(enemy.type)) drawEnemyHealth(enemy,cam,true);
+      if (bosses.includes(enemy.type) || enemy.rival) drawEnemyHealth(enemy,cam,bosses.includes(enemy.type));
     }
   }
   if (run) {
@@ -4341,7 +4386,7 @@ $('records').textContent = careerLine();
 function publishShell() {
   if (DFNet.role !== 'host' || !run || run.daily) return;
   DFNet.send({
-    t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
+    t:'shell', rivalHunt:run.rivalHunt,seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
     visit:run.visit, vitals:run._vitals, tree:run.tree, cards:run.cards, god:run.god, practice:run.practice,
     squad:run.squad.map(op => ({
@@ -4365,9 +4410,10 @@ function publishMotion() {
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
       burning:op.p.burning,wet:op.p.wet,hidden:!!op.hidden,slingCharge:op.slingCharge,ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
     })),
+    rivalHunt:run.rivalHunt,huntNotice:run.huntNotice,
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
-      angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
+      rival:enemy.rival,tauntUntil:enemy.tauntUntil,angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
       liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
       burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
       fern:enemy.fern,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
@@ -4402,7 +4448,7 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    hero:msg.hero, _vitals:msg.vitals, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
+    rivalHunt:msg.rivalHunt,hero:msg.hero, _vitals:msg.vitals, tree:msg.tree || {}, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
@@ -4456,6 +4502,7 @@ function applyMotion(msg) {
   run.visit = msg.visit || null;
   if (msg.score != null) run.score = msg.score;
   if (msg.cleared != null) run.cleared = msg.cleared;
+  run.rivalHunt=msg.rivalHunt;run.huntNotice=msg.huntNotice;
   run.enemies = msg.enemies.map(enemy => ({...enemyStats[enemy.type], ...enemy}));
   if (msg.hazard) {
     run.flicker = msg.hazard.flicker || 0;
@@ -4576,7 +4623,7 @@ DFNet.onPhase = msg => {
   }
   if (run) run.radioCall = msg.radio || null;
   if (msg.mode === 'final-hit') { screen('final-hit'); paintRadio(); return; }
-  showLinked(msg.label, msg.detail, msg.mode === 'dead' || msg.mode === 'debrief');
+  showLinked(msg.label, [msg.detail,msg.hunt].filter(Boolean).join(' · '), msg.mode === 'dead' || msg.mode === 'debrief');
   paintRadio();
 };
 for (const button of $('squadPick').querySelectorAll('[data-play]')) {
@@ -4616,7 +4663,8 @@ document.addEventListener('visibilitychange',()=>{
   syncMenuMusic();
 });
 const boot = new URLSearchParams(location.search);
-if (boot.has('autostart')) {
+if(huntReview)openHuntReview();
+else if (boot.has('autostart')) {
   if (DF.styles.some(style => style.id === boot.get('style'))) {
     record.career.style = boot.get('style');
     applyBroadcast(record.career.style);
