@@ -9,11 +9,11 @@
 // Keys must match enemyStats in game.js.
 const cost = {
 drifter:1, runner:1, cleaver:1.5, sprinter:1.5, spitter:2.5, shade:2.5, guard:3, brawler:3.5, heavy:4,
-volt:4, pumpkin:3.5, squirrel:5, inlaw:5, warden:9,
+swarm:.5, dog:1, office:4, bloater:3, screamer:2.5, volt:4, pumpkin:3.5, squirrel:5, inlaw:5, warden:9,
 guest:6 // any entry in `guests` (to be replaced in the content phase)
 };
 
-// Which enemy a wave introduces gets a short on-screen callout the first time it spawns.
+// Combat clues for the field guide and death recap.
 const intros = {
 drifter:'Drifters shamble in. Keep moving.',
 runner:'Runners close fast. Back off and fire.',
@@ -87,67 +87,91 @@ const acts = [
 // The 25 waves.
 // budget: points to spend. maxAlive: cap on enemies on screen at once.
 // interval: seconds between spawn ticks. edges: how many map edges spawn (1-4). interior: spawns from inside the map.
-// mix: relative weights for this wave. intro: the type this wave teaches.
+// mix: weights for the regular pool after the authored opening.
 // specials: max special enemies alive at once. eliteChance: chance a spawn rolls an elite.
 // eliteTypes: which modifiers may roll. guaranteed: spawned once each, mid-wave.
 // boss: boss entry; escort budget is spent before and during the fight.
-const W = (o) => Object.assign({specials:0, eliteChance:0, eliteTypes:[], interior:0, guaranteed:[], intro:null, boss:null}, o);
+const W = (o) => Object.assign({specials:0, eliteChance:0, eliteTypes:[], interior:0, guaranteed:[], boss:null}, o);
 const waves = [
 // Act 1: Jungle. One edge, then two, then three. One new type per wave.
-W({wave:1, act:1, budget:8, maxAlive:3, interval:1.45, firstSpawn:2.1, speedMult:.82, damageMult:.40, edges:1, mix:{drifter:1}, intro:'drifter'}),
-W({wave:2, act:1, budget:18, maxAlive:10, interval:.5, edges:2, mix:{drifter:3, runner:2}, intro:'runner'}),
-W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3, runner:2, cleaver:2}, intro:'cleaver'}),
-W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3, runner:2, cleaver:1, spitter:2}, intro:'spitter'}),
-W({wave:5, act:1, budget:22, maxAlive:12, interval:.42, edges:3, mix:{drifter:3, runner:2, cleaver:1, spitter:1},
+W({wave:1, act:1, budget:8, maxAlive:3, interval:1.45, firstSpawn:2.1, speedMult:.82, damageMult:.40, edges:1, mix:{drifter:1}}),
+W({wave:2, act:1, budget:18, maxAlive:10, interval:.5, edges:2, mix:{drifter:4,dog:1}}),
+W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3,runner:2,heavy:1}}),
+W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3,runner:2,spitter:2}}),
+W({wave:5, act:1, budget:22, maxAlive:12, interval:.42, edges:3, mix:{drifter:3,runner:2,dog:1,spitter:1},
 boss:{type:'gatekeeper', chargeRecovery:.54, hpMult:1.7, arriveAt:.4, reward:'weapon'}}),
 
-// Act 2: Harbor. Shields and charges. Specials begin.
-W({wave:6, act:2, budget:38, maxAlive:15, interval:.4, edges:3, mix:{drifter:3, runner:2, guard:2}, intro:'guard'}),
-W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{drifter:2, guard:2, heavy:2, spitter:1, cleaver:1}, intro:'heavy'}),
-W({wave:8, act:2, budget:50, maxAlive:17, interval:.36, edges:3, mix:{runner:2, sprinter:2, brawler:2, drifter:2}, intro:'brawler'}),
-W({wave:9, act:2, budget:58, maxAlive:18, interval:.34, edges:4, mix:{drifter:2, runner:2, guard:1, heavy:1, spitter:1, pumpkin:3}, intro:'pumpkin', guaranteed:['pumpkin'], specials:1}),
-W({wave:10, act:2, budget:44, maxAlive:16, interval:.34, edges:4, mix:{guard:2, spitter:2, drifter:3, pumpkin:1}, specials:1,
+// Act 2: Harbor. Slime, interruptible calls and the first Frenzied encounter.
+W({wave:6, act:2, budget:38, maxAlive:15, interval:.4, edges:3, mix:{drifter:3,runner:2,bloater:2}}),
+W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{drifter:2,bloater:2,heavy:2,spitter:1,cleaver:1}}),
+W({wave:8, act:2, budget:50, maxAlive:17, interval:.36, edges:3, mix:{runner:2,dog:2,screamer:1,drifter:3}}),
+W({wave:9, act:2, budget:58, maxAlive:18, interval:.34, edges:4, mix:{drifter:2,runner:2,bloater:1,heavy:1,spitter:1,pumpkin:3}, specials:1}),
+W({wave:10, act:2, budget:44, maxAlive:16, interval:.34, edges:4, mix:{bloater:2,spitter:2,drifter:3,pumpkin:1}, specials:1,
 boss:{type:'choir', hpMult:1.75, arriveAt:.35, reward:'weapon'}}),
 
-// Act 3: Hospital. Cloaks, a Warden, special packs, first elites.
-W({wave:11, act:3, budget:66, maxAlive:19, interval:.32, edges:4, mix:{shade:3, drifter:2, runner:2}, intro:'shade', specials:1}),
-W({wave:12, act:3, budget:74, maxAlive:20, interval:.31, edges:4, mix:{guard:2, heavy:2, drifter:3, cleaver:1, shade:1}, intro:'warden', guaranteed:['warden'], specials:1}),
-W({wave:13, act:3, budget:82, maxAlive:21, interval:.3, edges:4, mix:{runner:2, sprinter:2, brawler:1, squirrel:1, volt:1}, intro:'squirrel', specials:2}),
-W({wave:14, act:3, budget:90, maxAlive:22, interval:.29, edges:4, mix:{drifter:2, guard:2, shade:2, brawler:1, spitter:1}, specials:2,
+// Act 3: Hospital. Armor plates, cover, riot shields and Armored enemies.
+W({wave:11, act:3, budget:66, maxAlive:19, interval:.32, edges:4, mix:{office:2,drifter:3,runner:2}, specials:1}),
+W({wave:12, act:3, budget:74, maxAlive:20, interval:.31, edges:4, mix:{bloater:2,heavy:2,drifter:3,cleaver:1,screamer:1}, specials:1}),
+W({wave:13, act:3, budget:82, maxAlive:21, interval:.3, edges:4, mix:{runner:3,dog:2,brawler:1,office:1,spitter:1}, specials:2}),
+W({wave:14, act:3, budget:90, maxAlive:22, interval:.29, edges:4, mix:{drifter:2,guard:2,cleaver:2,brawler:1,spitter:1}, specials:2,
 eliteChance:.08, eliteTypes:['armored']}),
-W({wave:15, act:3, budget:60, maxAlive:20, interval:.29, edges:4, mix:{shade:2, brawler:2, sprinter:2}, specials:1,
+W({wave:15, act:3, budget:60, maxAlive:20, interval:.29, edges:4, mix:{cleaver:2,brawler:2,runner:2}, specials:1,
 eliteChance:.08, eliteTypes:['armored'], boss:{type:'ram', hpMult:2, arriveAt:.3, reward:'weapon'}}),
 
 // Act 4: Tundra. One new elite modifier per wave. Interior ambushes start.
 W({wave:16, act:4, budget:100, maxAlive:23, interval:.28, edges:4, mix:{runner:3, sprinter:2, heavy:2, drifter:2}, specials:2,
 eliteChance:.1, eliteTypes:['armored','hasted']}),
-W({wave:17, act:4, budget:110, maxAlive:24, interval:.27, edges:4, mix:{drifter:2, guard:2, spitter:2, inlaw:1, shade:1}, intro:'inlaw', specials:2,
+W({wave:17, act:4, budget:110, maxAlive:24, interval:.27, edges:4, mix:{drifter:2, guard:2, spitter:2, inlaw:1, cleaver:1}, specials:2,
 eliteChance:.12, eliteTypes:['armored','hasted','regenerating']}),
-W({wave:18, act:4, budget:120, maxAlive:25, interval:.26, edges:4, mix:{drifter:3, brawler:2, heavy:1, shade:1, spitter:1}, specials:2,
+W({wave:18, act:4, budget:120, maxAlive:25, interval:.26, edges:4, mix:{drifter:3, brawler:2, heavy:1, squirrel:1, spitter:1}, specials:2,
 eliteChance:.14, eliteTypes:['hasted','regenerating','splitting']}),
-W({wave:19, act:4, budget:130, maxAlive:26, interval:.25, edges:4, interior:.1, mix:{drifter:2, runner:2, guard:1, heavy:1, brawler:1, shade:1, spitter:1}, specials:2,
+W({wave:19, act:4, budget:130, maxAlive:26, interval:.25, edges:4, interior:.1, mix:{drifter:2, runner:2, guard:1, heavy:1, brawler:1, cleaver:1, spitter:1}, specials:2,
 guaranteed:['warden','warden'], eliteChance:.16, eliteTypes:['armored','hasted','regenerating','splitting']}),
 W({wave:20, act:4, budget:80, maxAlive:22, interval:.26, edges:4, mix:{guard:2, spitter:2, runner:2, drifter:2}, specials:1,
 eliteChance:.12, eliteTypes:['armored','hasted'],
 boss:{type:'inlawBoss', partner:'raptor', hpMult:1.2, arriveAt:.3, reward:'tier'}}),
 
 // Act 5: Relay Yard. Everything, more elites, more interior spawns. The Broadcast ends the cycle.
-W({wave:21, act:5, budget:145, maxAlive:27, interval:.24, edges:4, interior:.12, mix:{drifter:2, runner:2, sprinter:1, guard:1, heavy:1, brawler:1, shade:1, spitter:1}, specials:2,
+W({wave:21, act:5, budget:145, maxAlive:27, interval:.24, edges:4, interior:.12, mix:{drifter:2, runner:2, sprinter:1, guard:1, heavy:1, brawler:1, cleaver:1, spitter:1}, specials:2,
 eliteChance:.18, eliteTypes:['armored','hasted','regenerating','splitting','volatile']}),
-W({wave:22, act:5, budget:160, maxAlive:28, interval:.23, edges:4, interior:.15, mix:{drifter:2, guard:2, heavy:1, brawler:1, shade:1, spitter:1, sprinter:1}, specials:2,
+W({wave:22, act:5, budget:160, maxAlive:28, interval:.23, edges:4, interior:.15, mix:{drifter:2, guard:2, heavy:1, brawler:1, cleaver:1, spitter:1, sprinter:1}, specials:2,
 eliteChance:.2, eliteTypes:['armored','regenerating','volatile','shielded']}),
-W({wave:23, act:5, budget:175, maxAlive:29, interval:.22, edges:4, interior:.15, mix:{runner:2, sprinter:2, brawler:1, heavy:1, shade:1, drifter:2}, specials:3,
+W({wave:23, act:5, budget:175, maxAlive:29, interval:.22, edges:4, interior:.15, mix:{runner:2, sprinter:2, brawler:1, heavy:1, cleaver:1, drifter:2}, specials:3,
 guaranteed:['warden','warden','warden'], eliteChance:.22, eliteTypes:['hasted','splitting','volatile','shielded']}),
-W({wave:24, act:5, budget:190, maxAlive:30, interval:.21, edges:4, interior:.18, mix:{drifter:2, runner:2, guard:1, heavy:1, brawler:1, shade:1, spitter:1, sprinter:1}, specials:3,
+W({wave:24, act:5, budget:190, maxAlive:30, interval:.21, edges:4, interior:.18, mix:{drifter:2, runner:2, guard:1, heavy:1, brawler:1, volt:1, spitter:1, sprinter:1}, specials:3,
 eliteChance:.25, eliteTypes:['armored','hasted','regenerating','splitting','volatile','shielded']}),
-W({wave:25, act:5, budget:150, maxAlive:26, interval:.24, edges:4, interior:.15, mix:{drifter:2, runner:2, guard:1, brawler:1, spitter:1, shade:1}, specials:2,
+W({wave:25, act:5, budget:150, maxAlive:26, interval:.24, edges:4, interior:.15, mix:{drifter:2, runner:2, guard:1, brawler:1, spitter:1, cleaver:1}, specials:2,
 eliteChance:.2, eliteTypes:['armored','hasted','volatile','shielded'],
 boss:{type:'broadcast', hpMult:1.65, arriveAt:.25, reward:'loop', phases:[
 {at:1, pattern:'gatekeeper', escort:40},
-{at:.66, pattern:'choir', escort:50, summon:'shade'},
+{at:.66, pattern:'choir', escort:50, summon:'shade', firstCycleSummon:'drifter'},
 {at:.33, pattern:'ram', escort:60, enrage:1.25}
 ]}})
 ];
+
+// Each inner array is one encounter. Clear it before the next group or the regular pool.
+const openings = {
+  2: [[{type:'swarm', pack:true}], ['dog']],
+  3: [['heavy'], ['runner']],
+  4: [['spitter'], ['spitter']],
+  5: [['office']],
+  6: [['bloater','drifter','drifter']],
+  7: [['cleaver']],
+  8: [['screamer','drifter','drifter']],
+  9: [['pumpkin'], [{type:'drifter',frenzied:true}]],
+  10: [['brawler','drifter','drifter']],
+  11: [['warden']],
+  12: [['screamer','drifter','drifter']],
+  13: [['runner']],
+  14: [['guard'], ['guard']],
+  16: [['sprinter']],
+  17: [['inlaw']],
+  18: [['squirrel']],
+  19: [['volt']],
+  21: [[{type:'drifter',elite:'volatile'}]],
+  22: [[{type:'drifter',elite:'shielded'}]],
+  26: [['shade']]
+};
 
 // Endless cycles. After wave 25 the run continues: wave 26 is cycle 2, act 1, wave 1, and so on.
 // Each cycle replays the 25-wave plan with these multipliers stacked, plus one more Distortion
@@ -186,11 +210,12 @@ raptor:{r:34,hp:730,speed:96,damage:38,color:'#9b6a44',
 broadcast:{r:40, hp:1400, speed:78, damage:40, color:'#3a6a8a'}
 };
 
-const api = {cost, intros, elites, routes, scaling, economy, cycles, distortions, acts, waves, newEnemies,
+const endlessWaves = waves.map(base => ({...base, mix:{...base.mix, shade:1}}));
+const api = {openings, cost, intros, elites, routes, scaling, economy, cycles, distortions, acts, waves, newEnemies,
 total: waves.length,
 // n is the absolute wave (1, 2, ... forever). cycle(n) is 1 for waves 1-25, 2 for 26-50, and so on.
 cycle(n) { return Math.floor((Math.max(1, n) - 1) / waves.length) + 1; },
-wave(n) { return waves[(Math.max(1, n) - 1) % waves.length]; },
+wave(n) { const table = n > waves.length ? endlessWaves : waves; return table[(Math.max(1,n)-1) % table.length]; },
 act(n) { return acts[this.wave(n).act - 1]; },
 costOf(type, guests) { return guests && guests.includes(type) ? cost.guest : (cost[type] ?? 1); }
 };

@@ -7,6 +7,7 @@ test('the Cleaver Zombie locks its lunge direction at the start of its warning',
   const game = createRun(48291,{wave:3});
   const enemy = vm.runInContext(`{
     obstacles = [];
+    run.enemies = [];
     addEnemy('cleaver',run.p.x+105,run.p.y);
     const enemy = run.enemies[0];
     enemy.cooldown = 0;
@@ -26,7 +27,7 @@ test('the final Pumpkin Head warns and explodes before opening the portal', () =
   vm.runInContext(`{
     obstacles = [];
     run.budget = 0;
-    run.extra = [];
+    run.openingActive = false;
     run.enemies = [];
     addEnemy('pumpkin',run.p.x+16,run.p.y);
     run.enemies[0].hp = 0;

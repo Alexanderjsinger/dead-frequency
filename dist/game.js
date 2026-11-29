@@ -562,12 +562,12 @@ function prepareWaveRoom() {
   }
   layField();
   openDirector();
-  if (run.wave>=2 && run.wave<=4) {
-    const featured = DFWaves.wave(run.wave).intro;
-    if (directorSpawn(featured,true,jungleRoom()?.featured)) run.budget = Math.max(0,run.budget-DFWaves.costOf(featured,guests));
-  }
   prepareBattlefield();
-  if (run.wave > 5) directorSpawn(guests[Math.floor(roll() * guests.length)], true);
+  const practiceRoom = globalThis.DF_BOSS_NOW || run.practiceParams?.has('boss') ||
+    Object.hasOwn(enemyRoles,run.practiceParams?.get('role'));
+  run.openings = practiceRoom ? [] : [...(DFWaves.openings[run.wave] || [])];
+  run.openingActive = !practiceRoom;
+  advanceOpening();
   if (globalThis.DF_BOSS_NOW || run.practiceParams?.has('boss')) {
     run.enemies.length = 0;
     run.budget = 0;
@@ -730,11 +730,48 @@ function openDirector() {
   run.spawnWarning = null;
   run.guaranteed = [...(entry.guaranteed || [])];
   if (run.distortions?.includes('hunted') && !entry.boss) run.guaranteed.push('warden');
-  if (run.route.extra) for (const type of run.route.extra) directorSpawn(type, true);
+
   if (run.route.extraBarrels) run.extraBarrels = run.route.extraBarrels;
   if (run.route.cache) {
     changeCredits(run.route.cache);
     run.cacheReceiptUntil = run.elapsed+4;
+  }
+}
+
+function advanceOpening() {
+  if (!run.openingActive || run.enemies.length || run.fuses.some(fuse=>fuse.waitForExit)) return;
+  const group = run.openings.shift();
+  if (!group) {
+    run.openingActive = false;
+    for (const type of run.route.extra || []) directorSpawn(type,true);
+    if (run.wave === 4 && run.route.clearReward === 'Scout rifle') {
+      for (let i=0;i<roleRules.wildRunners;i++) {
+        if (directorSpawn('runner',true)) run.budget=Math.max(0,run.budget-DFWaves.cost.runner);
+      }
+    }
+    if (run.wave > 5) directorSpawn(guests[Math.floor(roll()*guests.length)],true);
+    return;
+  }
+  const room = jungleRoom();
+  let anchor = room?.featured;
+  for (const member of group) {
+    const spec = typeof member === 'string' ? {type:member} : member;
+    const radius = enemyStats[spec.type].r;
+    const [low,high] = spec.pack ? roleRules.swarmPack : [1,1];
+    const count = low === high ? low : low + Math.floor(roll()*(high-low+1));
+    if (spec.pack) anchor = room.entries[1];
+    if (!anchor) {
+      const entry = spawnPoint(DFWaves.wave(run.wave),radius) || entryPoint(radius);
+      anchor = [entry.x,entry.y];
+    }
+    for (let i=0;i<count;i++) {
+      const offset = spec.pack ? i-(count-1)/2 : run.enemies.length;
+      const point = {x:anchor[0]+offset*roleRules.openingSpacing,y:anchor[1]};
+      const safe = openRolePoint(point,radius) && livingOps().every(op=>distance(point,op.p)>=roleRules.openingClearance);
+      if (directorSpawn(spec.type,true,safe ? [point.x,point.y] : null,spec)) {
+        run.budget=Math.max(0,run.budget-DFWaves.costOf(spec.type,guests));
+      }
+    }
   }
 }
 
@@ -805,7 +842,7 @@ function spawnPoint(entry, radius) {
   return point;
 }
 
-function directorSpawn(forced, freePoint, authoredPoint) {
+function directorSpawn(forced, freePoint, authoredPoint, variant) {
   const entry = DFWaves.wave(run.wave);
   const type = forced || ((run.budgetStart - run.budget) >= run.budgetStart * .5 && run.guaranteed.length ? run.guaranteed.shift() : pickMix(entry));
   if (!type || !enemyStats[type]) return false;
@@ -814,14 +851,14 @@ function directorSpawn(forced, freePoint, authoredPoint) {
   const point = authoredPoint ? {x:authoredPoint[0],y:authoredPoint[1]} :
     spawnPoint(entry, enemyStats[type].r) || (freePoint ? entryPoint(enemyStats[type].r) : null);
   if (!point) return false;
-  addEnemy(type, point.x, point.y);
+  addEnemy(type, point.x, point.y,false,variant);
   if (!forced || guests.includes(type)) run.budget = Math.max(0, run.budget - cost);
   return true;
 }
 
 function maybeBoss() {
   const entry = DFWaves.wave(run.wave);
-  if (!entry.boss || run.bossStarted) return;
+  if (run.openingActive || !entry.boss || run.bossStarted) return;
   const spent = run.budgetStart - run.budget;
   if (spent >= run.budgetStart * (entry.boss.arriveAt ?? .4) || run.budget <= 0) startBoss();
 }
@@ -845,17 +882,17 @@ function forcedElite() {
   return key && DFWaves.elites[key] ? key : null;
 }
 
-function addEnemy(type,x,y,splitChild = false) {
+function addEnemy(type,x,y,splitChild = false,variant) {
   const stats = enemyStats[type];
   const scaling = DFWaves.scaling;
   const entry = DFWaves.wave(run.wave);
   const boss = bosses.includes(type);
   const bossSpec = boss ? entry.boss : null;
   const growth = boss ? scaling.bossHpPerWave : scaling.hpPerWave;
-  const eliteKey = boss || splitChild ? null : (forcedElite() || ((entry.eliteChance && entry.eliteTypes.length && roll() < entry.eliteChance) ? entry.eliteTypes[Math.floor(roll() * entry.eliteTypes.length)] : null));
+  const eliteKey = boss || splitChild ? null : (forcedElite() || variant?.elite || ((!run.openingActive && entry.eliteChance && entry.eliteTypes.length && roll() < entry.eliteChance) ? entry.eliteTypes[Math.floor(roll() * entry.eliteTypes.length)] : null));
   const elite = eliteKey ? DFWaves.elites[eliteKey] : null;
   const chance = frenziedChance(run.wave);
-  const isFrenzied = !!run.practiceParams?.has('frenzied') || (chance > 0 && roll() < chance);
+  const isFrenzied = !!run.practiceParams?.has('frenzied') || !!variant?.frenzied || (!run.openingActive && chance > 0 && roll() < chance);
   const power = 1 + scaling.powerCoupling * (run.damage / scaling.baseDamage - 1);
   let hp = stats.hp * scaling.difficulty * (1 + growth * (run.wave - 1)) * power * (elite?.hpMult || 1);
   if (bossSpec?.hpMult) hp *= bossSpec.hpMult;
@@ -1158,8 +1195,9 @@ function advanceBoss(enemy) {
       telegraphBoss(enemy, spec.phases[phase].pattern);
       const escort = spec.phases[phase].escort || 0;
       run.budget += escort;
-      if (spec.phases[phase].summon) {
-        for (let i = 0; i < 3; i++) directorSpawn(spec.phases[phase].summon, true);
+      const summon = (run.wave === DFWaves.total && spec.phases[phase].firstCycleSummon) || spec.phases[phase].summon;
+      if (summon) {
+        for (let i = 0; i < 3; i++) directorSpawn(summon,true);
       }
     }
     return;
@@ -2079,7 +2117,7 @@ function step(dt) {
   stepOperators(dt);
   stepHazards(dt);
   if (mode !== 'play') return;
-  if (run.spawn <= 1 && !run.spawnWarning && run.budget > 0 &&
+  if (!run.openingActive && run.spawn <= 1 && !run.spawnWarning && run.budget > 0 &&
       run.enemies.filter(enemy=>enemy.hp>0).length < run.maxAlive) {
     run.spawnWarning = spawnPoint(DFWaves.wave(run.wave),22);
   }
@@ -2348,11 +2386,12 @@ function step(dt) {
     part.life -= dt;
     return part.life > 0;
   });
+  advanceOpening();
   maybeBoss();
   syncLeft();
   updateHud();
   const entry = DFWaves.wave(run.wave);
-  if (run.budget <= 0 && !run.enemies.length && !run.fuses.some(blast=>blast.waitForExit) && (!entry.boss || run.bossStarted)) openFieldExit();
+  if (!run.openingActive && run.budget <= 0 && !run.enemies.length && !run.fuses.some(blast=>blast.waitForExit) && (!entry.boss || run.bossStarted)) openFieldExit();
   } finally {
     inSim = false;
     drainEvents();
