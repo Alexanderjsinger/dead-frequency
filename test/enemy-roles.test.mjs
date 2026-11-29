@@ -86,10 +86,10 @@ test('Dracula marks the arrival, can bite after emerging and heals only on damag
 test('Clown honks pull nearby fodder; screamer calls are interruptible and budgeted',()=>{
   const c=encounter('brawler');
   c("target.x+=130;addEnemy('drifter',target.x+55,target.y);roleAttack(target,op,.01);roleAttack(target,op,target.windup)");
-  assert(c('run.enemies[1].lure.x===target.x && run.enemies[1].lure.until>run.elapsed'));
+  assert(c('run.enemies[1].lure.x===target.x && target.gatherUntil===run.enemies[1].lure.until && target.gatherUntil>run.elapsed'));
   const s=encounter('screamer');
   s('run.budget=2;roleAttack(target,op,.01);hurtEnemy(target,1)');
-  assert(s('!target.windup && run.budget===2 && run.enemies.length===1'));
+  assert(s('!target.windup && target.silencedUntil>run.elapsed && !target.answeredUntil && run.budget===2 && run.enemies.length===1'));
   s('roleAttack(target,op,target.recovery);roleAttack(target,op,.01);roleAttack(target,op,target.windup)');
-  assert(s('run.budget===0 && run.enemies.length===3'));
+  assert(s('run.budget===0 && run.enemies.length===3 && run.enemies.slice(1).every(e=>e.callEntry.x===e.x && e.callEntry.y===e.y && e.callEntry.until===target.answeredUntil)'));
 });

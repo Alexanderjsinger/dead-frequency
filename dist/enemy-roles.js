@@ -103,11 +103,17 @@ function resolveRoleAction(e,op,spec) {
     // Draw reinforcements from the remaining room budget; the call cannot farm kills.
     const budget=run.practiceParams?.get('role')==='screamer' ? 'callStock' : 'budget';
     for(let i=0;i<roleRules.callCount && run[budget]>=DFWaves.cost.drifter && run.enemies.length<run.maxAlive;i++)
-      if (directorSpawn('drifter',true)) run[budget]-=DFWaves.cost.drifter;
+      if (directorSpawn('drifter',true)){
+        run[budget]-=DFWaves.cost.drifter;
+        const arrival=run.enemies.at(-1);
+        arrival.callEntry={x:arrival.x,y:arrival.y,until:run.elapsed+roleRules.callCue};
+        e.answeredUntil=arrival.callEntry.until;
+      }
   } else if(action==='honk'){
     e.nextHonk=run.elapsed+roleRules.honkInterval;
     for(const other of run.enemies){
       if(other===e || other.hp<=0 || bosses.includes(other.type) || guests.includes(other.type) || distance(e,other)>roleRules.lureRadius) continue;
+      if(!newEncounters[other.type] && !huntContacts[other.type])e.gatherUntil=run.elapsed+roleRules.lureSeconds;
       other.lure={x:e.x,y:e.y,until:run.elapsed+roleRules.lureSeconds};
     }
   } else if(action==='blink'){
@@ -157,6 +163,12 @@ function startRolePractice(id){
   })).find(point=>openRolePoint(point,enemyStats[id].r) && clearShot(point,p)) || entryPoint(enemyStats[id].r);
   function spawn(type,i){
     const pos={x:anchor.x+(i%3-1)*roleRules.labSpacing,y:anchor.y+Math.floor(i/3)*roleRules.labSpacing};
+    if(id==='brawler' && type==='drifter'){
+      // Enter from opposite sides so the practice room shows the change of course.
+      const side=i%2?1:-1;
+      pos.x=anchor.x+(anchor.y===p.y?0:side)*roleRules.labSpacing*3;
+      pos.y=anchor.y+(anchor.y===p.y?side:0)*roleRules.labSpacing*3;
+    }
     const point=openRolePoint(pos,enemyStats[type].r) && distance(pos,p)>roleRules.labDistance-roleRules.labSpacing*2 ? pos : anchor;
     addEnemy(type,point.x,point.y);
   }
@@ -183,6 +195,23 @@ function drawRoleGround(){
 
 function drawRoleTell(e){
   const spec=enemyRoles[e.type];
+  if(e.intent==='call' || e.intent==='honk'){
+    const k=W/(canvas.clientWidth || W), horn=e.intent==='honk';
+    const radius=e.r*(horn?2.4:2);
+    ctx.save();ctx.translate(e.x,e.y-e.r*.6);
+    for(const side of [-1,1]){
+      for(const step of [0,1]){
+        const x=side*(radius+step*7);
+        if(horn)roleChevron(x,0,side<0?0:Math.PI,4*k,'#ffce76',2*k);
+        else{
+          ctx.beginPath();ctx.strokeStyle=enemySignals.attack;ctx.lineWidth=2*k;
+          const a=side<0?Math.PI:0;
+          ctx.arc(0,0,radius+step*10,a-.6,a+.6);ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();return;
+  }
   const landing=e.intent==='slam' || e.intent==='blink';
   const point=landing && e.marker ? e.marker : e;
   const radius=e.intent==='slam' ? spec.radius : e.intent==='blink' ? e.r*2 :
@@ -195,16 +224,17 @@ function drawRoleTell(e){
   if(e.intent==='blink'){
     for(const side of [-1,1]) dot(point.x+side*e.r*.6,point.y,e.r*.65,'#bac4d68c');
   }
-  if(e.intent==='honk' || e.intent==='call'){
-    ctx.beginPath();ctx.arc(e.x,e.y,radius*.68,0,TAU);ctx.stroke();
-  }
   ctx.restore();
 }
 
 function drawRoleDetails(e){
   const r=e.r;
   ctx.save();
-  if(e.type==='dog'){
+  if(e.type==='brawler' && e.intent==='honk'){
+    ctx.scale(Math.cos(e.angle)<0?-1:1,1);
+    block(ctx,0,-r*.6,r*.95,r*.35,'#c17b35','#ffdc82','#503324',2);
+    ctx.fillStyle='#ffce76';ctx.beginPath();ctx.moveTo(r*.6,-r*.43);ctx.lineTo(r*1.65,-r*1.1);ctx.lineTo(r*1.65,r*.2);ctx.fill();
+  }else if(e.type==='dog'){
     ctx.scale(Math.cos(e.angle)<0?-1:1,1);
     ctx.scale(1,e.windup > 0 ? .72 : 1);
     ctx.beginPath();ctx.moveTo(-r,0);ctx.lineTo(-2*r,-r);ctx.lineTo(-r,r*.42);ctx.fillStyle='#927655';ctx.fill();
@@ -238,4 +268,25 @@ function drawRoleDetails(e){
     block(ctx,r*.1,-r,r*1.05,r*.75,'#8b8468','#bdad86','#524b40',2);
   }
   ctx.restore();
+}
+
+
+function roleChevron(x,y,angle,size,color,width){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  ctx.beginPath();ctx.moveTo(-size,-size);ctx.lineTo(0,0);ctx.lineTo(-size,size);
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();ctx.restore();
+}
+
+function drawRoleResponse(e,cam,k){
+  if(e.lure?.until>run.elapsed && !newEncounters[e.type] && !huntContacts[e.type] && !e.windup && !e.charge && !e.recovery && !e.stun){
+    const a=Math.atan2(e.lure.y-e.y,e.lure.x-e.x);
+    roleChevron(e.x+Math.cos(a)*(e.r+3*k),e.y+Math.sin(a)*(e.r+3*k),a,4*k,'#ffce76',2*k);
+  }
+  const entry=e.callEntry;
+  if(entry?.until>run.elapsed){
+    const x=clamp(entry.x,cam.x+9*k,cam.x+W-9*k),y=clamp(entry.y,cam.y+9*k,cam.y+H-9*k);
+    const a=Math.atan2(entry.y-run.p.y,entry.x-run.p.x);
+    roleChevron(x,y,a,5*k,'#fbacd0',2*k);
+    roleChevron(x-6*k*Math.cos(a),y-6*k*Math.sin(a),a,5*k,'#fbacd0',2*k);
+  }
 }

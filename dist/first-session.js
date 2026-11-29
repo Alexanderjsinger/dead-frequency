@@ -23,7 +23,7 @@ function hurtEnemy(enemy,damage,shot,deadAirMultiplier=2) {
   if (!lost) return;
   if(enemy.type==='screamer' && enemy.intent==='call' && enemy.windup>0){
     enemy.intent=null;enemy.windup=0;enemy.recovery=enemyRoles.screamer.recover;
-    combatCue('block',enemy,enemy.angle);
+    enemy.silencedUntil=run.elapsed+roleRules.callCue;
   }
   if (enemy.hp<=0 && enemy.elite && shot?.closer && trained('deal-closed')) enemy.dealOwner=shot.owner;
   trackCombat('dealt',lost);
