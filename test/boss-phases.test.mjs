@@ -49,8 +49,9 @@ test('explosions interrupt a raging Bigfoot, and the W20 pair drop their own rew
 });
 
 test('Raptor calls exactly two flankers, then telegraphs a coordinated pack charge',()=>{
-  const r=room(20);r('const e=run.enemies.find(e=>e.type==="raptor"),op=run.squad[0];obstacles=[];op.p.x=e.x-90;op.p.y=e.y;bossPhaseChange(e,1);e.recovery=0;stepBossMove(e,op,.01);hurtEnemy(e,1);stepBossMove(e,op,1);');
+  const r=room(20);r('const e=run.enemies.find(e=>e.type==="raptor"),op=run.squad[0];obstacles=[];op.p.x=e.x-90;op.p.y=e.y;bossPhaseChange(e,1);const announced=e.flankSites.map(p=>({...p}));e.recovery=0;stepBossMove(e,op,.01);hurtEnemy(e,1);stepBossMove(e,op,1);');
   assert.equal(r('run.enemies.filter(p=>p.packId===e.actorId).length'),2);
+  assert(r('!e.flankSites && announced.every(site=>run.enemies.some(p=>p.packId===e.actorId && p.x===site.x && p.y===site.y))'));
   r('bossPhaseChange(e,2);e.recovery=0;stepBossMove(e,op,.01)');
   assert(r('e.intent==="hunt" && run.enemies.filter(p=>p.packId===e.actorId).every(p=>p.intent==="pounce" && p.windup>=.4)'));
 });
