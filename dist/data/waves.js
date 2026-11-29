@@ -18,17 +18,17 @@ const intros = {
 drifter:'Drifters shamble in. Keep moving.',
 runner:'Runners close fast. Back off and fire.',
 sprinter:'Skitters zigzag. Wait for them to commit.',
-cleaver:'Cleaver Zombies draw back before lunging. Step sideways, then strike.',
+cleaver:'Machete Zombies lunge and stick their blade. Sidestep, then strike.',
 spitter:'Spitters keep their distance. Push them or break line of sight.',
 guard:'Riot Guards block from the front. Flank them or use explosives.',
 heavy:'Heavies wind up and charge. Sidestep the dashed line.',
-brawler:'The Clown swings in a wide arc. Move off to the side.',
+brawler:'The Clown gathers the horde with a honk. Dodge its close swing.',
 volt:'Spark Rats fire fast bolts. Kill them first.',
 pumpkin:'Pumpkin Heads pop after they fall. Leave the marked circle.',
 shade:'Dracula fades out at range. Watch for the shimmer near your light.',
-warden:'A Warden walks the yard. Save a throwable.',
+warden:'Warden plates chip under pistol fire. Piercing shots bypass them.',
 squirrel:'Something big is in the trees.',
-inlaw:'She fires in every direction. Stay mobile.'
+inlaw:'The Backseat Driver fires in every direction. Stay mobile.'
 };
 
 // Elite modifiers. Applied on top of a normal enemy. Elites glow and pay 3x credits.

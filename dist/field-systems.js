@@ -244,6 +244,7 @@ function projectileBlast(spot,prop,trigger) {
   for (const enemy of run.enemies) {
     const d = distance(enemy,spot);
     if (enemy.hp <= 0 || d>radius+enemy.r || !clearShot(spot,enemy)) continue;
+    if(!prop.stun && prop.zone!=='stink') roleBlast(enemy,damage*(1-.47*Math.min(1,d/radius)));
     hurtEnemy(enemy,damage*(1-.47*Math.min(1,d/radius)),trigger);
     if (trigger?.feedback && !trigger.arced) {
       trigger.arced=true;
