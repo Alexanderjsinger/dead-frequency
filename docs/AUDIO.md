@@ -26,3 +26,19 @@ The automated audio tests cover loop leases, voice limits, scheduled-source canc
 
 
 The candidate passed 109 automated tests and all three difficulty curve checks. A scripted keyboard starter-pistol run cleared Burning Bush. Both review widths passed first-shot, purchase/resume, retry, field-audio and mute/pause checks. Two real browser clients verified event delivery and independent mute. All twelve review links equip their intended weapon without writing career data. Subjective loudness and loop-seam judgments remain for the owner's listening review.
+
+## Audio pass two
+
+Built on the approved audio pass one merge into staging. The review page now links Hound, squirrel pack, Drifter, creek, canopy and Harbor practices.
+
+Hounds bark at the start of their crouch. Selected zombie melee attacks get rotating vocal excerpts on wind-up. Swarms announce once per pack interval, and Giant Squirrel uses the same arrival family. Toast's companion greeting and Last Bark use the friendly recording. Distant barking waits for a quiet Jungle interval and uses the ambience bus.
+
+Footsteps use distance actually travelled. Standing still, pushing into cover, dodging and room repositioning produce no walking sounds. Jungle uses grass, Canopy Camp and Broken Listen Post use leaves, and creek/flooded edges use water steps. Dry Harbor and depot ground use restrained gravel excerpts. Hospital has no added dry footstep assignment. Safe rooms use dry footsteps.
+
+Creek volume follows distance to the same water geometry that slows movement. Harbor has a main wave bed with intermittent ship texture. Ambient buffers load on demand and their sources fade at transitions. Pause, death, hiding and mute stop them immediately, including sources already fading out. Failed loads wait two seconds before retrying.
+
+Enemy and footstep events use the existing once-only linked sound stream. Each client derives ambience from its own operator position. Sampled threat cues duck other groups for the warning duration. Original samples and all tuning live in the existing audio configuration.
+
+Final loudness and environmental loop seams need the owner's listening review.
+
+The pass-two candidate passed 118 automated tests and all three difficulty curves. Chrome verified both 1280 × 800 and 390 × 844, including late buffer loading, audible pack arrival after room cleanup, pausing, mute during an ambience fade, and stationary silence. Two actual linked clients checked deduplication, new warning events and independent mute. The scripted starter-pistol Jungle run cleared Burning Bush. The 20-seed average-policy simulation reached median W7.

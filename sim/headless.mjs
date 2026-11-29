@@ -118,6 +118,7 @@ export function createRun(seedValue, options = {}) {
     'dist/data/audio.js',
     'dist/audio-mixer.js',
     'dist/audio-events.js',
+    'dist/audio-world.js',
     'dist/data/enemies.js',
     'dist/data/waves.js',
     'dist/data/armory.js',

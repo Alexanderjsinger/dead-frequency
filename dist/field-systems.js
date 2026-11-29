@@ -138,7 +138,9 @@ function stepVisit(dt) {
   for (const op of livingOps()) {
     const heading = op.intent?.move;
     if (!heading || !(heading.x || heading.y)) continue;
+    const from={x:op.p.x,y:op.p.y};
     move(op.p,heading.x*op.p.speed*dt,heading.y*op.p.speed*dt);
+    footstepSound(op,from);
     op.p.angle = Math.atan2(heading.y,heading.x);
   }
   if (guestInput.interact) {

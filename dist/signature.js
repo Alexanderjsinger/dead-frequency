@@ -132,6 +132,7 @@ function barkRevive(op) {
     run.armor+=tuning.barkArmor;
   }
   fieldPulse(op.p,140,e=>{pushAlong(e,Math.atan2(e.y-op.p.y,e.x-op.p.x),70);e.stun=.65;},'#ffe2a0');
+  sampleSound('friendlyDog',op.p);
   tone(220,80,.25,.09,'sawtooth');
   return true;
 }

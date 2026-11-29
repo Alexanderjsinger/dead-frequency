@@ -306,7 +306,7 @@ function screen(next, eyebrow, title, description, action) {
 }
 
 function paintScreen({next, eyebrow, title, description, action}) {
-  if(next!=='play')mixer?.stopAll();
+  if(next!=='play')mixer?.stopAll(['pause','final-hit','dead','debrief'].includes(next) ? 0:DFAudio.world.fade);
   const choosingRoute = next === 'route';
   document.body.classList.toggle('map-layout',choosingRoute);
   $('routeScreen').hidden = !choosingRoute;
@@ -512,6 +512,7 @@ function startPendingFight() {
 }
 
 function prepareWaveRoom() {
+  run.audioFieldReady=false;run.pendingAudioArrivals=[];
   arena = run.region.arena;
   obstacles = buildWaveCover();
   run.glide = {x:0,y:0};
@@ -522,7 +523,10 @@ function prepareWaveRoom() {
   run.target = null;
   run.arcs=[];run.mimeWalls=[];run.boxes=[];run.encounterSerial=0;
   run.creep=[];run.fieldCover=[];run.wire=null;
-  for(const op of run.squad)Object.assign(op.p,{onWire:false,burning:0,wet:0});
+  for(const op of run.squad){
+    Object.assign(op.p,{onWire:false,burning:0,wet:0});
+    op.audioStepDistance=0;
+  }
   for (const op of run.squad) {op.hidden=false;op.still=0;op.slingCharge=0;}
   if (run.visit) {
     run.budget = run.left = 0;
@@ -562,6 +566,7 @@ function enterField() {
   renderLoadout();
   run.streak = run.streakTime = run.comboKills = 0;
   screen('play');
+  flushAudioArrivals();
   if (run.route?.unknown) reactOnRadio('lost');
   updateHud();
   tone(125,55,.65,.075,'sawtooth');
@@ -889,6 +894,7 @@ function addEnemy(type,x,y,splitChild = false,variant) {
   if(type==='warden'){enemy.plates=roleRules.plateCount;enemy.chipped=0;}
   if(type==='pumpkin') enemy.headHits=0;
   setupEncounter(enemy);
+  enemyArrivalSound(enemy);
   if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(enemy, run);
   if (run.wave === 1) {
     enemy.speed *= entry.speedMult;
@@ -1316,6 +1322,7 @@ function enemyAttack(enemy, gap, direct, dt) {
       (radial || enemy.lunge || gap > 55) && clearShot(enemy,nearestOp(enemy)?.p || run.p)) {
     enemy.attackAngle = direct;
     enemy.windup = lunge?.windup ?? (electric ? roleRules.sparkWindup : radial ? .78 : ranged ? .56 : .68);
+    enemyWarningSound(enemy,enemy.windup);
   }
 }
 
@@ -1818,6 +1825,7 @@ function stepOperators(dt) {
     const from={x:op.p.x,y:op.p.y};
     if (op.roll) move(op.p, op.rollX*530*dt, op.rollY*530*dt);
     else move(op.p, vector.x*stride, vector.y*stride);
+    footstepSound(op,from);
     crossFieldWire(op.p,from,op);
     if(mode!=='play')return;
     const barrel = intent.barrel ? findBarrel(op) : null;
@@ -3790,6 +3798,7 @@ function drawEnemyHealth(enemy, cam, boss = false) {
 }
 
 function draw() {
+  updateWorldAudio();
   mixer?.update();
   const cam = globalThis.DFOverhaul ? DFOverhaul.camera(run, W, H) : {x:0, y:0, w:W, h:H};
   ctx.save();

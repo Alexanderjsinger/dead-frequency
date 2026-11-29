@@ -2,7 +2,7 @@
 
 // Gains are linear. Clip boundaries are seconds into the owner-supplied recordings.
 globalThis.DFAudio = {
-  master:.8, maxVoices:24, fade:.035, attack:.004, panDistance:500, audibleDistance:1100,
+  retrySeconds:2, master:.8, maxVoices:24, fade:.035, attack:.004, panDistance:500, audibleDistance:1100,
   groups:{weapons:.8, threats:1, world:.75, rewards:.65, ambience:.4, music:.42},
   duck:{gain:.4, seconds:.24},
   samples:{
@@ -20,7 +20,19 @@ globalThis.DFAudio = {
     water:{url:'audio/pass-one/water.mp3',group:'world',gain:.7,offset:.25,duration:1.5,max:2,cooldown:.08},
     fuel:{url:'audio/pass-one/fuel.mp3',group:'world',gain:.23,duration:1.4,max:2,cooldown:.08},
     grenade:{url:'audio/pass-one/grenade.mp3',group:'world',gain:.65,duration:1.2,max:2,cooldown:.06},
-    heavyBlast:{url:'audio/pass-one/heavy-blast.mp3',group:'world',gain:.75,duration:1.5,max:2,cooldown:.08}
+    heavyBlast:{url:'audio/pass-one/heavy-blast.mp3',group:'world',gain:.75,duration:1.5,max:2,cooldown:.08},
+    hound:{url:'audio/pass-two/hound.mp3',group:'threats',gain:.7,duration:.4,max:2,cooldown:.2},
+    friendlyDog:{url:'audio/pass-two/friendly-dog.mp3',group:'world',gain:.4,duration:.65,max:1,cooldown:8},
+    distantDog:{url:'audio/pass-two/distant-dog.mp3',group:'ambience',gain:.2,duration:1.8,max:1,cooldown:45,preload:false},
+    squirrel:{url:'audio/pass-two/squirrel.mp3',group:'world',gain:.4,duration:.6,max:1,cooldown:3},
+    zombie:{url:'audio/pass-two/zombie.mp3',group:'threats',gain:.5,duration:.35,max:2,cooldown:.4},
+    grass:{url:'audio/pass-two/grass.mp3',group:'world',gain:.4,duration:.17,max:2},
+    waterSteps:{url:'audio/pass-two/water-steps.mp3',group:'world',gain:.4,duration:.22,max:2},
+    gravel:{url:'audio/pass-two/gravel.mp3',group:'world',gain:.35,duration:.16,max:2},
+    leaves:{url:'audio/pass-two/leaves.mp3',group:'world',gain:2,duration:.18,max:2},
+    creek:{url:'audio/pass-two/creek.mp3',group:'ambience',gain:3,offset:4,loopStart:4,loopEnd:24,lease:.5,fadeIn:.65,max:1,preload:false},
+    harbor:{url:'audio/pass-two/harbor.mp3',group:'ambience',gain:.8,offset:1,loopStart:1,loopEnd:19,lease:.5,fadeIn:.65,max:1,preload:false},
+    ship:{url:'audio/pass-two/ship.mp3',group:'ambience',gain:.12,offset:2,loopStart:2,loopEnd:29,lease:.5,fadeIn:.65,max:1,preload:false}
   },
   weapons:{
     'Service pistol':{shot:'shot',reload:'reload',casing:true},
@@ -38,5 +50,8 @@ globalThis.DFAudio = {
   },
   fallback:{shot:'shot',reload:'reload',casing:true},
   casingDelay:.2, reloadCasingDelay:.05, reloadCasingLength:.25,
-  eventLimit:48, eventAge:.7
+  eventLimit:48, eventAge:.7,
+  footsteps:{stride:68,maxMove:150,offsets:{grass:[5.04,9.36,10.08,10.62],waterSteps:[.3,.8,1.4,2],gravel:[.4,1,1.5,2.1],leaves:[1.44,7.2,8.64,10.26]}},
+  world:{packGap:3,creekReach:260,fade:.65,quietSeconds:10,barkGap:45,nearThreat:420,shipCycle:50,zombieOffsets:[3.55,4.05,4.55,5.45]},
+  surfaces:{Jungle:'grass',Harbor:'gravel',Tundra:'gravel','Relay Yard':'gravel'}
 };

@@ -87,6 +87,7 @@ function roleAttack(enemy,op,dt) {
   }
   enemy.intent=action;enemy.marker=target;enemy.windup=tell;
   enemy.attackAngle=Math.atan2(p.y-enemy.y,p.x-enemy.x);
+  enemyWarningSound(enemy,tell);
   const hz=roleRules.signalHz[action];
   tone(hz,hz/2,tell,.035,action==='blink' ? 'sawtooth' : action==='honk' ? 'square' : 'triangle');
 }

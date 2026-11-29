@@ -41,3 +41,7 @@ The Trainer, Hood, Mack, and Toast portraits use the character sheet supplied by
 ## Audio pass one
 
 The owner supplied twelve additional royalty-free recordings for weapon discharge, revolver handling, explosions, crate destruction and water. Original filenames, creator handles as supplied, SHA-256 hashes and playback treatment are recorded in [the audio provenance file](dist/audio/pass-one/README.md). Original MP3 bytes are preserved. Runtime excerpts and mixing are configured in `dist/data/audio.js`.
+
+## Audio pass two
+
+Twelve additional owner-supplied recordings provide dog and squirrel calls, zombie vocals, surface footsteps, creek water and Harbor ambience. [The pass-two provenance table](dist/audio/pass-two/README.md) records original filenames, supplied creator handles and hashes. Playback excerpts and gain adjustments use the original MP3 bytes.

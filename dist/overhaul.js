@@ -241,6 +241,9 @@ const DFOverhaul = {
       }
     }
     if (run.dog && living[0]) {
+      if(run.hero===2 && !run.companionSoundPlayed){
+        run.companionSoundPlayed=true;sampleSound('friendlyDog',run.dog);
+      }
       if (run.hero===2 && !run.radioMemory?.counts?.stray) reactOnRadio('stray');
       const dx = living[0].p.x - run.dog.x;
       const dy = living[0].p.y - run.dog.y;
