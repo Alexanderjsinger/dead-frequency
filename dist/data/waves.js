@@ -9,7 +9,7 @@
 // Keys must match enemyStats in game.js.
 const cost = {
 drifter:1, runner:1, cleaver:1.5, sprinter:1.5, spitter:2.5, shade:2.5, guard:3, brawler:3.5, heavy:4,
-swarm:.5, dog:1, office:4, bloater:3, screamer:2.5, volt:4, pumpkin:3.5, squirrel:5, inlaw:5, warden:9,
+pizza:2.5, car:9, influencer:3, mime:3, exterminator:6, swarm:.5, dog:1, office:4, bloater:3, screamer:2.5, volt:4, pumpkin:3.5, squirrel:5, inlaw:5, warden:9,
 guest:6 // any entry in `guests` (to be replaced in the content phase)
 };
 
@@ -103,7 +103,7 @@ boss:{type:'gatekeeper', chargeRecovery:.54, hpMult:1.7, arriveAt:.4, reward:'we
 
 // Act 2: Harbor. Slime, interruptible calls and the first Frenzied encounter.
 W({wave:6, act:2, budget:38, maxAlive:15, interval:.4, edges:3, mix:{drifter:3,runner:2,bloater:2}}),
-W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{drifter:2,bloater:2,heavy:2,spitter:1,cleaver:1}}),
+W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{pizza:1,drifter:2,bloater:2,heavy:2,spitter:1,cleaver:1}}),
 W({wave:8, act:2, budget:50, maxAlive:17, interval:.36, edges:3, mix:{runner:2,dog:2,screamer:1,drifter:3}}),
 W({wave:9, act:2, budget:58, maxAlive:18, interval:.34, edges:4, mix:{drifter:2,runner:2,bloater:1,heavy:1,spitter:1,pumpkin:3}, specials:1}),
 W({wave:10, act:2, budget:44, maxAlive:16, interval:.34, edges:4, mix:{bloater:2,spitter:2,drifter:3,pumpkin:1}, specials:1,
@@ -119,9 +119,9 @@ W({wave:15, act:3, budget:60, maxAlive:20, interval:.29, edges:4, mix:{cleaver:2
 eliteChance:.08, eliteTypes:['armored'], boss:{type:'ram', hpMult:2, arriveAt:.3, reward:'weapon'}}),
 
 // Act 4: Tundra. One new elite modifier per wave. Interior ambushes start.
-W({wave:16, act:4, budget:100, maxAlive:23, interval:.28, edges:4, mix:{runner:3, sprinter:2, heavy:2, drifter:2}, specials:2,
+W({wave:16, act:4, budget:100, maxAlive:23, interval:.28, edges:4, mix:{mime:1,runner:3, sprinter:2, heavy:2, drifter:2}, specials:2,
 eliteChance:.1, eliteTypes:['armored','hasted']}),
-W({wave:17, act:4, budget:110, maxAlive:24, interval:.27, edges:4, mix:{drifter:2, guard:2, spitter:2, inlaw:1, cleaver:1}, specials:2,
+W({wave:17, act:4, budget:110, maxAlive:24, interval:.27, edges:4, mix:{influencer:1,drifter:2, guard:2, spitter:2, inlaw:1, cleaver:1}, specials:2,
 eliteChance:.12, eliteTypes:['armored','hasted','regenerating']}),
 W({wave:18, act:4, budget:120, maxAlive:25, interval:.26, edges:4, mix:{drifter:3, brawler:2, heavy:1, squirrel:1, spitter:1}, specials:2,
 eliteChance:.14, eliteTypes:['hasted','regenerating','splitting']}),
@@ -134,11 +134,11 @@ boss:{type:'inlawBoss', partner:'raptor', hpMult:1.2, arriveAt:.3, reward:'tier'
 // Act 5: Relay Yard. Everything, more elites, more interior spawns. The Broadcast ends the cycle.
 W({wave:21, act:5, budget:145, maxAlive:27, interval:.24, edges:4, interior:.12, mix:{drifter:2, runner:2, sprinter:1, guard:1, heavy:1, brawler:1, cleaver:1, spitter:1}, specials:2,
 eliteChance:.18, eliteTypes:['armored','hasted','regenerating','splitting','volatile']}),
-W({wave:22, act:5, budget:160, maxAlive:28, interval:.23, edges:4, interior:.15, mix:{drifter:2, guard:2, heavy:1, brawler:1, cleaver:1, spitter:1, sprinter:1}, specials:2,
+W({wave:22, act:5, budget:160, maxAlive:28, interval:.23, edges:4, interior:.15, mix:{exterminator:1,drifter:2, guard:2, heavy:1, brawler:1, cleaver:1, spitter:1, sprinter:1}, specials:2,
 eliteChance:.2, eliteTypes:['armored','regenerating','volatile','shielded']}),
 W({wave:23, act:5, budget:175, maxAlive:29, interval:.22, edges:4, interior:.15, mix:{runner:2, sprinter:2, brawler:1, heavy:1, cleaver:1, drifter:2}, specials:3,
 guaranteed:['warden','warden','warden'], eliteChance:.22, eliteTypes:['hasted','splitting','volatile','shielded']}),
-W({wave:24, act:5, budget:190, maxAlive:30, interval:.21, edges:4, interior:.18, mix:{drifter:2, runner:2, guard:1, heavy:1, brawler:1, volt:1, spitter:1, sprinter:1}, specials:3,
+W({wave:24, act:5, budget:190, maxAlive:30, interval:.21, edges:4, interior:.18, mix:{pizza:1,drifter:2, runner:2, guard:1, heavy:1, brawler:1, volt:1, spitter:1, sprinter:1}, specials:3,
 eliteChance:.25, eliteTypes:['armored','hasted','regenerating','splitting','volatile','shielded']}),
 W({wave:25, act:5, budget:150, maxAlive:26, interval:.24, edges:4, interior:.15, mix:{drifter:2, runner:2, guard:1, brawler:1, spitter:1, cleaver:1}, specials:2,
 eliteChance:.2, eliteTypes:['armored','hasted','volatile','shielded'],
@@ -153,17 +153,17 @@ boss:{type:'broadcast', hpMult:1.65, arriveAt:.25, reward:'loop', phases:[
 const openings = {
   2: [[{type:'swarm', pack:true}], ['dog']],
   3: [['heavy'], ['runner']],
-  4: [['spitter'], ['spitter']],
+  4: [['spitter'], ['pizza']],
   5: [['office']],
   6: [['bloater','drifter','drifter']],
   7: [['cleaver']],
   8: [['screamer','drifter','drifter']],
   9: [['pumpkin'], [{type:'drifter',frenzied:true}]],
-  10: [['brawler','drifter','drifter']],
+  10: [['car']],
   11: [['warden']],
-  12: [['screamer','drifter','drifter']],
-  13: [['runner']],
-  14: [['guard'], ['guard']],
+  12: [['influencer','drifter','drifter']],
+  13: [['mime']],
+  14: [['guard'], ['exterminator']],
   16: [['sprinter']],
   17: [['inlaw']],
   18: [['squirrel']],
@@ -210,7 +210,7 @@ raptor:{r:34,hp:730,speed:96,damage:38,color:'#9b6a44',
 broadcast:{r:40, hp:1400, speed:78, damage:40, color:'#3a6a8a'}
 };
 
-const endlessWaves = waves.map(base => ({...base, mix:{...base.mix, shade:1}}));
+const endlessWaves = waves.map(base => ({...base, mix:{...base.mix, shade:1,car:1}}));
 const api = {openings, cost, intros, elites, routes, scaling, economy, cycles, distortions, acts, waves, newEnemies,
 total: waves.length,
 // n is the absolute wave (1, 2, ... forever). cycle(n) is 1 for waves 1-25, 2 for 26-50, and so on.

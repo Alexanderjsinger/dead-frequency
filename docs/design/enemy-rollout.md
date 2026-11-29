@@ -23,7 +23,7 @@ The director spends the existing wave budget on each opening group. Each group c
 | Relay Yard, W21–25 | W21 Volatile Drifter. W22 Shielded Drifter. W23 Warden-heavy fight. W24 mixed fight. W25 The Broadcast summons Drifters in its middle phase. |
 | Endless, W26 onward | W26 Dracula shows its blink alone, then joins the regular pool. Later cycles keep the boss rotation and The Broadcast summons Dracula again. |
 
-Pizza Delivery, Clown Car, Influencer, Mime and Exterminator have reserved encounters at W4, W10, W12, W13 and W14 respectively. The existing cast plays those encounters in this preview.
+Pizza Delivery, Clown Car, Influencer, Mime and Exterminator have reserved encounters at W4, W10, W12, W13 and W14 respectively. Step 6 fills those encounters as recorded below.
 
 ## Step 5 field interactions
 
@@ -32,3 +32,17 @@ Fuel drums burst on gunfire, explosions or contact with a Molotov fire patch. Th
 A Warden loses protection as each plate comes off. Its helmet absorbs the next hits before its head is exposed. The Strong Zombie loses contact damage with each broken arm and loses its shoulder charge with the second. Riot shields still break under blasts, and the Pumpkin Head still releases one rolling head. Crates and sandbags block movement and fire until broken. A tank can push through either, and keyboard auto-aim can shoot through breakable cover when it screens a target.
 
 Use the field practice link in DEBUG.md to compare the fuel blast and water splash with the same target.
+
+## Step 6 encounter review
+
+| Wave | First sight | Tell, counter and reward |
+| --- | --- | --- |
+| 4 | Pizza Delivery after the Spitter lesson | Raised box, 0.6 s. Shoot the returning box for a healing slice. |
+| 10 | Clown Car before Cheeseburger | Horn and skid lane, 0.8 s. Sidestep the ram and shoot the stopped car during its 1 s unload. Collect the noses for coins. |
+| 12 | Influencer with two familiar Drifters | Ring light flares for 0.8 s. Shoot the phone to interrupt the stream and stun her. Collect the phone for coins. |
+| 13 | Mime alone | A 0.6 s shimmer precedes the bullet wall. Face the Mime to freeze it and walk around the wall. Its close slap has a separate 0.45 s tell. |
+| 14 | Exterminator alone after the guard lesson | Pilot light flickers for 0.7 s. Flank during the spray, hit the tank and move clear of the delayed blast. |
+
+Section 9.3 coverage for each row includes timed warning and recovery tests, the first group and its counter, a named lethal action (including an Influencer assist), and a Field Notes entry. Boss criteria do not apply to these five. Each room was cleared separately using the starting pistol and knife. Chrome rendered each tell at 1280 × 800 and 390 × 844. Compare the [phone silhouettes](qa/step-6-phone.png) or play the five scheduled rooms from role-review.html. The silhouettes are placeholders. First-time players naming each role after one encounter is still a human acceptance check.
+
+Enemy definitions and gameplay tuning are in dist/data/enemies.js under newEncounters. The focused test is test/five-encounters.test.mjs and wave order is covered by test/encounter-tiers.test.mjs.

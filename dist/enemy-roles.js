@@ -153,7 +153,7 @@ function startRolePractice(id){
     addEnemy(type,point.x,point.y);
   }
   for(let i=0;i<total;i++) spawn(id,i);
-  if(['brawler','bloater'].includes(id)) for(let i=0;i<roleRules.labFodder;i++) spawn('drifter',total+i);
+  if(['brawler','bloater','influencer'].includes(id)) for(let i=0;i<roleRules.labFodder;i++) spawn('drifter',total+i);
   run.callStock=roleRules.callCount;
 }
 

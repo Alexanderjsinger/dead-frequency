@@ -252,7 +252,7 @@ function deathClue(killer = 'arena hazard') {
     'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
     'barrel blast':'Step away from red barrels before firing.',
     'pit damage':'Stay outside the lit rim of the pit.'
-  }[killer] || Object.values(enemyRoles).find(role=>label.startsWith(role.name))?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
+  }[killer] || Object.values(enemyRoles).filter(role=>label.startsWith(role.name)).sort((a,b)=>b.name.length-a.name.length)[0]?.tip || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
 }
 
@@ -742,11 +742,14 @@ function openFieldNotes() {
       const icon = document.createElement('canvas');
       icon.width = icon.height = 52;
       icon.setAttribute('aria-hidden','true');
-      if (DFArt.draw(icon.getContext('2d'),sprite,26,51,{scale:.53})) row.append(icon);
+      const surface=icon.getContext('2d');
+      if(newEncounters[type]){
+        surface.translate(26,31);drawEncounterBody({type,r:15,angle:0},surface);row.append(icon);
+      }else if (DFArt.draw(surface,sprite,26,51,{scale:.53})) row.append(icon);
       const label = document.createElement('strong');
       const copy = document.createElement('small');
       label.textContent = enemyNames[type];
-      copy.textContent = enemyRoles[type]?.tip || DFWaves.intros[type];
+      copy.textContent = newEncounters[type] ? newEncounters[type].tip+' '+newEncounters[type].line : enemyRoles[type]?.tip || DFWaves.intros[type];
       row.append(label,copy);
       return row;
     }));

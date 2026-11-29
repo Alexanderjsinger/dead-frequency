@@ -5,11 +5,11 @@
 </style><main><h1>Role practice</h1><p>Pick a threat. Move with <kbd>WASD</kbd>, fire with <kbd>Space</kbd>, and strike with <kbd>V</kbd>. Browser Back returns here.</p>
 <ul id="roster"></ul><a href="/?debug&fresh">Play a fresh Jungle run</a></main>
 <script src="data/enemies.js"></script><script>
-for(const [id,spec] of Object.entries(enemyRoles)){
+for(const [id,spec] of Object.entries({...newEncounters,...enemyRoles})){
   const li=document.createElement('li'), link=document.createElement('a'), title=document.createElement('strong'), role=document.createElement('small');
-  link.href='/?autostart&debug&fresh&seed=48291&role='+id;
-  title.textContent=spec.name;role.textContent=spec.role;
-  if(['dog','office','screamer'].includes(id)) role.textContent+=' · placeholder silhouette';
+  link.href='/?autostart&debug&fresh&seed=48291&role='+id+(spec.wave?'&wave='+spec.wave:'');
+  title.textContent=(spec.wave?'W'+spec.wave+' · ':'')+spec.name;role.textContent=spec.role;
+  if(newEncounters[id] || ['dog','office','screamer'].includes(id)) role.textContent+=' · placeholder silhouette';
   link.append(title,role);li.append(link);document.querySelector('#roster').append(li);
 }
 </script></html>

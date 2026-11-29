@@ -4,10 +4,10 @@ import vm from 'node:vm';
 import {createRun} from '../sim/headless.mjs';
 
 const examples = new Map([
-  [3,[['heavy'],['runner']]], [4,[['spitter'],['spitter']]], [5,[['office']]],
+  [3,[['heavy'],['runner']]], [4,[['spitter'],['pizza']]], [5,[['office']]],
   [6,[['bloater','drifter','drifter']]], [7,[['cleaver']]], [8,[['screamer','drifter','drifter']]],
-  [9,[['pumpkin'],['drifter']]], [10,[['brawler','drifter','drifter']]], [11,[['warden']]],
-  [12,[['screamer','drifter','drifter']]], [13,[['runner']]], [14,[['guard'],['guard']]],
+  [9,[['pumpkin'],['drifter']]], [10,[['car']]], [11,[['warden']]],
+  [12,[['influencer','drifter','drifter']]], [13,[['mime']]], [14,[['guard'],['exterminator']]],
   [16,[['sprinter']]], [17,[['inlaw']]], [18,[['squirrel']]], [19,[['volt']]],
   [21,[['drifter']]], [22,[['drifter']]], [26,[['shade']]]
 ]);
@@ -55,8 +55,8 @@ test('only the W4 Wild route adds a Warden and two runners after both shooter le
     sim.run.pendingRoute=game.DFOverhaul.routeFor(kind);
     if (kind==='wild') sim.run.pendingRoute.clearReward='Scout rifle';
     sim.nextWave();
-    for(let i=0;i<2;i++){
-      assert.deepEqual(types(sim),['spitter']);
+    for(const shooter of ['spitter','pizza']){
+      assert.deepEqual(types(sim),[shooter]);
       clearGroup(sim);
     }
     assert.deepEqual(types(sim),kind==='wild' ? ['warden','runner','runner'] : []);
