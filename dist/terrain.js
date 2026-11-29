@@ -292,7 +292,7 @@ function paintDistrict(random) {
   ctx.strokeStyle = '#101418c9';
   ctx.lineWidth = 13;
   ctx.strokeRect(8,8,W-16,H-16);
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
 }
 
 function drawArenaAir() {
@@ -310,7 +310,7 @@ function drawArenaAir() {
       line(x,y,x-12,y+2,'#e7f6ff45',1.4);
     }
   } else if (theme===3 || theme===4) {
-    const sign = theme===3 ? {x:744,y:327,color:'#8fdfce39'} : {x:560,y:103,color:'#ff8ab56e'};
+    const sign = theme===3 ? {x:744,y:327,color:'#8fdfce39'} : {x:560,y:103,color:'#a696ce6e'};
     glow(sign.x,sign.y,146+Math.sin(animation*2)*16,sign.color);
   } else if (arena.kind==='docks') {
     for (let i=0;i<7;i++) {
@@ -381,7 +381,7 @@ function paintHospital(random) {
   ctx.strokeStyle = '#1b2a2b';
   ctx.lineWidth = 12;
   ctx.strokeRect(8,8,W-16,H-16);
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
 }
 
 function drawFieldExit({x,y,remaining=portalSeconds}) {

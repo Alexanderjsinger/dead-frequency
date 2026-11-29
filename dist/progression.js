@@ -174,8 +174,7 @@ function applyBroadcast(id) {
   const style = DFStyles.find(row => row.id === id) || DFStyles[0];
   document.documentElement.dataset.broadcast = style.id;
   document.documentElement.style.setProperty('--signal', style.signal);
-  const arena = document.getElementById('arena');
-  if (arena) arena.style.filter = style.filter;
+  if (typeof buildYard==='function') buildYard();
 }
 
 function paintBroadcast() {

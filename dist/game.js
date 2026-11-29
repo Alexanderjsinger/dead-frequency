@@ -96,7 +96,7 @@ const enemyNames = {
 };
 const guestLooks = {
   saint:{face:'#c8d0d4',hair:'#2c3844',coat:'#3e5160'},
-  wake:{face:'#e7c2b4',hair:'#3a2428',coat:'#8a3038'},
+  wake:{face:'#e7c2b4',hair:'#3a2428',coat:enemySignals.wakeCoat},
   mile:{face:'#d5cdc4',hair:'#241c1a',coat:'#2a3138'},
   carol:{face:'#e4d2ea',hair:'#3a2450',coat:'#6a4578'}
 };
@@ -140,7 +140,7 @@ const weapons = {
   ...DFCharacters.guns,
   'Service pistol': {extraMag:0, delay:1, damage:1, range:620, color:'#ffe0a0', style:'slug', trait:{reload:.6}, price:40},
   'Arc carbine': {extraMag:12, delay:1, damage:1, range:620, color:'#afe7ff', style:'arc', burst:true, trait:{chain:1, chainDamage:.5}, price:80},
-  'Rivet SMG': {extraMag:18, delay:.56, damage:.49, range:425, color:'#aef4df', style:'spray', spread:[0], accuracy:.13, trait:{shred:.04, shredCap:1.4}, price:34},
+  'Rivet SMG': {extraMag:18, delay:.56, damage:.49, range:425, color:enemySignals.playerShot, style:'spray', spread:[0], accuracy:.13, trait:{shred:.04, shredCap:1.4}, price:34},
   'Breach shotgun': {extraMag:-6, delay:2.8, damage:.64, range:300, color:'#ffc688', style:'pellet', spread:[-.24,-.16,-.08,0,.08,.16,.24], trait:{knockback:60, stagger:.25, staggerAt:3}, price:42},
   'Bazooka': {extraMag:-11,delay:8.5,damage:1,range:665,color:'#ffaf77', style:'shell', impact:{radius:143,damage:173,color:'#ffaf77'},speed:500},
   'Grenade launcher': {extraMag:-9,delay:5.2,damage:1,range:490,color:'#ffe0a1', style:'shell', throw:'launcher'},
@@ -1216,7 +1216,7 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
   if (!continuous) {
     op.invuln = Math.max(op.invuln || 0,.68);
     if (op.slot === 0) run.invuln = op.invuln;
-    burst(p.x,p.y,'#e26b53',12);
+    burst(p.x,p.y,enemySignals.blood,12);
     tone(73,35,.2,.13,'square');
   }
   if (p.hp > 0) return;
@@ -1306,7 +1306,7 @@ function shoot(op, target) {
         if (distance(p, enemy) < 52) {
           hurtEnemy(enemy,13);
           enemy.hit = .12;
-          burst(enemy.x, enemy.y, '#9f4939', 4);
+          burst(enemy.x, enemy.y, enemySignals.blood, 4);
         }
       }
       tone(100, 59, .09, .07, 'square');
@@ -1930,7 +1930,7 @@ function drawFieldGround() {
     ctx.strokeStyle = '#3a2a22';
     ctx.stroke();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#c45a3a';
+    ctx.strokeStyle = '#a9884b';
     ctx.beginPath();
     ctx.arc(0, 0, pit.r - 6, 0, TAU);
     ctx.stroke();
@@ -2168,7 +2168,7 @@ function step(dt) {
     const struck = livingOps().find(op => distance(op.p, shot) < op.p.r + 7);
     if (struck) {
       damagePlayer(shot.damage,struck,shot.source,shot);
-      burst(shot.x,shot.y,shot.boss ? '#9cdcff' : '#acde61',8);
+      burst(shot.x,shot.y,shot.boss ? enemySignals.hostileHeavy : enemySignals.hostileShot,8);
       return false;
     }
     return true;
@@ -2246,7 +2246,7 @@ function step(dt) {
           bullet.dx=speed*Math.cos(heading);bullet.dy=speed*Math.sin(heading);
           bullet.life=Math.max(.65,bullet.life);
         } else bullet.life = 0;
-        if (!blocked) burst(hit.x,hit.y,'#ad523f',4);
+        if (!blocked) burst(hit.x,hit.y,enemySignals.blood,4);
       }
       if (bullet.impact && bullet.life<=0) projectileBlast(bullet,bullet.impact,bullet.trigger);
     }
@@ -2798,6 +2798,13 @@ function dot(x,y,r,color) {
 const scenery = document.createElement('canvas');
 scenery.width = W;
 scenery.height = H;
+// Apply the broadcast grade once to the backdrop. Combat signals retain their palette.
+function cacheScenery() {
+  const surface = scenery.getContext('2d');
+  const style = DFStyles.find(style=>style.id===document.documentElement.dataset.broadcast) || DFStyles[0];
+  surface.filter = style.filter;
+  surface.drawImage(canvas,0,0);
+}
 // Paint static details once. A fixed seed keeps the yard consistent across runs.
 function buildYard() {
   let seed = (run?.seed ?? 382979)+(run?.wave ?? 0)*19727+(run?.sector ?? 1)*8419;
@@ -2807,7 +2814,7 @@ function buildYard() {
   };
   if (run?.visit) {
     paintVisitRoom(random);
-    scenery.getContext('2d').drawImage(canvas,0,0);
+    cacheScenery();
     return;
   }
   if (arena !== arenas[0]) {
@@ -2843,8 +2850,8 @@ function buildYard() {
     ctx.translate(x,y);
     ctx.rotate(random()*.4-.2);
     ctx.scale(1,.34);
-    glow(0,0,width,random() < .3 ? '#3a101488' : '#080c10cc');
-    if (random() < .4) glow(-width*.1,-width*.08,width*.5,'#6a2a2230');
+    dot(0,0,width,random() < .3 ? '#3a101488' : '#080c1088');
+    if (random() < .4) dot(-width*.1,-width*.08,width*.5,'#6a2a2230');
     ctx.restore();
   }
   for (let i = 0; i < 40; i++) {
@@ -2918,7 +2925,7 @@ function buildYard() {
     dot(lamp.x,lamp.y,8,'#141914');
     dot(lamp.x,lamp.y,3,'#ffe5a9');
   }
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
 }
 function buildThemedArena(random) {
   const theme = arenas.indexOf(arena);
@@ -3083,7 +3090,7 @@ function buildThemedArena(random) {
   ctx.strokeStyle = '#121a1ed0';
   ctx.lineWidth = 12;
   ctx.strokeRect(8,8,W-16,H-16);
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
 }
 buildYard();
 DFArt.ready?.then(loaded => {
@@ -3124,17 +3131,17 @@ function drawAttackWarning(enemy) {
   if (radialBoss) {
     for (let i=0;i<14;i++) {
       const a=enemy.attackAngle+i*TAU/14;
-      line(x+Math.cos(a)*35,y+Math.sin(a)*35,x+Math.cos(a)*128,y+Math.sin(a)*128,'#c994ba94',1.6);
+      line(x+Math.cos(a)*35,y+Math.sin(a)*35,x+Math.cos(a)*128,y+Math.sin(a)*128,enemySignals.attack+'94',1.6);
     }
   }
   if (type === 'inlaw' || radialBoss || type === 'carol') {
-    ctx.strokeStyle = '#ff9dc8';
+    ctx.strokeStyle = enemySignals.attack;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x,y,35+(1-windup/.78)*62,0,TAU);
     ctx.stroke();
   }
-  const color = shock ? '#a3ddff' : type === 'spitter' ? '#c0ee80' : '#ff9d6e';
+  const color = enemySignals.attack;
   const length = enemy.lunge ? enemy.lunge.speed*enemy.lunge.seconds+r : (shock ? 355 : type === 'spitter' ? 320 : boss ? 205 : 111);
   if (type === 'gatekeeper' && !shock) {
     const ax = Math.cos(angle), ay = Math.sin(angle);
@@ -3244,10 +3251,18 @@ function drawEnemy(enemy) {
   const {x,y,r,angle,type,hit,phase,female} = enemy;
   const guest = guestLooks[type];
   const boss = bosses.includes(type);
-  if (specials.includes(type)) glow(x,y,r*2.5,type === 'volt' ? '#ffdc634c' : '#ff94b350');
+  if (enemy.windup > 0 || enemy.charge > 0) glow(x,y,r*2.4,enemySignals.attack+'80');
+  else if (specials.includes(type)) glow(x,y,r*2.5,enemySignals.variant+'38');
   if (boss) glow(x,y,90,enemy.recovery > 0 ? '#ffd59480' : '#9475fa64');
   if (enemy.elite && DFWaves.elites[enemy.elite]) {
-    glow(x,y,r*2.4,DFWaves.elites[enemy.elite].color+'99');
+    ctx.save();
+    ctx.strokeStyle = enemySignals.variant;
+    ctx.lineWidth = enemySignals.outlineWidth;
+    ctx.setLineDash(enemySignals.outlineDash);
+    ctx.beginPath();
+    ctx.ellipse(x,y-r*.3,r*1.6,r*1.9,0,0,TAU);
+    ctx.stroke();
+    ctx.restore();
     if (distance(enemy,run.p) <= (trained('scouting-report')?520:260)) {
       ctx.save();ctx.fillStyle='#ffe394';ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillText('◆',x,y-r*2-9);ctx.restore();
     }
@@ -3277,6 +3292,22 @@ function drawEnemy(enemy) {
   const bush = canDraw && type === 'gatekeeper' &&
     drawEnemySprite('boss.gatekeeper.bush',0,128,r*3.5/128,false,ground,hit);
   if (!painted && !bush) drawEnemyBody(enemy,guest,boss);
+  // Two fast families share a Drifter base. A trailing scarf and swept quills
+  // distinguish them even when the movement cue is paused or reduced.
+  if (type === 'runner' || type === 'sprinter') {
+    ctx.save();
+    ctx.scale(Math.cos(angle)<0 ? -1 : 1,1);
+    ctx.fillStyle = type==='runner' ? '#ceb572' : '#adc0af';
+    ctx.beginPath();
+    if (type==='runner') {
+      ctx.moveTo(-r*.3,-r); ctx.lineTo(-r*1.5,-r*1.5);
+      ctx.lineTo(-r*1.1,-r*.6); ctx.lineTo(0,-r*.7);
+    } else {
+      ctx.moveTo(0,-r*.7); ctx.lineTo(-r*1.6,-r*1.8);
+      ctx.lineTo(-r*.7,-r*.5); ctx.lineTo(-r*1.65,-r*.8); ctx.lineTo(-r*.6,r*.1);
+    }
+    ctx.closePath();ctx.fill();ctx.restore();
+  }
   if (painted && type==='guard' && !enemy.stun) {
     ctx.strokeStyle = '#a4deef';
     ctx.lineWidth = 2;
@@ -3285,7 +3316,7 @@ function drawEnemy(enemy) {
     ctx.stroke();
   }
   if (enemy.flayed) {
-    ctx.fillStyle = '#9a241ccc';
+    ctx.fillStyle = enemySignals.blood+'cc';
     ctx.fillRect(-r*.5, -r*.02, r, r*.5);
     ctx.strokeStyle = '#f3d5c8';
     ctx.lineWidth = 1.4;
@@ -3303,7 +3334,7 @@ function drawEnemy(enemy) {
     ctx.fill();
     ctx.stroke();
     if (enemy.bleed > 0) {
-      ctx.fillStyle = '#c4282e';
+      ctx.fillStyle = enemySignals.blood;
       ctx.fillRect(hole.x - 1, hole.y + r * .08, 2, r * .35);
     }
   }
@@ -3389,7 +3420,7 @@ function drawEnemyBody(enemy, guest, boss) {
       line(-r*.2,-r*.62,r*.2,-r*.62,'#243038',2);
     }
     if (type === 'wake') {
-      ctx.fillStyle = '#ffb0a866';
+      ctx.fillStyle = enemySignals.wakeTrim;
       ctx.beginPath();
       ctx.moveTo(0,-r*.2);
       ctx.lineTo(r*.9,r*.55);
@@ -3607,31 +3638,31 @@ function drawShot(b) {
     ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.dy,b.dx)+animation*8);ctx.scale((b.radius||8)/20,(b.radius||8)/20);
     ctx.translate(-32,-16);drawSignatureIcon(ctx,'bone');ctx.restore();return;
   }
-  if (style==='fastball') {dot(b.x,b.y,5,'#fff0d2');line(b.x-2,b.y-3,b.x+2,b.y+3,'#9c423e',1.5);return;}
-  if (style==='sling') {glow(b.x,b.y,9,b.color);dot(b.x,b.y,3,'#c7f7ff');return;}
+  if (style==='fastball') {dot(b.x,b.y,5,'#fff0d2');line(b.x-2,b.y-3,b.x+2,b.y+3,'#806f37',1.5);return;}
+  if (style==='sling') {glow(b.x,b.y,9,enemySignals.playerShot);dot(b.x,b.y,3,enemySignals.playerCore);return;}
   if (style === 'shell') {
-    glow(b.x, b.y, 14, b.color);
+    glow(b.x, b.y, 14, enemySignals.playerShot);
     dot(b.x, b.y, 4.5, '#fff3d4');
     return;
   }
   if (style === 'pellet') {
-    line(b.x, b.y, b.x - b.dx * .008, b.y - b.dy * .008, b.color, 4);
+    line(b.x, b.y, b.x - b.dx * .008, b.y - b.dy * .008, enemySignals.playerShot, 4);
     return;
   }
   if (style === 'lance') {
-    line(b.x, b.y, b.x - b.dx * .05, b.y - b.dy * .05, '#f3ffd4', 1.5);
+    line(b.x, b.y, b.x - b.dx * .05, b.y - b.dy * .05, enemySignals.playerCore, 1.5);
     return;
   }
   if (style === 'spray') {
-    dot(b.x, b.y, 2.1, b.color);
+    dot(b.x, b.y, 2.1, enemySignals.playerShot);
     return;
   }
   if (style === 'arc') {
-    glow(b.x, b.y, 9, '#9ad8ff77');
-    line(b.x, b.y, b.x - b.dx * .02, b.y - b.dy * .02, '#e7f7ff', 2);
+    glow(b.x, b.y, 9, enemySignals.playerShot+'77');
+    line(b.x, b.y, b.x - b.dx * .02, b.y - b.dy * .02, enemySignals.playerCore, 2);
     return;
   }
-  line(b.x, b.y, b.x - b.dx * .016, b.y - b.dy * .016, b.color, 3);
+  line(b.x, b.y, b.x - b.dx * .016, b.y - b.dy * .016, enemySignals.playerShot, 3);
 }
 
 function drawEnemyHealth(enemy, cam, boss = false) {
@@ -3738,8 +3769,8 @@ function draw() {
     }
     run.enemies.forEach(drawEnemy);
     for (const arc of run.arcs||[]) {
-      line(arc.x,arc.y,(arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,'#9de7ff',2);
-      line((arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,arc.toX,arc.toY,'#c1faff',2);
+      line(arc.x,arc.y,(arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,enemySignals.playerShot,2);
+      line((arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,arc.toX,arc.toY,enemySignals.playerCore,2);
     }
     if (run.dog) drawCompanion(run.dog,run.hero===2);
     for (const b of run.bullets) drawShot(b);
@@ -3905,7 +3936,7 @@ function draw() {
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
       const tailY = shot.y-shot.dy*.048;
-      const color = shot.electric ? '#fff2a5' : shot.radial ? '#ffbfe4' : shot.boss ? '#b8e4ff' : '#dbf899';
+      const color = shot.boss || shot.radial ? enemySignals.hostileHeavy : enemySignals.hostileShot;
       line(shot.x,shot.y,tailX,tailY,'#111922',8);
       line(shot.x,shot.y,tailX,tailY,color,4);
       dot(shot.x,shot.y,8,'#111922');

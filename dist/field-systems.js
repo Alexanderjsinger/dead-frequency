@@ -273,7 +273,7 @@ function updateThrowables(dt) {
     }
     projectileBlast(shot,spec,shot.trigger);
     if (spec.zone) {
-      run.zones.push({x:shot.x,y:shot.y,r:spec.radius,color:spec.color,
+      run.zones.push({x:shot.x,y:shot.y,r:spec.radius,color:spec.zone==='fire' ? enemySignals.fire : enemySignals.gas,
         kind:spec.zone,time:spec.zone==='fire'?4.8:5.8,phase:roll()*TAU,trigger:shot.trigger});
     }
     return false;
@@ -300,7 +300,7 @@ function drawThrowables() {
     const x = shot.fromX+(shot.x-shot.fromX)*f;
     const y = shot.fromY+(shot.y-shot.fromY)*f;
     dot(x,y,5,'#0c131299');
-    ctx.fillStyle = throwables[shot.kind].color;
+    ctx.fillStyle = enemySignals.playerShot;
     ctx.font = 'bold 19px monospace';
     const top = y-Math.sin(f*Math.PI)*38;
     if (shot.kind === 'cat') {
