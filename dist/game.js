@@ -255,8 +255,11 @@ async function unlockSound() {
     mixer ??= new DFAudioMixer(audio,DFAudio,samples);
     mixer.setEnabled(sound);
     if (audio.state !== 'running') await audio.resume();
+    const threats=Promise.allSettled(['hound','zombie','houndPresence','zombiePresence'].map(name=>mixer.load(name)));
     if (sound && audio.state === 'running') void loadGunSamples();
     syncMenuMusic();
+    await threats;
+    if(sound && !document.hidden)stepEnemyAwareness(true);
   } catch {}
 }
 
@@ -512,7 +515,7 @@ function startPendingFight() {
 }
 
 function prepareWaveRoom() {
-  run.audioFieldReady=false;run.pendingAudioArrivals=[];
+  run.audioFieldReady=false;run.pendingAudioArrivals=[];run.nextCreatureCall=0;
   arena = run.region.arena;
   obstacles = buildWaveCover();
   run.glide = {x:0,y:0};
@@ -2121,6 +2124,7 @@ function step(dt) {
   }
   stepCreep(dt);
   if(mode!=='play') return;
+  stepEnemyAwareness();
   for (const blast of run.fuses || []) {
     if(blast.rolling) move(blast,Math.cos(blast.angle)*roleRules.pumpkinRoll*dt,Math.sin(blast.angle)*roleRules.pumpkinRoll*dt);
     blast.fuse -= dt;

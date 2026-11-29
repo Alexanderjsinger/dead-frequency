@@ -25,7 +25,7 @@ test('footsteps require actual movement and skip blocked movement, rolls and tel
     const from={x:run.p.x,y:run.p.y};
     run.p.x+=200;footstepSound(run.squad[0],from);
     run.squad[0].roll=1;run.p.x-=80;footstepSound(run.squad[0],{x:run.p.x+80,y:run.p.y});`);
-  assert.equal(game.heard.length,0);
+  assert.equal(game.heard.filter(event=>['grass','waterSteps','leaves','gravel'].includes(event.name)).length,0);
 });
 
 test('steps follow creek water, canopy leaves, dry Harbor ground and safe-room floors',()=>{
@@ -104,4 +104,30 @@ test('room-entry cleanup runs before the squirrel pack arrival is played',()=>{
   read("run.enemies=[];DFSim.nextWave()");
   assert.equal(game.heard.filter(e=>e.name==='squirrel').length,1);
   assert(read('run.audioFieldReady && run.pendingAudioArrivals.length===0'));
+});
+
+test('approaching enemies call before attack range without movement or firing',()=>{
+  for(const [family,sound] of [['drifter','zombiePresence'],['dog','houndPresence']]){
+    const {game,read}=room();game.family=family;
+    read(`obstacles=[];run.enemies=[];run.budget=100;run.openingActive=false;
+      addEnemy(family,run.p.x+350,run.p.y);run.enemies[0].speed=0;
+      DFSim.setIntent(0,{});step(1/60);`);
+    assert.equal(game.heard[0]?.name,sound);
+    assert(read('run.enemies[0].windup===0 && run.fightStats.shots===0'));
+    read('heard.length=0;for(let n=0;n<90;n++)step(1/60)');
+    assert.equal(game.heard.length,0);
+  }
+});
+
+test('awareness respects range and population limits and keeps the Mime silent',()=>{
+  const {game,read}=room();
+  read(`obstacles=[];run.enemies=[];
+    addEnemy('drifter',run.p.x+DFAudio.presence.range+50,run.p.y);
+    addEnemy('mime',run.p.x+80,run.p.y);stepEnemyAwareness();`);
+  assert.equal(game.heard.length,0);
+  read(`run.enemies=[];for(let n=0;n<6;n++)addEnemy('drifter',run.p.x+120+n*10,run.p.y);
+    for(let n=0;n<60;n++){run.elapsed+=1/60;stepEnemyAwareness();}`);
+  assert.equal(game.heard.length,1);
+  read("run.elapsed+=DFAudio.presence.interval;stepEnemyAwareness()");
+  assert.equal(game.heard.length,2);
 });

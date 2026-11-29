@@ -42,3 +42,11 @@ Enemy and footstep events use the existing once-only linked sound stream. Each c
 Final loudness and environmental loop seams need the owner's listening review.
 
 The pass-two candidate passed 118 automated tests and all three difficulty curves. Chrome verified both 1280 × 800 and 390 × 844, including late buffer loading, audible pack arrival after room cleanup, pausing, mute during an ambience fade, and stationary silence. Two actual linked clients checked deduplication, new warning events and independent mute. The scripted starter-pistol Jungle run cleared Burning Bush. The 20-seed average-policy simulation reached median W7.
+
+## Awareness and mix refinement
+
+Approaching Hounds and zombies now call automatically within 460 world pixels, before melee range or player fire. Calls are spaced globally by 1.8 seconds and individually by 7 seconds. The actual attack warning keeps its original wind-up timing. The Mime retains its silence. Critical enemy samples load first, and unlocking sound announces a nearby living threat after those buffers are ready.
+
+Weapon-fire gain is reduced from 0.8 to 0.36, approximately 7 dB. Reload and cocking sounds use the world bus to retain their readability, and casing gain is lower. The first distant Jungle bark can occur after eight seconds, with a quiet interval, while later calls retain the longer spacing.
+
+Chrome verified a stationary first-time player hears a loaded approach call roughly 2.1–2.3 seconds after Play Solo at both widths, without firing or movement. It also verified an autostart Hound announces after the first audio-unlock gesture without further interaction.

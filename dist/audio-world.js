@@ -21,6 +21,29 @@ function footstepSound(op,from){
   sampleSound(surface,op.p,{offset:offsets[count%offsets.length]});
 }
 
+function stepEnemyAwareness(force=false){
+  if(!run || mode!=='play' || run.visit || run.exit)return;
+  const rules=DFAudio.presence;
+  if(!force && run.elapsed<(run.nextCreatureCall||0))return;
+  const listeners=livingOps();
+  const candidates=run.enemies.filter(enemy=>enemy.hp>0 && rules.families[enemy.type] &&
+    (force || run.elapsed>=(enemy.audioPresenceAt||0)));
+  let closest=null,nearest=rules.range;
+  for(const enemy of candidates){
+    const gap=Math.min(...listeners.map(op=>distance(op.p,enemy)));
+    if(gap<nearest){closest=enemy;nearest=gap;}
+  }
+  if(!closest)return;
+  const offsets=DFAudio.world.zombieOffsets;
+  const index=closest.audioPresenceCalls||0;
+  closest.audioPresenceCalls=index+1;
+  closest.audioPresenceAt=run.elapsed+rules.perEnemy;
+  run.nextCreatureCall=run.elapsed+rules.interval;
+  sampleSound(rules.families[closest.type],closest,{
+    offset:closest.type==='dog' ? 0:offsets[index%offsets.length],rate:rules.rate
+  });
+}
+
 function enemyWarningSound(enemy,tell){
   if(enemy.type==='dog'){
     sampleSound('hound',enemy,{warning:tell});
@@ -50,7 +73,8 @@ function updateWorldAudio(){
   if(!mixer)return;
   const now=audio.currentTime;
   if(worldAudioRun!==run){
-    worldAudioRun=run;quietSince=now;lastDistantBark=now;
+    worldAudioRun=run;quietSince=now;
+    lastDistantBark=now-DFAudio.world.barkGap+DFAudio.world.firstBarkDelay;
   }
   const listener=audioListener();
   const desired=new Map();
