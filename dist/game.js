@@ -318,6 +318,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('routeScreen').hidden = !choosingRoute;
   $('gameShell').inert = choosingRoute;
   paintRadio();
+  paintKillerFile(next);
   if (choosingRoute) {
     if (run?.pendingFight && run.route?.visit==='treasure' && DFNet.role!=='guest') mountCacheRoute();
     return;
@@ -3443,20 +3444,17 @@ function drawEnemy(enemy) {
   if(openPatty)ctx.restore();
   const bush = canDraw && type === 'gatekeeper' &&
     drawEnemySprite('boss.gatekeeper.bush',0,128,r*3.5/128,false,ground,hit);
-  if(newEncounters[type])drawEncounterBody(enemy);
+  if(huntContacts[type])paintContact(ctx,type,0,r*.88,r*3.1);
+  else if(newEncounters[type])drawEncounterBody(enemy);
   else if(type==='gatekeeper' && enemy.doused){
     block(ctx,-r*.6,-r*.2,r*1.2,r,'#47372c','#6a594b','#342923',5);
     for(const side of [-1,1]){line(0,0,side*r,-r*1.6,'#554638',9);line(side*r*.6,-r,side*r*1.35,-r*1.16,'#796452',5);}
   } else if (!painted && !bush && type!=='dog') drawEnemyBody(enemy,guest,boss);
   drawBossDetails(enemy);
-  if(type==='sailor'){
-    ctx.fillStyle='#dfdeca';ctx.fillRect(-r*.65,-r*1.65,r*1.3,r*.35);
-    line(r*.6,0,r*.95,-r*.8,'#92b48d',6);
-  }else if(type==='phantom'){
-    ctx.fillStyle='#8e86a9';ctx.beginPath();ctx.moveTo(-r,-r*.2);ctx.lineTo(0,-r*2);ctx.lineTo(r,-r*.2);ctx.closePath();ctx.fill();
-    dot(0,-r,4,'#241e32');
-  }
   if(enemy.rival){
+    ctx.save();ctx.strokeStyle="#ffe394";ctx.lineWidth=3;ctx.beginPath();
+    for(const side of [-1,1]){ctx.moveTo(side*r*1.1,-r);ctx.lineTo(side*r*1.5,-r*.6);ctx.lineTo(side*r*1.1,-r*.2);}
+    ctx.stroke();ctx.restore();
     line(-r*.6,-r*1.5,r*.4,-r*.6,'#eac3a3',3);
     if(enemy.tauntUntil>run.elapsed){
       ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillStyle='#f3dec0';

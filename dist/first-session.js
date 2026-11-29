@@ -752,7 +752,9 @@ function openFieldNotes() {
       icon.width = icon.height = 52;
       icon.setAttribute('aria-hidden','true');
       const surface=icon.getContext('2d');
-      if(newEncounters[type]){
+      if(type==='rival')row.append(killerPortrait(record.career.rival?.type || 'drifter'));
+      else if(huntContacts[type])row.append(contactIcon(type));
+      else if(newEncounters[type]){
         surface.translate(26,31);drawEncounterBody({type,r:15,angle:0},surface);row.append(icon);
       }else if (DFArt.draw(surface,sprite,26,51,{scale:.53})) row.append(icon);
       const label = document.createElement('strong');

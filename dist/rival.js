@@ -68,7 +68,7 @@ function rivalDefeated(e){
   const h=run.rivalHunt;
   if(!h || !e.rival || e.rival.id!==h.rival.id || h.state!=='alive')return;
   h.state='earned';
-  huntNotice('Bounty earned · '+huntPayout(h)+' credits');
+  huntNotice(e.rival.name+' down · Take the portal to bank '+huntPayout(h)+' cr');
 }
 
 function huntPayout(h){return h.tracked?h.trackedBounty:h.bounty;}
@@ -122,17 +122,20 @@ function renderContacts(){
   const h=run.rivalHunt,track=$('trackRival'),sale=$('sellFinds');
   track.hidden=!h || (h.state!=='seeking' && !(h.state==='paid' && h.paidWave===run.wave));
   if(!track.hidden){
-    track.textContent=h.state==='paid'?'Bounty banked · '+huntPayout(h)+' cr':
-      (h.tracked?'Tracked':'Assassin · Track')+' '+h.rival.name+' · W'+h.wave+' · '+
-      (h.tracked?h.paidFee+' cr paid':h.fee+' cr fee')+' · '+h.trackedBounty+' cr bounty'+(h.tracked?'':' ('+h.bounty+' untracked)');
+    const paid=h.state==='paid';
+    presentContact(track,'assassin',paid?'Assassin · Contract settled':h.tracked?'Assassin · On your map':'Assassin · Your last killer',
+      h.rival.name,paid?'Bounty banked · +'+huntPayout(h)+' credits':h.tracked?'Wave '+h.wave+' · '+h.paidFee+' cr paid · '+h.trackedBounty+' cr bounty':
+      'Track for '+h.fee+' cr · W'+h.wave+' · '+h.trackedBounty+' cr tracked / '+h.bounty+' cr untracked');
+    track.append(killerPortrait(h.rival.type));
     track.title='Heavy hitter Lv '+h.rival.level+' · Untracked kill pays '+h.bounty+' credits';
     track.disabled=h.tracked || h.state==='paid' || record.credits<h.fee || !careerHunt();
   }
   const value=findsValue();
   sale.hidden=!value && run.findsReceipt?.wave!==run.wave;
   sale.disabled=!value || DFNet.role==='guest';
-  sale.textContent=value?'Archaeologist · Sell '+(run.stock.amber||0)+' amber and '+(run.stock.fossil||0)+' fossils · '+value+' cr':
-    'Finds sold · +'+(run.findsReceipt?.price||0)+' cr';
+  if(!sale.hidden)presentContact(sale,'archaeologist','Archaeologist · Field exchange',
+    value?'Sell your dig finds':'Finds delivered',value?(run.stock.amber||0)+' amber + '+(run.stock.fossil||0)+(run.stock.fossil===1?' fossil':' fossils')+' · Sell for '+value+' cr':
+    'Finds sold · +'+(run.findsReceipt?.price||0)+' cr');
 }
 
 function scheduledHunt(){
@@ -201,4 +204,100 @@ function openHuntReview(){
   DFSessionStore.commit(profileStorage,sessionSave,selectedHero,demo,null);
   begin({seed:48291});run.cleared=1;run.stock.amber=1;run.stock.fossil=1;
   openOutpost();
+}
+
+// These four faces use the same pixel shapes in Field Notes, contact cards and combat.
+const contactFaces={
+  assassin:[
+    '     kkkkk     ','    kpppppk    ','   kpllppppk   ','  kpllppppppk  ',
+    '  kppkkkkkppk  ','  kpkseesekpk  ','  kppkkkkkppk  ','   kppmmpppk   ',
+    '   kkpppppkk   ','  kppkpppkppk  ',' kplppkkkppppk ','kplppppmppppppk',
+    'kpppppmampppppk','kppppmamppppppk',' kkkkmmkkkkkkk '],
+  archaeologist:[
+    '     kkkkk     ','    kllpppk    ','   kllllpppk   ','   kmmmmmmmk   ',
+    ' kllllllllpppk ','  kksssssppkk  ','   kabkabspk   ','   kssassssk   ',
+    '    kmssmmk    ','   kklmmmlkk   ','  kllksskplpk  ',' kllppkkppplpk ',
+    ' kllapmmppplpk ',' kplapmmppplpk ','  kkkkkkkkkkk  '],
+  sailor:[
+    '   kkkkkkk     ','  klllllllk    ','  klllalppk    ','   kmmmmmmmk   ',
+    '   kssssssk    ','   kesssesk    ','   kssssssk    ','    kmmmmsk  ak',
+    '    kmmmk   kbk','   klkssklk kbk','  klplkklplkbak','  kplplplplkskk',
+    '   klplplplkk  ','   kppkkppk    ','   kkk  kkk    '],
+  phantom:[
+    '      kk       ','     kppk      ','    kplppk     ','   kplppppk    ',
+    '   kplkkkppk   ','  kplkeekppk   ','  kppkkkkppk   ','   kpppppppk   ',
+    '  kppmlmppppk  ',' kplpmmppplppk ','kppppmmpppplppk','kkpppmmmpppppkk',
+    '  kppmmppkppk  ','  kpkpppk kpk  ','   k  kp   k   ']
+};
+const contactColors={
+  assassin:['#121c24','#344451','#687c80','#24333a','#b59072','#f6cf83','#d2ac61','#a6e6dc'],
+  archaeologist:['#291f24','#805d40','#c59b62','#654839','#d8a37b','#372832','#e4be78','#9be1d5'],
+  sailor:['#182734','#334d69','#e6e7d4','#34404d','#be9577','#273142','#94bf97','#67958a'],
+  phantom:['#212537','#655c80','#a79abe','#49445e','#89769e','#baf2eb','#87c8bf','#87c8bf']
+};
+function paintContact(surface,type,x,y,size){
+  const face=contactFaces[type];
+  if(!face)return false;
+  const colors=contactColors[type], step=size/15;
+  surface.save();surface.translate(x-size/2,y-size);
+  surface.scale(step,step);
+  face.forEach((row,j)=>{for(let i=0;i<row.length;i++){
+    const index='kplmseab'.indexOf(row[i]);
+    if(index>=0){surface.fillStyle=colors[index];surface.fillRect(i,j,1,1);}
+  }});
+  surface.restore();return true;
+}
+
+function contactIcon(type){
+  const icon=document.createElement('canvas');icon.width=icon.height=64;
+  icon.setAttribute('aria-hidden','true');
+  paintContact(icon.getContext('2d'),type,32,62,60);
+  return icon;
+}
+function contactLabel(tag,text){
+  const item=document.createElement(tag);item.textContent=text;return item;
+}
+function presentContact(button,face,speaker,headline,detail){
+  const copy=document.createElement('span');
+  copy.append(contactLabel('small',speaker),contactLabel('strong',headline),contactLabel('span',detail));
+  button.classList.add('contact-card');
+  button.replaceChildren(contactIcon(face),copy);
+}
+
+function paintKillerFile(next){
+  const file=$('killerFile');
+  const rival=next==='dead' && run?.rivalEpilogue && record.career.rival;
+  file.hidden=!rival;
+  if(!rival)return;
+  const portrait=document.createElement('span');
+  portrait.className='roster-portrait '+heroes[run.hero].name.toLowerCase();
+  const words=document.createElement('div');
+  words.append(contactLabel('small','LAST TRANSMISSION'),contactLabel('strong',rival.name),
+    contactLabel('span','Your killer returns next run. Find the Assassin at the Outpost.'));
+  file.replaceChildren(portrait,words,killerPortrait(rival.type));
+}
+
+
+function killerPortrait(type){
+  const icon=document.createElement('canvas');icon.width=icon.height=64;
+  icon.className='killer-portrait';
+  icon.setAttribute('role','img');icon.setAttribute('aria-label',enemyNames[type] || 'Rival');
+  const c=icon.getContext('2d');
+  const paint=()=>{
+    c.clearRect(0,0,64,64);
+    const family=enemyRoles[type]?.sprite || ({runner:'drifter',sprinter:'drifter',packRaptor:'raptor'})[type] || type;
+    if(!paintContact(c,type,32,59,50) && !DFArt.draw(c,'boss.marker.'+type,32,60,{scale:.46}) &&
+       !DFArt.draw(c,'enemy.field.'+family,32,60,{scale:.58})){
+      if(newEncounters[type]){
+        c.save();c.translate(32,38);drawEncounterBody({type,r:14,angle:0},c);c.restore();
+      }else{
+        c.fillStyle='#e3cc87';c.font='bold 24px monospace';c.textAlign='center';
+        c.fillText((enemyNames[type] || '?').slice(0,2).toUpperCase(),32,40);
+      }
+    }
+    c.strokeStyle='#ffe394';c.lineWidth=3;c.beginPath();
+    for(const side of [-1,1]){c.moveTo(32+side*23,24);c.lineTo(32+side*28,30);c.lineTo(32+side*23,36);}
+    c.stroke();
+  };
+  paint();DFArt.ready?.then(paint);return icon;
 }
