@@ -1567,6 +1567,10 @@ function shopArt(name) {
   icon.setAttribute('aria-hidden','true');
   icon.className = 'shop-art';
   const g = icon.getContext('2d');
+  if(jungleFieldArt() && jungleBarrelLengths[name]){
+    drawJungleWeapon(name,12,11,0,g);
+    return icon;
+  }
   if (DFCharacters.guns[name]) {
     drawSignatureIcon(g,DFCharacters.guns[name].style);return icon;
   }
@@ -2744,6 +2748,7 @@ function drawBattlefield() {
   for (const barrel of run.barrels) {
     if (barrel.spent) continue;
     const {x,y} = barrel;
+    if(jungleFieldArt()){drawJungleDrum(barrel);continue;}
     if(barrel.kind==='water'){
       block(ctx,x-12,y-12,24,23,'#3f8198','#9cdaea','#2b505f',4);
       ctx.fillStyle='#cfedf1';ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+4,y+2);ctx.arc(x,y+2,4,0,Math.PI);ctx.fill();continue;
@@ -3677,13 +3682,18 @@ function drawPlayer(op) {
     ctx.arc(0,0,22,0,TAU);
     ctx.stroke();
   }
+  if(jungleFieldArt())drawJunglePowerTimers(op);
   ctx.rotate(p.angle);
   const weaponName = run?.weapon ?? 'Service pistol';
   const length = {'Service pistol':15,'Arc carbine':23,'Rivet SMG':21,'Breach shotgun':27,'Scout rifle':31,'Bazooka':39,'Grenade launcher':28,'Cat bomb catapult':31}[weaponName] ?? (gunRole(weaponName)==='sidearm' ? 18 : 28);
   const heavy = weapons[weaponName].impact || weapons[weaponName].throw;
   const mount = index === 2 ? 8 : 12;
+  const jungleLength=jungleFieldArt() && jungleBarrelLengths[weaponName];
   let pistolArt = false;
-  if (DFArt.ready && jungleRoom() && weaponName === 'Service pistol') {
+  if (jungleLength){
+    drawJungleWeapon(weaponName,mount,7,Math.min(6,(op.fire || 0)*20));
+    pistolArt=true;
+  } else if (DFArt.ready && jungleRoom() && weaponName === 'Service pistol') {
     ctx.save();
     ctx.translate(mount, 8.5);
     ctx.rotate(Math.PI/2);
@@ -3698,8 +3708,8 @@ function drawPlayer(op) {
   }
   if (op.flash) {
     ctx.fillStyle = '#ffe0a0';
-    ctx.fillRect(mount+length,3,11,9);
-    ctx.fillRect(mount+length-2,5,17,4);
+    ctx.fillRect(mount+(jungleLength || length),3,11,9);
+    ctx.fillRect(mount+(jungleLength || length)-2,5,17,4);
   }
   ctx.restore();
 }
@@ -3940,6 +3950,7 @@ function draw() {
         continue;
       }
       if (drop.power) {
+        if(jungleFieldArt()){drawJunglePower(drop.power,drop.x,drop.y);continue;}
         const {color,glyph} = powers[drop.power];
         glow(drop.x,drop.y,36,color+'64');
         ctx.fillStyle = color;
@@ -4066,7 +4077,23 @@ function draw() {
         ctx.stroke();
       }
     }
-    for (const drop of run.drops) {
+    // One nearby caption per Jungle operator leaves clustered pickup silhouettes visible.
+    let captionDrops=run.drops;
+    if(jungleFieldArt()){
+      const nearest=new Set();
+      for(const op of operators){
+        if(!op.p || op.dead)continue;
+        let best=null,reach=140;
+        for(const drop of run.drops){
+          if(!drop.power)continue;
+          const gap=distance(drop,op.p);
+          if(gap<reach){best=drop;reach=gap;}
+        }
+        if(best)nearest.add(best);
+      }
+      captionDrops=nearest;
+    }
+    for (const drop of captionDrops) {
       if (!drop.power || !operators.some(op => op.p && distance(drop, op.p)<=195)) continue;
       const power = powers[drop.power];
       const x = clamp(drop.x,82,W-82);
