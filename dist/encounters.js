@@ -359,7 +359,7 @@ function drawEncounterObjects(){
 // enemy; every exposed part still gets its own visible marker.
 function drawEncounterSignals(cam){
   let label=null, nearest=Infinity;
-  const scale=W/(canvas.clientWidth || W);
+  const scale=H/(canvas.clientHeight || H);
   ctx.save();
   for(const e of run.enemies){
     if(e.hp<=0)continue;
@@ -421,9 +421,10 @@ function drawEncounterSignals(cam){
 }
 
 function drawSignalLabel(cam,e,message,ink,scale){
+  if(attackPressure())return;
   ctx.font='bold '+Math.max(13,10*scale)+'px monospace';ctx.textAlign='center';ctx.textBaseline='top';
   const w=ctx.measureText(message).width+8*scale;
-  const x=clamp(e.x,cam.x+w/2,cam.x+W-w/2);
+  const x=clamp(e.x,cam.x+w/2,cam.x+(cam.viewWidth || W)-w/2);
   const above=e.y-e.r*3.1-25-14*scale;
   const y=above>=cam.y ? above : e.y+e.r+4*scale;
   ctx.fillStyle='#10171bed';ctx.fillRect(x-w/2,y,w,14*scale);

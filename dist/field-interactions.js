@@ -196,7 +196,7 @@ function fieldCue(kind,body,text){
 }
 
 function drawFieldCues(cam){
-  const k=W/(canvas.clientWidth || W);
+  const k=H/(canvas.clientHeight || H);
   ctx.save();
   const op=run.squad?.[DFNet.role==='guest'?1:0];
   const target=op && !run.exit && !run.visit && findBarrel(op);

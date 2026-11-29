@@ -76,7 +76,7 @@ function paintRadio() {
   const call = currentRadio();
   const death = call?.event === 'death';
   dock.hidden = !['play','final-hit'].includes(mode);
-  const visible = !dock.hidden && call && (mode === 'play' || death);
+  const visible = !dock.hidden && !attackPressure() && call && (mode === 'play' || death);
   panel.hidden = !visible;
   const live = $('radioLive');
   if (!visible) {
@@ -157,7 +157,7 @@ function positionVisitAction(camera) {
   button.hidden = !available;
   if (!available) return;
   const {point,action} = visitRoom();
-  const x = canvas.offsetLeft+(point.x-camera.x)*canvas.clientWidth/W;
+  const x = canvas.offsetLeft+(point.x-camera.x)*canvas.clientWidth/(camera.viewWidth || W);
   const y = canvas.offsetTop+(point.y-camera.y)*canvas.clientHeight/H;
   const copy = `F · ${action}`;
   if (button.textContent !== copy) button.textContent = copy;

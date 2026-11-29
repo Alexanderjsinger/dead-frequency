@@ -561,3 +561,28 @@ body[data-screen=armory]:has(#routeFromArmory[hidden]) #action{background:linear
 @media(max-width:600px){#stationActions .contact-card{grid-column:1/-1}}
 .killer-portrait{flex:none;width:48px;height:48px;margin-left:auto;background:#1e2626;border:1px dashed #9f915e;image-rendering:pixelated}
 #stationActions .contact-card .killer-portrait{background-color:#232b28}
+
+/* The radio lives below the field. Its presence never resizes the arena. */
+body.combat-layout .field-telemetry{grid-template-columns:minmax(0,1fr)}
+body.combat-layout .radio-dock{min-height:0;order:2}
+@media(max-width:640px){
+  body.combat-layout .shell{width:100%;padding:4px 6px 10px}
+  body.combat-layout .stage,
+  body[data-screen=pause] .stage,
+  body[data-screen=final-hit] .stage{height:clamp(280px,48dvh,440px);aspect-ratio:auto;min-height:0}
+  body.combat-layout #arena,
+  body[data-screen=pause] #arena,
+  body[data-screen=final-hit] #arena{height:100%;width:100%;aspect-ratio:auto}
+  body.combat-layout .mast{padding-bottom:4px}
+  body.combat-layout .brand{font-size:12px;letter-spacing:.07em}
+  body.combat-layout .hud{padding:6px;margin-bottom:4px}
+  body.combat-layout .radio-dock{width:100%;margin-top:6px}
+  body.combat-layout .radio-call{min-height:0;grid-template-columns:32px minmax(0,1fr)}
+  body.combat-layout .radio-display{font-size:.6rem}
+  body.combat-layout .radio-copy p{font-size:.8rem}
+}
+
+@media(max-width:640px){
+  body.duo-field.combat-layout .stage{height:auto;aspect-ratio:7/4}
+  body.duo-field.combat-layout #arena{height:auto;aspect-ratio:7/4}
+}
