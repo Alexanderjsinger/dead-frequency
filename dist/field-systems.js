@@ -42,7 +42,7 @@ function awardExperience(amount) {
   if (level > before) {
     run.perkNotice = `LV ${level} · Growth point earned`;
     run.perkTime = 7;
-    tone(250,880,.45,.08);
+    rewardSound('success');
   }
   saveRecord();
 }
@@ -109,8 +109,8 @@ function canInteractVisit(op) {
 function interactVisit(op) {
   if (!canInteractVisit(op)) return;
   run.visit.claimed = true;
-  tone(260,415,.14,.046);
   if (run.visit.kind === 'treasure') {
+    rewardSound('chest');
     if (run.route.mimic) {
       startPendingFight();
       run.route={...run.route,mimicFight:true};
@@ -120,7 +120,8 @@ function interactVisit(op) {
       return;
     }
     changeCredits(run.route.cache || 36);
-    run.visit.settle = .65;
+    run.cacheAudioPending=true;
+    run.visit.settle = DFAudio.rewards.cacheSettle;
     DFOverhaul.saveCheckpoint(run,record);
   } else finishWave();
 }

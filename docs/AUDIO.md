@@ -50,3 +50,19 @@ Approaching Hounds and zombies now call automatically within 460 world pixels, b
 Weapon-fire gain is reduced from 0.8 to 0.36, approximately 7 dB. Reload and cocking sounds use the world bus to retain their readability, and casing gain is lower. The first distant Jungle bark can occur after eight seconds, with a quiet interval, while later calls retain the longer spacing.
 
 Chrome verified a stationary first-time player hears a loaded approach call roughly 2.1–2.3 seconds after Play Solo at both widths, without firing or movement. It also verified an autostart Hound announces after the first audio-unlock gesture without further interaction.
+
+## Audio pass three
+
+Branched from staging after PR #17 passed CI and merged at 0f270eb. The approved audio was first reconciled with the current boss-phase update.
+
+Chest opening, coin payout and a short reward confirmation form the cache sequence. The confirmation occurs only after the cache settles and carries through the route transition. Reloading a previously claimed cache shows its receipt quietly. Positive credit changes emit a restrained coin cue with a cooldown, so simultaneous earnings coalesce.
+
+Completed purchases, band/weapon claims, level gains and extraction use the confirmation cue. Locked or unaffordable offers stay silent. Boss-clear music starts when all enemies and required fuses are resolved and the portal appears. Both W20 bosses must fall. This cue carries through the reward screen and suppresses smaller reward jingles until it finishes. Restoring a pending boss choice does not replay it.
+
+The collapse plays once on resolved run death during the existing one-second fatal-hit hold. It ends before the death card. Quit uses its existing flow. Pause, mute and a fresh run cancel reward sources, including scheduled sounds. Short reward tails can continue through ordinary route/outpost transitions, and attack warnings duck them.
+
+Linked players receive menu and terminal cues through dedicated audio-only phase messages with the same stream IDs and monotonic event IDs as combat audio. They consume those messages once, including after the simulation has stopped. The relay protocol still gives the host control of gameplay. Guests preserve a boss-clear tail through the host's reward screen and apply their own mute.
+
+The audio review page includes five listening buttons and Stop preview. They use the game mixer and configured sample excerpts. Final musical balance remains for owner listening review.
+
+Verification passed with 137 automated tests and all three difficulty curves. Chrome exercised cache sequencing, claimed-cache reload, immediate death, retry, all listening buttons and boss-clear carry at 1280 × 800 and 390 × 844. Two real linked clients checked terminal cue delivery, duplicate packets, boss-clear carry and fresh-run cancellation. A scripted starter-pistol run cleared the current Burning Bush encounter with 20 HP. The 20-seed average-policy simulation reached median W6 in both this candidate and its pre-pass staging baseline. Boss timing checks remained within the existing targets.

@@ -503,6 +503,7 @@ const DFOverhaul = {
     if (!run.bands.includes(choice)) run.bands.push(choice);
     else run.armor=Math.min(60,run.armor+10);
     run.bandOffer = null;
+    rewardSound('success');
   },
 
   saveCheckpoint(run, record) {
