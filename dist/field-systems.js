@@ -91,7 +91,7 @@ function paintRadio() {
   if (panel.dataset.call !== key) {
     panel.dataset.call = key;
     panel.dataset.event = call.event;
-    $('speechPortrait').className = `roster-portrait ${name.toLowerCase()}`;
+    $('speechPortrait').className = `roster-portrait ${heroes[hero].portrait || name.toLowerCase()}`;
     $('speechOperator').textContent = name;
     $('speechEvent').textContent = moment.label;
     $('speechText').textContent = line;

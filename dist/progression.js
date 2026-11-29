@@ -25,7 +25,7 @@ const DFRelics = {
   mags:{name:'Linked magazines', detail:'+20 reserve rounds.'}
 };
 
-const DFHeroNames = ['Trainer', 'Hood', 'Mack', 'Toast', 'Harrow', 'Vesper', 'Nox'];
+const DFHeroNames = ['Trainer', 'Hood', 'Big Mac', 'Mack', 'Toast', 'Harrow', 'Vesper', 'Nox'];
 const DFRetiredHeroes = {Popeye:'Harrow', 'Betty Boop':'Vesper', 'Felix the Cat':'Nox'};
 
 const DF = {

@@ -270,7 +270,7 @@ function paintKillerFile(next){
   file.hidden=!rival;
   if(!rival)return;
   const portrait=document.createElement('span');
-  portrait.className='roster-portrait '+heroes[run.hero].name.toLowerCase();
+  portrait.className='roster-portrait '+(heroes[run.hero].portrait || heroes[run.hero].name.toLowerCase());
   const words=document.createElement('div');
   words.append(contactLabel('small','LAST TRANSMISSION'),contactLabel('strong',rival.name),
     contactLabel('span','Your killer returns next run. Find the Assassin at the Outpost.'));

@@ -74,7 +74,7 @@ const heroes = [
   {name:'Trainer'},
   {name:'Hood'},
   {name:'Toast'},
-  {name:'Mack'}
+  {name:'Big Mac',portrait:'mack'}
 ];
 const rosterOrder = [0,1,3,2];
 
@@ -3848,7 +3848,7 @@ function paintHero(surface,id) {
   for(const y of [8,12,16]) facet([[-2,y],[1,y-1],[2,y],[-1,y+2]],'#f1ca67');
   facet([[5,4],[8,12],[14,4],[10,14],[7,14]],'#34595c');
   surface.fillStyle='#f4ead0';surface.fillRect(6,13,8,5);
-  surface.font='2px monospace';surface.fillStyle='#293b38';surface.fillText('MACK',6,15);surface.fillText('SALES',6,17);
+  surface.font='2px monospace';surface.fillStyle='#293b38';surface.fillText('BIG MAC',5,15);surface.fillText('SALES',6,17);
 }
 
 function drawShot(b) {
