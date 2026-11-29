@@ -103,6 +103,7 @@ function resumeOperator() {
   run = DFOverhaul.restore(snap,makeOperator,W);
   run.rng = makeRng(run.seed);
   run._vitals = record.career.vitals;
+  run.meleeOwned = DFOverhaul.ownedBlades([...run.meleeOwned,...record.career.armory.owned]);
   setLoadout(run,snap.loadout ?? record.career.loadout);
   run.region = regionForWave(run.wave);
   arena = run.region.arena;
@@ -173,7 +174,8 @@ function endRun(reason) {
   const credits = record.credits;
   const gained = Math.max(0,record.xp-(run.startXp ?? record.xp));
   const gear = [...(run.owned || [])].filter(name=>!record.career.armory.owned.includes(name));
-  const lost = [...gear,...(run.bands || []).map(band=>DFArmory.bandFamilies[band]?.name+' band'),
+  const trials = (run.meleeOwned || []).filter(id=>!record.career.armory.owned.includes(id));
+  const lost = [...gear,...trials.map(bladeName),...(run.bands || []).map(band=>DFArmory.bandFamilies[band]?.name+' band'),
     ...(run.distortions || []).map(id=>DFWaves.distortions.find(spec=>spec.id===id)?.name || id)];
   if (Object.values(run.stock || {}).some(Boolean)) lost.push('belt items');
   if (reason !== 'extract' && unsecured.length) lost.push(`${unsecured.length} unsecured blueprint${unsecured.length===1?'':'s'}`);
@@ -212,12 +214,16 @@ function endRun(reason) {
 }
 
 function deathClue(killer = 'arena hazard') {
+  killer = killer.replace(/^Gatekeeper /,'Burning Bush ');
   const source = killer.replace(/ contact$/,'');
   const label = enemyNames[source] && killer.endsWith(' contact') ? enemyNames[source]+' close attack' : enemyNames[killer] || killer;
   const tip = {
-    'Gatekeeper charge':'Dodge sideways when the charge lane lights up.',
-    'Gatekeeper shock bolt':'Move between the bolts or get behind cover.',
+    'Burning Bush charge':'Dodge sideways when the charge lane lights up.',
+    'Burning Bush shock bolt':'Move between the bolts or get behind cover.',
     'Spitter acid bolt':'Break line of sight when the aim line appears.',
+    'Cleaver Zombie lunge':'Step sideways when the two dashed lines appear.',
+    'Raptor lunge':'Dodge across its path when the lane lights up.',
+    'Pumpkin Head blast':'Leave the marked circle as soon as it drops.',
     'barrel blast':'Step away from red barrels before firing.'
   }[killer] || DFWaves.intros?.[source] || 'Keep an exit open.';
   return {label,tip};
@@ -244,7 +250,7 @@ function showGatekeeperClear() {
   const reward = run.owned.has(name) ? `${run.rewardAmmo} rounds for ${name}` : `${name} and ${run.rewardAmmo} rounds for this run`;
   const swap = primary && primary !== name ? ` Equip your reward at the Armory to replace ${primary}.` : '';
   const artifact = run.unlockedArtifact ? ` ${run.unlockedArtifact} is now available in your starting loadout.` : '';
-  screen('biome-clear','JUNGLE CLEARED','Gatekeeper down',`Earned ${reward}.${swap}${artifact} Harbor brings long lanes and shields.`,'Go deeper');
+  screen('biome-clear','JUNGLE CLEARED','Burning Bush down',`Earned ${reward}.${swap}${artifact} Harbor brings long lanes and shields.`,'Go deeper');
 }
 
 function continuePastGatekeeper() {
@@ -265,7 +271,7 @@ function startDaily(seed = Number(new Date().toISOString().slice(0,10).replaceAl
 }
 
 function loadoutSummary(loadout) {
-  return [...gunRoles.map(role=>loadout?.[role]),loadout?.melee].filter(Boolean).join(' · ') || 'Service pistol · Combat knife';
+  return [...gunRoles.map(role=>loadout?.[role]),loadout?.melee].filter(Boolean).map(bladeName).join(' · ') || 'Service pistol · Combat knife';
 }
 
 function refreshShopStatus(isBunker = false) {
@@ -308,7 +314,7 @@ function renderBunkerOffers() {
       const pending = item.unlock==='blueprint' && !career.armory.blueprints.includes(item.id) ? 'Secure its blueprint' : `Reach wave ${item.depth}`;
       const lock = equipped ? 'Equipped' : !owned && !unlocked(item) ? pending : record.credits < price ? 'More credits needed' : '';
       const detail = `${item.trait}.${!equipped && career.loadout[slot] ? ` Replaces ${career.loadout[slot]}.` : ''}`;
-      add(item.id,owned?(equipped?'Equipped':'Equip'):`${price} credits`,detail,lock,
+      add(item.name || item.id,owned?(equipped?'Equipped':'Equip'):`${price} credits`,detail,lock,
         ()=>change(price,()=>{ if (!owned) stock.push(item.id); equip(slot,item.id); }));
     }
   } else if (bunkerTab==='vitals') {
@@ -339,8 +345,9 @@ function renderBunkerOffers() {
     price.textContent = offer.price;
     detail.textContent = [offer.preview,offer.lock].filter(Boolean).join(' · ');
     button.append(shopArt(offer.name),label,price,detail);
-    button.disabled = !!offer.lock;
-    button.onclick = () => reviewOffer(offer.name,offer.price,offer.preview,offer.onClick);
+    button.dataset.offer = offer.lock ? 'preview' : 'ready';
+    button.onclick = () => reviewOffer(offer.name,offer.price,[offer.lock,offer.preview].filter(Boolean).join(' · '),
+      offer.lock ? null : offer.onClick);
     return button;
   }));
   const unlock = DFArmory.guns.filter(item=>item.unlock==='credits' && !stock.includes(item.id))
@@ -359,8 +366,10 @@ function reviewOffer(name,price,detail,commit) {
   offerButton = document.activeElement;
   $('offerTitle').textContent = name;
   $('offerDetail').textContent = `${price} · ${detail}`;
+  $('confirmOffer').hidden = !commit;
+  $('cancelOffer').textContent = commit ? 'Back' : 'Done';
   $('offerDialog').showModal();
-  $('confirmOffer').focus();
+  $(commit ? 'confirmOffer' : 'cancelOffer').focus();
 }
 
 function closeOffer(commit = false) {
@@ -375,6 +384,8 @@ function closeOffer(commit = false) {
 function renderSessionExtras(next) {
   $('pauseTools').hidden = next!=='pause';
   $('editKit').hidden = !['title','prep','bunker','outpost','armory','pause'].includes(next);
+  $('openFieldNotes').hidden = !['title','prep','pause'].includes(next);
+  $('routeFromArmory').hidden = next !== 'armory';
   if (next==='pause') {
     showMetrics($('pauseMetrics'),[['Credits',record.credits],['Score',liveScore().toLocaleString()],
       ['Career level',rankAt(record.xp)],['Overload',`${Math.floor(run.meter || 0)} / ${DFArmory.combo.meterFull}`]]);
@@ -402,6 +413,7 @@ function renderSessionExtras(next) {
   if (next !== 'armory') $('bandOffer').hidden = true;
   if (station) refreshShopStatus(next==='bunker');
   if (next==='outpost') {
+    $('nextStop').textContent = `${regionForWave(run.wave+1).name} · Wave ${run.wave+1}`;
     const stat = run.lastRoom || run.fightStats;
     const receipt = run.route?.visit === 'treasure' ? 'Cache recovered · 36 credits' :
       run.route?.merchant ? 'Trading Post · 30% off at the Armory' : '';
@@ -440,13 +452,22 @@ function exitArmory() {
 }
 
 function openArmory() {
-  screen('armory',heroes[run.hero].name,'Armory',run.shopSale<1?'Merchant · 30% off new purchases':'For this run','Back to Outpost');
+  const atMerchant = run.shopSale < 1;
+  screen('armory',heroes[run.hero].name,atMerchant?'Trading Post':'Armory',
+    atMerchant?'30% off new gear. Browse the stock or head straight to the route map.':'Gear and supplies for this run.', 'Back to Outpost');
   if (globalThis.DF_HEADLESS) return;
-  $('shop').querySelector('button[aria-disabled="false"]')?.focus();
+  $('shop').querySelector('button[data-offer=ready]')?.focus({preventScroll:true});
 }
 
 function bindFirstSession() {
   $('editKit').onclick = openKit;
+  $('openFieldNotes').onclick = openFieldNotes;
+  $('closeFieldNotes').onclick = () => $('fieldNotes').close();
+  $('routeFromArmory').onclick = () => {
+    if (mode !== 'armory') return;
+    showOutpostScreen();
+    openRouteScreen();
+  };
   $('closeKit').onclick = closeKit;
   $('kitDialog').addEventListener('cancel',event=>{event.preventDefault(); closeKit();});
   $('openControls').onclick = () => { pause(); $('fieldGuide').open = true; $('fieldGuide').querySelector('summary').focus(); };
@@ -550,7 +571,7 @@ function renderKit() {
   $('kitTitle').textContent = career ? 'Starting loadout' : 'Field loadout';
   const values = pauseKit ? {active:run.weapon,throwable:throwables[run.secondary].name} :
     {...Object.fromEntries(gunRoles.map(role=>[role,slots[role] ?? 'Empty'])),
-      melee:career ? slots.melee : run.meleeId,
+      melee:bladeName(career ? slots.melee : run.meleeId),
       ...(career ? {artifacts:`${slots.cards.length} / ${DF.artifactLimit}`} : {active:run.weapon,throwable:throwables[run.secondary].name})};
   function button(label,detail,select,pressed,disabled = false) {
     const el = document.createElement('button');
@@ -611,9 +632,10 @@ function renderKit() {
   } else if (kitTab === 'active') {
     for (const name of equippedGuns(run)) add(name,'Select as active weapon',run.weapon===name,()=>equipWeapon(name));
   } else if (kitTab === 'melee') {
-    const collection = career ? owned : record.career.armory.owned;
+    const collection = career ? owned : run.meleeOwned;
     for (const item of DFArmory.melee.filter(item=>item.id==='Combat knife' || collection.includes(item.id))) {
-      add(item.id,item.trait,values.melee===item.id,()=>{
+      const label = item.name || item.id;
+      add(label,item.trait,values.melee===label,()=>{
         if (career) slots.melee = item.id;
         else run.meleeId = item.id;
       });
@@ -634,4 +656,33 @@ function renderKit() {
     choices.push(empty);
   }
   $('kitChoices').replaceChildren(...choices);
+}
+
+function openFieldNotes() {
+  const dialog = $('fieldNotes');
+  const fill = () => {
+    const rows = [
+      ['cleaver','enemy.field.cleaver'],
+      ['spitter','enemy.field.spitter'],
+      ['guard','enemy.field.guard'],
+      ['pumpkin','enemy.field.pumpkin']
+    ];
+    $('fieldThreats').replaceChildren(...rows.map(([type,sprite])=>{
+      const row = document.createElement('li');
+      const icon = document.createElement('canvas');
+      icon.width = icon.height = 52;
+      icon.setAttribute('aria-hidden','true');
+      if (DFArt.draw(icon.getContext('2d'),sprite,26,51,{scale:.53})) row.append(icon);
+      const label = document.createElement('strong');
+      const copy = document.createElement('small');
+      label.textContent = enemyNames[type];
+      copy.textContent = DFWaves.intros[type];
+      row.append(label,copy);
+      return row;
+    }));
+  };
+  fill();
+  DFArt.ready?.then(()=>{ if (dialog.open) fill(); });
+  dialog.showModal();
+  $('closeFieldNotes').focus();
 }

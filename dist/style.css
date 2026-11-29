@@ -91,8 +91,8 @@ canvas{width:100%;height:100%;display:block;cursor:crosshair;touch-action:none;o
 .hud #weapon{color:#edcf9f;font-weight:700;line-height:1.04}
 .hud #ammo{font-size:clamp(1.05rem,2.35vw,1.5rem);font-weight:800;line-height:1}
 .hud #alert{font-weight:700;color:#ffcf9a;background:#402819;border-radius:2px;padding:0 4px}
-.hud #boss{width:min(100%,240px);padding:2px 5px;color:#f1d8ff;background:#271932;font-size:.76rem;border:1px solid #8d6fb0}
-#boss progress{display:block;accent-color:#c990ff}
+.hud .boss{width:min(100%,240px);padding:2px 5px;color:#f1d8ff;background:#271932;font-size:.76rem;border:1px solid #8d6fb0}
+.hud .boss progress{display:block;accent-color:#c990ff}
 
 .overlay{
   position:absolute;inset:0;z-index:7;
@@ -401,7 +401,8 @@ body.final-hit :is(.tools, .touch){pointer-events:none}
 .station-band p,.ledger p{margin:.25rem 0}
 #intermission .shop{order:5}
 #intermission #bunkerSpotlight{order:2;margin:0 0 .5rem;text-align:left}
-#stationActions,#shopStatus{order:6}
+#stationActions{order:6}
+#shopStatus{order:1;text-align:left;margin:0 0 .45rem;padding:.43rem .6rem;border:1px solid #8a8053;background:#30291b;color:#ffe1a8}
 #outpostSlots{margin:0}
 #openRoutes{margin:0}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20%,80px),1fr));gap:.45rem;margin:0;text-align:left}
@@ -475,3 +476,36 @@ body[data-screen=title] .roster button[aria-pressed=true]{box-shadow:inset 0 -3p
 
 body.field-cleared :is(.combat-touch,#loadout,#combatKeys){display:none}
 body.field-cleared .hud-ammo{opacity:.65}
+
+.menu-shortcuts{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;margin:.35rem 0}
+.menu-shortcuts:has(> button:not([hidden])){margin-bottom:.7rem}
+.menu-shortcuts .kit-entry{margin:0;box-shadow:inset 0 1px #a1b49c16}
+#routeFromArmory{border-color:#e5b457;background:linear-gradient(180deg,#edb754,#c78a36);color:#1a1208}
+body[data-screen=armory] #action{background:#17221c;border:1px solid #687565;color:#f1e6cb;box-shadow:none}
+#stationActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+#stationActions button{margin:0;width:100%;font-size:1rem;min-height:52px;letter-spacing:.04em;align-self:stretch}
+#stationActions small{display:block;font-size:.78rem;opacity:.85;letter-spacing:.02em;text-transform:none}
+#stationActions #openRoutes span{padding:0;margin-left:.2em}
+.shop button{position:relative;min-height:112px;background:linear-gradient(145deg,#233027,#131c18 70%);border-color:#647866}
+.shop button[data-offer=preview]{border-style:dashed;background:linear-gradient(145deg,#252826,#171e1a)}
+.shop button[data-offer=preview] .price{color:#dec097;background:#30281d}
+.shop button[data-offer=preview] canvas{opacity:.72}
+.shop button[data-offer=ready]:is(:hover,:focus-visible){border-color:#e9c179}
+.shop .offer-status{display:block;margin-top:.25rem;color:#add2b9;font-size:.77rem;line-height:1.15}
+.shop [data-offer=preview] .offer-status{color:#d5bd93}
+.field-flow{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+.field-flow li,.field-bestiary li{padding:.55rem;background:#18251f;border:1px solid #586b5e}
+.field-flow strong,.field-bestiary strong{color:#f1d49c}
+.field-flow p,.field-bestiary small{margin:.3rem 0 0;font:400 .79rem/1.35 system-ui,sans-serif;color:#e2e9de}
+.field-bestiary summary{padding:.45rem;background:#20342a;color:#c3eed7;cursor:pointer}
+.field-bestiary ul{display:grid;gap:.25rem;list-style:none;padding:0}
+.field-bestiary li:has(canvas){display:grid;grid-template-columns:52px 1fr;gap:.1rem .55rem}
+.field-bestiary canvas{grid-row:span 2;width:52px;height:52px;background:#0d1712;pointer-events:none}
+#closeFieldNotes{min-height:42px;background:#17221c;border:1px solid #58655a;padding:.25rem .65rem;color:#eee2c9}
+body[data-screen=armory] .panel,body[data-screen=bunker] .panel{border-color:#81774f}
+@media(max-width:560px){
+  .field-flow{grid-template-columns:1fr}
+  .shop button{min-height:99px}
+  #intermission .shop button canvas.shop-art{display:block;width:46px;height:24px}
+  #stationActions button{min-height:49px;font-size:.89rem}
+}

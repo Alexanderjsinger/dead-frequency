@@ -17,22 +17,22 @@
 // slot: primary | sidearm | heavy (one of each in the loadout)
 const guns = [
 // Existing eight (already in game.js). Role and trait are what Phase 7 built or planned.
-{id:'Service pistol', slot:'sidearm', role:'Reliable fallback', trait:'fast reload', unlock:'start', cost:0, depth:1},
-{id:'Rivet SMG', slot:'primary', role:'Armor shredder', trait:'shred', unlock:'credits', cost:120, depth:3},
-{id:'Breach shotgun', slot:'primary', role:'Crowd control', trait:'knockback, stagger', unlock:'credits', cost:160, depth:5},
-{id:'Scout rifle', slot:'primary', role:'Precision', trait:'pierce, ignores shields', unlock:'credits', cost:240, depth:8},
-{id:'Arc carbine', slot:'primary', role:'Chain', trait:'chain', unlock:'blueprint', cost:200, depth:5},
-{id:'Bazooka', slot:'heavy', role:'Burst clear', trait:'splash', unlock:'credits', cost:320, depth:10},
-{id:'Grenade launcher', slot:'heavy', role:'Over cover', trait:'lob', unlock:'credits', cost:360, depth:12},
-{id:'Cat bomb catapult', slot:'heavy', role:'Area denial', trait:'lob, fire zone', unlock:'blueprint', cost:420, depth:15},
+{id:'Service pistol', slot:'sidearm', role:'Reliable fallback', trait:'fast reload', unlock:'start', cost:0, depth:1, market:{cost:0, wave:0, ammo:0, detail:'Reliable sidearm with a fast reload.'}},
+{id:'Rivet SMG', slot:'primary', role:'Armor shredder', trait:'shred', unlock:'credits', cost:120, depth:3, market:{cost:34, wave:1, ammo:84, detail:'Rapid fire shreds armor.'}},
+{id:'Breach shotgun', slot:'primary', role:'Crowd control', trait:'knockback, stagger', unlock:'credits', cost:160, depth:5, market:{cost:42, wave:2, ammo:24, detail:'Seven pellets can stagger a group at close range.'}},
+{id:'Scout rifle', slot:'primary', role:'Precision', trait:'pierce, ignores shields', unlock:'credits', cost:240, depth:8, market:{cost:75, wave:5, ammo:32, detail:'Pierces targets and ignores front shields.'}},
+{id:'Arc carbine', slot:'primary', role:'Chain', trait:'chain', unlock:'blueprint', cost:200, depth:5, market:{cost:104, wave:7, ammo:90, blueprint:true, detail:'Three-shot burst. Every third round can arc to another enemy.'}},
+{id:'Bazooka', slot:'heavy', role:'Burst clear', trait:'splash', unlock:'credits', cost:320, depth:10, market:{cost:92, wave:6, ammo:8, detail:'Single rocket with wide splash damage.'}},
+{id:'Grenade launcher', slot:'heavy', role:'Over cover', trait:'lob', unlock:'credits', cost:360, depth:12, market:{cost:104, wave:8, ammo:12, detail:'Lobs shells over cover.'}},
+{id:'Cat bomb catapult', slot:'heavy', role:'Area denial', trait:'lob, fire zone', unlock:'blueprint', cost:420, depth:15, market:{cost:125, wave:9, ammo:10, blueprint:true, detail:'Lobs cat bombs that leave a fire zone.'}},
 // New
-{id:'Widow revolver', slot:'sidearm', role:'Heavy sidearm', trait:'pierce 1, high damage, slow fire', unlock:'credits', cost:140, depth:4, stats:{damage:2.6, delay:2.4, extraMag:-6}},
-{id:'Hush twins', slot:'sidearm', role:'Close panic', trait:'akimbo, very fast, wide spread', unlock:'credits', cost:180, depth:7, stats:{damage:.38, delay:.42, extraMag:12, accuracy:.22}},
+{id:'Widow revolver', slot:'sidearm', role:'Heavy sidearm', trait:'pierce 1, high damage, slow fire', unlock:'credits', cost:140, depth:4, stats:{damage:2.6, delay:2.4, extraMag:-6, color:'#ffd18b', trait:{pierce:1}}, market:{cost:62, wave:3, ammo:24, merchant:true, detail:'Slow six-shot sidearm. Shots pierce once.'}},
+{id:'Hush twins', slot:'sidearm', role:'Close panic', trait:'akimbo, very fast, wide spread', unlock:'credits', cost:180, depth:7, stats:{damage:.38, delay:.42, extraMag:12, accuracy:.22, color:'#a8e1d2', spread:[-.12,.12], trait:{quiet:true}}, market:{cost:82, wave:6, ammo:70, merchant:true, detail:'Fast paired shots, wide spread and low noise.'}},
 {id:'Flare pistol', slot:'sidearm', role:'Light and burn', trait:'ignites, lights an area for 6 s, lures', unlock:'blueprint', cost:160, depth:9, stats:{damage:.8, delay:3.2, extraMag:-10}},
-{id:'Mourner LMG', slot:'primary', role:'Suppression', trait:'huge magazine, slower movement while firing', unlock:'credits', cost:300, depth:11, stats:{damage:.55, delay:.5, extraMag:58}},
+{id:'Mourner LMG', slot:'primary', role:'Suppression', trait:'huge magazine, slower movement while firing', unlock:'credits', cost:300, depth:11, stats:{damage:.55, delay:.5, extraMag:58, color:'#eda86f', trait:{firingSpeed:.78}}, market:{cost:148, wave:10, ammo:110, merchant:true, detail:'Deep magazine. Firing slows movement.'}},
 {id:'Lantern flamer', slot:'primary', role:'Cone fire', trait:'short cone, burns, lights its cone', unlock:'blueprint', cost:340, depth:14, stats:{range:220, damage:.22, delay:.12}},
-{id:'Nailer', slot:'primary', role:'Pin and stun', trait:'nails stagger and ricochet once', unlock:'credits', cost:260, depth:13, stats:{damage:.7, delay:.6, extraMag:18}},
-{id:'Quill crossbow', slot:'primary', role:'Silent hunter', trait:'silent (no noise), bolts pierce 2', unlock:'blueprint', cost:280, depth:16, stats:{damage:2.1, delay:1.9, extraMag:-7}},
+{id:'Nailer', slot:'primary', role:'Pin and stun', trait:'nails briefly stagger', unlock:'credits', cost:260, depth:13, stats:{damage:.7, delay:.6, extraMag:18, color:'#8bdaf1', trait:{stagger:.2,staggerAt:1}}, market:{cost:110, wave:8, ammo:66, merchant:true, detail:'Nails briefly stagger targets.'}},
+{id:'Quill crossbow', slot:'primary', role:'Silent hunter', trait:'silent (no noise), bolts pierce 2', unlock:'blueprint', cost:280, depth:16, stats:{damage:2.1, delay:1.9, extraMag:-7, color:'#c9dc86', trait:{pierce:2,quiet:true}}, market:{cost:151, wave:12, ammo:24, merchant:true, blueprint:true, detail:'Silent bolts pierce two targets.'}},
 {id:'Saltline auto-shotgun', slot:'primary', role:'Brawler', trait:'fast pellets, stagger', unlock:'credits', cost:380, depth:18, stats:{damage:.42, delay:1.1, extraMag:0}},
 {id:'Hymn rail', slot:'heavy', role:'Line breaker', trait:'charge shot pierces everything in a line', unlock:'blueprint', cost:520, depth:22, stats:{damage:6, delay:6}},
 {id:'Litany minigun', slot:'heavy', role:'Sustained wall', trait:'spin-up, extreme fire rate, slow movement', unlock:'blueprint', cost:560, depth:26, stats:{damage:.4, delay:.18, extraMag:140}},
@@ -43,13 +43,16 @@ const guns = [
 // Melee is always available on its own button (V; partner B; touch button). Melee is quiet:
 // it makes no noise (see horror systems) and executes staggered or stunned enemies.
 const melee = [
-{id:'Combat knife', role:'Quick and quiet', trait:'fast slashes, executes from behind', unlock:'start', cost:0, depth:1, damage:34, arc:70, reach:46, rate:.32},
-{id:'Machete', role:'Wide cuts', trait:'wide arc, bleed', unlock:'credits', cost:110, depth:4, damage:42, arc:120, reach:52, rate:.45},
-{id:'Fire axe', role:'Shield breaker', trait:'heavy, knockback, breaks guard shields', unlock:'credits', cost:180, depth:9, damage:78, arc:80, reach:56, rate:.8},
-{id:'Ball bat', role:'Stunner', trait:'stuns, launches small enemies into others', unlock:'credits', cost:150, depth:6, damage:50, arc:90, reach:54, rate:.55},
-{id:'Shock baton', role:'Crowd stun', trait:'chain stun to 3 nearby', unlock:'blueprint', cost:220, depth:12, damage:30, arc:80, reach:48, rate:.4},
-{id:'Chainsaw', role:'Ammo engine', trait:'hold to saw; kills drop extra ammo; uses fuel that refills between waves', unlock:'blueprint', cost:320, depth:17, damage:120, arc:50, reach:50, rate:.1, fuel:100},
-{id:'Grave sledge', role:'Ground slam', trait:'slam knocks down everything nearby', unlock:'blueprint', cost:380, depth:24, damage:95, arc:360, reach:70, rate:1.1}
+{id:'Combat knife', role:'Quick and quiet', trait:'Fast slashes. Finishes wounded enemies from behind.', unlock:'start', cost:0, depth:1, damage:34, arc:70, reach:46, rate:.32, color:'#ffe2a6'},
+{id:'Foam finger', role:'Personal space', trait:'Quick shove with low damage. Make room to reload.', unlock:'credits', cost:36, depth:1, damage:14, arc:88, reach:48, rate:.26, stun:.18, push:24, maxHits:1, color:'#e79ac4',market:{wave:1,cost:16}},
+{id:'Inflatable sword', role:'Wide sweep', trait:'Wide, soft swipe. Stagger a group without charging in.', unlock:'credits', cost:64, depth:2, damage:20, arc:145, reach:54, rate:.45, stun:.35, push:30, color:'#8bddc2',market:{wave:2,cost:37}},
+{id:'Golf club', role:'Keep your distance', trait:'Long, narrow swing that sends one enemy back.', unlock:'credits', cost:94, depth:3, damage:40, arc:48, reach:75, rate:.51, stun:.26, push:56, maxHits:1, color:'#d9ece9',market:{wave:3,cost:55}},
+{id:'Machete', role:'Wide cuts', trait:'Wide arc that leaves enemies bleeding.', unlock:'credits', cost:110, depth:4, damage:42, arc:120, reach:52, rate:.45, bleed:2, color:'#e4d8bd',market:{wave:4,cost:75}},
+{id:'Ball bat', name:'Baseball bat', role:'Stunner', trait:'Staggers and shoves small enemies. Sets up a follow-up.', unlock:'credits', cost:150, depth:6, damage:50, arc:90, reach:54, rate:.55, stun:.6, push:42,color:'#f5ba71',market:{wave:4,cost:85}},
+{id:'Fire axe', role:'Shield breaker', trait:'Heavy swing that breaks frontal guards.', unlock:'credits', cost:180, depth:9, damage:78, arc:80, reach:56, rate:.8, breaksShield:true,push:54,color:'#fa8c63'},
+{id:'Shock baton', role:'Stunner', trait:'Electric hit that holds a target in place.', unlock:'blueprint', cost:220, depth:12, damage:30, arc:80, reach:48, rate:.4, stun:.68, color:'#92e7ff'},
+{id:'Chainsaw', role:'Ammo engine', trait:'Hold melee to cut. Kills give ammo. Fuel refills between waves.', unlock:'blueprint', cost:320, depth:17, damage:120, arc:50, reach:50, rate:.1, fuel:100, fuelCost:8, ammoOnKill:5, color:'#ffa44b',market:{wave:10,cost:150,merchant:true}},
+{id:'Grave sledge', role:'Ground slam', trait:'Wide slam that stops nearby enemies.', unlock:'blueprint', cost:380, depth:24, damage:95, arc:360, reach:70, rate:1.1, stun:.85, color:'#dccfff'}
 ];
 
 // Throwables. Existing four, plus new.

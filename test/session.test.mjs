@@ -57,3 +57,16 @@ test('saving another operator from a previously opened tab preserves the first o
   assert.equal(saved.operators[3].record.credits,25);
   assert.equal(saved.operators[3].checkpoint.wave,4);
 });
+
+test('sound defaults on and an explicit mute survives reloading and other saves', () => {
+  const {api,storage} = fixture();
+  const early = api.load(storage);
+  assert.equal(early.device.sound,true);
+  assert.equal(api.setSound(storage,api.load(storage),false),true);
+  const record = api.read(early,0);
+  record.credits = 22;
+  assert.equal(api.commit(storage,early,0,record),true);
+  const saved = api.load(storage);
+  assert.equal(saved.device.sound,false);
+  assert.equal(saved.operators[0].record.credits,22);
+});

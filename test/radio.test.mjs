@@ -38,7 +38,7 @@ test('the first portal calls once across reload, and a final hit replaces a boss
   assert.equal(evalRun('currentRadio()'),null);
   evalRun('nextWave(); startBoss();');
   assert.equal(evalRun('currentRadio()?.event'),'gatekeeper');
-  evalRun("damagePlayer(999,run.squad[0],'Gatekeeper charge')");
+  evalRun("damagePlayer(999,run.squad[0],'Burning Bush charge')");
   assert.equal(sandbox.DFSim.mode,'dead');
   assert.equal(evalRun('currentRadio()?.event'),'death');
   evalRun('paintRadio()');

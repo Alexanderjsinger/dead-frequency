@@ -147,6 +147,10 @@ const DFOverhaul = {
     return amount;
   },
 
+  ownedBlades(ids) {
+    return DFArmory.melee.filter(item=>item.id==='Combat knife' || ids.includes(item.id)).map(item=>item.id);
+  },
+
   prepareRun(run, record) {
     const career = this.ensureCareer(record.career);
     const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
@@ -158,7 +162,8 @@ const DFOverhaul = {
     run.owned.add('Service pistol');
     const slot = career.loadout.primary || career.loadout.sidearm || 'Service pistol';
     if (run.owned.has(slot)) run.weapon = slot;
-    run.meleeId = career.loadout.melee || 'Combat knife';
+    run.meleeOwned = this.ownedBlades(career.armory.owned);
+    run.meleeId = run.meleeOwned.includes(career.loadout.melee) ? career.loadout.melee : 'Combat knife';
     run.meleeFuel = 100;
     run.comboKills = 0;
     run.meter = 0;
@@ -256,7 +261,11 @@ const DFOverhaul = {
   swing(run, op, enemies) {
     const blade = DFArmory.melee.find(item => item.id === run.meleeId) || DFArmory.melee[0];
     if (op.dead || op.p.hp <= 0 || op.meleeWait > 0 || (blade.fuel && run.meleeFuel <= 0)) return;
-    if (blade.fuel) run.meleeFuel = Math.max(0,run.meleeFuel-8);
+    if (blade.fuel) {
+      run.meleeFuel = Math.max(0,run.meleeFuel-(blade.fuelCost || 8));
+      run.noise = .4;
+      run.noiseAt = op.p;
+    }
     op.meleeWait = blade.rate;
     const p = op.p;
     const motion = op.intent?.move;
@@ -270,34 +279,43 @@ const DFOverhaul = {
       Math.cos(Math.atan2(enemy.y-p.y,enemy.x-p.x)-angle) >= Math.cos(width) - .00001;
     const assist = !aim && targets.find(enemy=>!moving || inArc(enemy,pAngle,Math.min(Math.PI,halfArc+.3)));
     const angle = assist ? Math.atan2(assist.y-p.y,assist.x-p.x) : aim || moving ? pAngle : p.angle;
-    combatCue('slash',{...p,r:blade.reach,arc:halfArc},angle);
-    let hit = false;
+    combatCue('slash',{...p,r:blade.reach,arc:halfArc,color:blade.color},angle);
+    let hits = 0;
     for (const enemy of targets) {
       if (!inArc(enemy,angle,halfArc)) continue;
       const boss = bosses.includes(enemy.type);
       const flank = Math.atan2(p.y-enemy.y,p.x-enemy.x);
       const shield = shieldBlocks(enemy,{dx:enemy.x-p.x,dy:enemy.y-p.y});
       const staggered = enemy.stun > 0 || enemy.hit > 0;
-      if (shield && blade.id !== 'Fire axe') { combatCue('block',enemy,flank); continue; }
+      if (shield && !blade.breaksShield) { combatCue('block',enemy,flank); continue; }
       const execute = !boss && (staggered || (blade.id === 'Combat knife' && Math.cos(flank-enemy.angle)<-.6 &&
         enemy.hp <= blade.damage*1.5));
       const recovery = boss && enemy.recovery > 0 ? 1.6 : 1;
       hurtEnemy(enemy,execute ? enemy.hp : blade.damage*recovery*(1+(run._vitals?.knuckles || 0)*.08));
-      if (!boss) enemy.stun = Math.max(enemy.stun || 0,blade.id === 'Ball bat' ? .6 : .23);
-      if (blade.id === 'Machete' && !boss) enemy.bleed = Math.max(enemy.bleed || 0,2);
+      if (!boss) {
+        enemy.stun = Math.max(enemy.stun || 0,blade.stun ?? .23);
+        if (blade.bleed) enemy.bleed = Math.max(enemy.bleed || 0,blade.bleed);
+        if (blade.push && enemy.hp > 0) {
+          const steps = Math.ceil(blade.push/12);
+          const dx = -Math.cos(flank)*blade.push/steps;
+          const dy = -Math.sin(flank)*blade.push/steps;
+          for (let step=0; step<steps; step++) move(enemy,dx,dy);
+        }
+      }
       enemy.hit = .12;
       if (enemy.hp <= 0) {
         enemy.meleeKill = true;
-        if (execute) {
-          run.reserve += 8;
-          combatCue('execute',enemy,angle);
-          reactOnRadio('execution');
+        const ammo = (execute ? 8 : 0)+(blade.ammoOnKill || 0);
+        if (ammo) {
+          run.reserve += ammo;
+          combatCue('execute',{...enemy,amount:ammo},angle);
         }
+        if (execute) reactOnRadio('execution');
       } else combatCue('hit',enemy);
-      hit = true;
+      if (++hits >= (blade.maxHits || Infinity)) break;
     }
-    if (hit && !record.career.reducedMotion) run.shake = (run.shake || 0) + 3;
-    tone(hit ? 150 : 270,hit ? 74 : 125,.09,hit ? .045 : .021,'triangle');
+    if (hits && !record.career.reducedMotion) run.shake = (run.shake || 0) + 3;
+    tone(hits ? 150 : 270,hits ? 74 : 125,.09,hits ? .045 : .021,'triangle');
   },
 
   overload(run) {
@@ -405,7 +423,8 @@ const DFOverhaul = {
 
   onOutpost(run, record) {
     run.meleeFuel = 100;
-    const guns = (DFArmory.guns || []).filter(gun => !record.career.armory.owned.includes(gun.id));
+    const guns = DFArmory.guns.filter(gun=>gun.market &&
+      run.wave >= gun.market.wave && !gun.market.merchant && !gun.market.blueprint && !run.owned.has(gun.id));
     run.trial = guns.length ? guns[Math.abs(run.seed + run.wave) % guns.length].id : null;
     const families = Object.keys(DFArmory.bandFamilies || {});
     run.bandOffer = null;
@@ -455,6 +474,7 @@ const DFOverhaul = {
       unlockedArtifact: run.unlockedArtifact,
       weapon: run.weapon,
       meleeId: run.meleeId,
+      meleeOwned: run.meleeOwned,
       reserve: run.reserve,
       armor: run.armor,
       score: run.score || 0,
@@ -515,9 +535,11 @@ const DFOverhaul = {
       spawn: 0, left: 0, elapsed: snap.elapsed || 0, tiers: snap.tiers || {}, fuses: [], iceCracks: [],
       distortions: snap.distortions || [], bands: snap.bands || [], unsecured: snap.unsecured || [],
       cards: snap.cards || {}, resurrected: !!snap.resurrected,
-      meter: snap.meter || 0, meleeId: snap.meleeId || 'Combat knife', meleeFuel: 100,
+      meter: snap.meter || 0, meleeId: snap.meleeId || 'Combat knife',
+      meleeOwned: this.ownedBlades(snap.meleeOwned || [snap.meleeId]), meleeFuel:100,
       comboKills: 0, resumingOutpost: true
     };
+    if (!run.meleeOwned.includes(run.meleeId)) run.meleeId = 'Combat knife';
     if (run.cards.goodboy) run.dog = {hp:40,x:lead.p.x,y:lead.p.y};
     return run;
   },
@@ -542,13 +564,14 @@ const DFOverhaul = {
     record.career.unsecuredLost = (run.unsecured || []).length;
     run.unsecured = [];
     this.pushLog(run, record, true);
-    const killer = run.lastHit || 'an arena hazard';
+    const killer = (run.lastHit || 'an arena hazard').replace(/^Gatekeeper /,'Burning Bush ');
     const contact = killer.endsWith(' contact') && enemyNames[killer.slice(0,-8)];
     const label = contact ? `${contact} close attack` : enemyNames[killer] || killer;
     const clues = {
-      'Gatekeeper charge':'Dodge sideways across the marked lane, then fire while it recovers.',
-      'Gatekeeper shock bolt':'Move between the lines of the fan or put solid cover between you and the Gatekeeper.',
+      'Burning Bush charge':'Dodge sideways across the marked lane, then fire while it recovers.',
+      'Burning Bush shock bolt':'Move between the lines of the fan or put solid cover between you and Burning Bush.',
       'Spitter acid bolt':'Break line of sight as soon as the dotted aim line appears.',
+      'Cleaver Zombie lunge':'Step sideways when the two dashed lines appear.',
       'barrel blast':'Step away from red barrels before shooting them.',
       'lightning strike':'Leave the marked circle before the strike lands.'
     };
@@ -697,7 +720,7 @@ const DFOverhaul = {
   },
 
   routePreview(run, node) {
-    if (run.wave === 4 && node.type === 'boss') return 'Gatekeeper · Shock bolts and a charge · Weapon and access to Harbor on clear.';
+    if (run.wave === 4 && node.type === 'boss') return 'Burning Bush · Shock bolts and a charge · Weapon and access to Harbor on clear.';
     if (run.wave === 3 && node.type === 'wild') {
       const primary = run.loadout?.primary;
       const slot = primary && primary !== 'Scout rifle' ? `replaces ${primary}` :
@@ -732,7 +755,7 @@ const DFOverhaul = {
       layout.set(node.id, {x:x*width, y:y*height});
       const selectable = open.has(node.id);
       const marker = document.createElement(selectable ? 'button' : 'span');
-      const name = node.type === 'boss' && map.actStart === 1 ? 'Gatekeeper' : this.nodeKinds[node.type].name;
+      const name = node.type === 'boss' && map.actStart === 1 ? 'Burning Bush' : this.nodeKinds[node.type].name;
       marker.className = 'route-node';
       marker.dataset.kind = node.type;
       marker.dataset.state = selectable ? 'open' : node.id === here ? 'current' : walked.has(node.id) ? 'visited' : 'closed';

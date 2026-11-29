@@ -8,8 +8,8 @@
 // Point cost per enemy. A wave spends its budget on these.
 // Keys must match enemyStats in game.js.
 const cost = {
-drifter:1, runner:1, sprinter:1.5, spitter:2.5, shade:2.5, guard:3, brawler:3.5, heavy:4,
-volt:4, squirrel:5, inlaw:5, warden:9,
+drifter:1, runner:1, cleaver:1.5, sprinter:1.5, spitter:2.5, shade:2.5, guard:3, brawler:3.5, heavy:4,
+volt:4, pumpkin:3.5, squirrel:5, inlaw:5, warden:9,
 guest:6 // any entry in `guests` (to be replaced in the content phase)
 };
 
@@ -18,12 +18,14 @@ const intros = {
 drifter:'Drifters shamble in. Keep moving.',
 runner:'Runners close fast. Back off and fire.',
 sprinter:'Skitters zigzag. Wait for them to commit.',
+cleaver:'Cleaver Zombies draw back before lunging. Step sideways, then strike.',
 spitter:'Spitters keep their distance. Push them or break line of sight.',
 guard:'Riot Guards block from the front. Flank them or use explosives.',
 heavy:'Heavies wind up and charge. Sidestep the dashed line.',
-brawler:'Maws swing in a wide arc. Never stand in front.',
+brawler:'The Clown swings in a wide arc. Move off to the side.',
 volt:'Spark Rats fire fast bolts. Kill them first.',
-shade:'Shades fade out at range. Watch for the shimmer.',
+pumpkin:'Pumpkin Heads pop after they fall. Leave the marked circle.',
+shade:'Dracula fades out at range. Watch for the shimmer near your light.',
 warden:'A Warden walks the yard. Save a throwable.',
 squirrel:'Something big is in the trees.',
 inlaw:'She fires in every direction. Stay mobile.'
@@ -93,22 +95,22 @@ const waves = [
 // Act 1: Jungle. One edge, then two, then three. One new type per wave.
 W({wave:1, act:1, budget:12, maxAlive:8, interval:.55, edges:1, mix:{drifter:1}, intro:'drifter'}),
 W({wave:2, act:1, budget:18, maxAlive:10, interval:.5, edges:2, mix:{drifter:3, runner:2}, intro:'runner'}),
-W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3, runner:2, sprinter:2}, intro:'sprinter'}),
-W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3, runner:2, sprinter:1, spitter:2}, intro:'spitter'}),
-W({wave:5, act:1, budget:22, maxAlive:12, interval:.42, edges:3, mix:{drifter:3, runner:2, spitter:1},
+W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3, runner:2, cleaver:2}, intro:'cleaver'}),
+W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3, runner:2, cleaver:1, spitter:2}, intro:'spitter'}),
+W({wave:5, act:1, budget:22, maxAlive:12, interval:.42, edges:3, mix:{drifter:3, runner:2, cleaver:1, spitter:1},
 boss:{type:'gatekeeper', chargeRecovery:.54, hpMult:1.7, arriveAt:.4, reward:'weapon'}}),
 
 // Act 2: Harbor. Shields and charges. Specials begin.
 W({wave:6, act:2, budget:38, maxAlive:15, interval:.4, edges:3, mix:{drifter:3, runner:2, guard:2}, intro:'guard'}),
-W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{drifter:2, guard:2, heavy:2, spitter:1}, intro:'heavy'}),
+W({wave:7, act:2, budget:44, maxAlive:16, interval:.38, edges:3, mix:{drifter:2, guard:2, heavy:2, spitter:1, cleaver:1}, intro:'heavy'}),
 W({wave:8, act:2, budget:50, maxAlive:17, interval:.36, edges:3, mix:{runner:2, sprinter:2, brawler:2, drifter:2}, intro:'brawler'}),
-W({wave:9, act:2, budget:58, maxAlive:18, interval:.34, edges:4, mix:{drifter:2, runner:2, guard:1, heavy:1, spitter:1, volt:1}, intro:'volt', specials:1}),
-W({wave:10, act:2, budget:44, maxAlive:16, interval:.34, edges:4, mix:{guard:2, spitter:2, drifter:3},
+W({wave:9, act:2, budget:58, maxAlive:18, interval:.34, edges:4, mix:{drifter:2, runner:2, guard:1, heavy:1, spitter:1, pumpkin:3}, intro:'pumpkin', guaranteed:['pumpkin'], specials:1}),
+W({wave:10, act:2, budget:44, maxAlive:16, interval:.34, edges:4, mix:{guard:2, spitter:2, drifter:3, pumpkin:1}, specials:1,
 boss:{type:'choir', hpMult:1.75, arriveAt:.35, reward:'weapon'}}),
 
 // Act 3: Hospital. Cloaks, a Warden, special packs, first elites.
 W({wave:11, act:3, budget:66, maxAlive:19, interval:.32, edges:4, mix:{shade:3, drifter:2, runner:2}, intro:'shade', specials:1}),
-W({wave:12, act:3, budget:74, maxAlive:20, interval:.31, edges:4, mix:{guard:2, heavy:2, drifter:3, shade:1}, intro:'warden', guaranteed:['warden'], specials:1}),
+W({wave:12, act:3, budget:74, maxAlive:20, interval:.31, edges:4, mix:{guard:2, heavy:2, drifter:3, cleaver:1, shade:1}, intro:'warden', guaranteed:['warden'], specials:1}),
 W({wave:13, act:3, budget:82, maxAlive:21, interval:.3, edges:4, mix:{runner:2, sprinter:2, brawler:1, squirrel:1, volt:1}, intro:'squirrel', specials:2}),
 W({wave:14, act:3, budget:90, maxAlive:22, interval:.29, edges:4, mix:{drifter:2, guard:2, shade:2, brawler:1, spitter:1}, specials:2,
 eliteChance:.08, eliteTypes:['armored']}),
@@ -126,7 +128,7 @@ W({wave:19, act:4, budget:130, maxAlive:26, interval:.25, edges:4, interior:.1, 
 guaranteed:['warden','warden'], eliteChance:.16, eliteTypes:['armored','hasted','regenerating','splitting']}),
 W({wave:20, act:4, budget:80, maxAlive:22, interval:.26, edges:4, mix:{guard:2, spitter:2, runner:2, drifter:2}, specials:1,
 eliteChance:.12, eliteTypes:['armored','hasted'],
-boss:{type:'choir', partner:'ram', hpMult:1.2, arriveAt:.3, reward:'tier'}}),
+boss:{type:'inlawBoss', partner:'raptor', hpMult:1.2, arriveAt:.3, reward:'tier'}}),
 
 // Act 5: Relay Yard. Everything, more elites, more interior spawns. The Broadcast ends the cycle.
 W({wave:21, act:5, budget:145, maxAlive:27, interval:.24, edges:4, interior:.12, mix:{drifter:2, runner:2, sprinter:1, guard:1, heavy:1, brawler:1, shade:1, spitter:1}, specials:2,
@@ -174,6 +176,12 @@ const distortions = [
 
 // The Broadcast's stats (cycle boss). Already in game.js enemyStats in the current build.
 const newEnemies = {
+cleaver:{r:12,hp:31,speed:92,damage:12,color:'#945d45',
+  lunge:{range:146,windup:.5,seconds:.31,speed:282,cooldown:2.25}},
+pumpkin:{r:13,hp:46,speed:88,damage:10,color:'#c77534',deathBlast:{radius:65,fuse:.75,damage:16}},
+inlawBoss:{r:33,hp:670,speed:62,damage:29,color:'#c27565',pattern:'choir'},
+raptor:{r:34,hp:730,speed:96,damage:38,color:'#9b6a44',
+  lunge:{range:315,windup:.56,seconds:.49,speed:470,cooldown:1.4}},
 broadcast:{r:40, hp:1400, speed:78, damage:40, color:'#3a6a8a'}
 };
 

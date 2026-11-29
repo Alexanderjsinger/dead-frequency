@@ -10,7 +10,8 @@ const DFSessionStore = {
     return {
       style: DF.styles.some(style => style.id === career.style) ? career.style : 'signal',
       reducedMotion: career.reducedMotion === true,
-      friendlyFire: career.friendlyFire === true
+      friendlyFire: career.friendlyFire === true,
+      sound: career.sound !== false
     };
   },
   load(storage) {
@@ -84,6 +85,10 @@ const DFSessionStore = {
   setStyle(storage,doc,style) {
     const current = this.latest(storage,doc);
     return this.update(storage,doc,{...current,device:{...current.device,style}});
+  },
+  setSound(storage,doc,sound) {
+    const current = this.latest(storage,doc);
+    return this.update(storage,doc,{...current,device:{...current.device,sound}});
   },
   saveDaily(storage,doc,entry) {
     const current = this.latest(storage,doc);

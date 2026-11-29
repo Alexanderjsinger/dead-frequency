@@ -1,4 +1,4 @@
-const CACHE = 'dead-frequency-frequency-radio-rc1';
+const CACHE = 'dead-frequency-market-expansion-rc1';
 self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
 });

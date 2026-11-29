@@ -8,26 +8,26 @@
 <title>Dead Frequency</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%E2%97%87%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=frequency-radio-rc1">
-<script src="data/waves.js?v=frequency-radio-rc1" defer></script>
-<script src="data/armory.js?v=frequency-radio-rc1" defer></script>
-<script src="data/rooms.js?v=frequency-radio-rc1" defer></script>
-<script src="overhaul.js?v=frequency-radio-rc1" defer></script>
-<script src="field-systems.js?v=frequency-radio-rc1" defer></script>
-<script src="terrain.js?v=frequency-radio-rc1" defer></script>
-<script src="progression.js?v=frequency-radio-rc1" defer></script>
-<script src="net.js?v=frequency-radio-rc1" defer></script>
-<script src="session-store.js?v=frequency-radio-rc1" defer></script>
-<script src="first-session.js?v=frequency-radio-rc1" defer></script>
-<script src="art.js?v=frequency-radio-rc1" defer></script>
-<script src="game.js?v=frequency-radio-rc1" defer></script>
+<link rel="stylesheet" href="style.css?v=market-expansion-rc1">
+<script src="data/waves.js?v=market-expansion-rc1" defer></script>
+<script src="data/armory.js?v=market-expansion-rc1" defer></script>
+<script src="data/rooms.js?v=market-expansion-rc1" defer></script>
+<script src="overhaul.js?v=market-expansion-rc1" defer></script>
+<script src="field-systems.js?v=market-expansion-rc1" defer></script>
+<script src="terrain.js?v=market-expansion-rc1" defer></script>
+<script src="progression.js?v=market-expansion-rc1" defer></script>
+<script src="net.js?v=market-expansion-rc1" defer></script>
+<script src="session-store.js?v=market-expansion-rc1" defer></script>
+<script src="first-session.js?v=market-expansion-rc1" defer></script>
+<script src="art.js?v=market-expansion-rc1" defer></script>
+<script src="game.js?v=market-expansion-rc1" defer></script>
 <script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </head>
 <body class="menu-layout" data-screen="title">
 <main class="shell" id="gameShell">
-<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="false">Sound off</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
+<header class="mast"><div class="brand"><span class="mark" aria-hidden="true">◈</span> DEAD FREQUENCY</div><div class="tools"><button id="recordButton" type="button">Leaderboard</button><button id="sound" aria-pressed="true">Sound on</button><button id="pause" aria-keyshortcuts="P" disabled>Pause</button></div></header>
 <div class="field-telemetry">
 <div class="hud" id="hud" aria-label="Combat status" hidden>
   <div class="hud-vitals">
@@ -41,6 +41,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
     <small id="combatPrompt"></small>
     <div id="alert" class="alert" hidden></div>
     <div id="boss" class="boss" hidden><span id="bossName"></span><progress id="bossHealth" aria-label="Boss health"></progress></div>
+    <div id="bossAlt" class="boss" hidden><span id="bossAltName"></span><progress id="bossAltHealth" aria-label="Second boss health"></progress></div>
   </div>
   <div class="hud-ammo">
     <span id="weapon">Service pistol</span>
@@ -106,7 +107,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   </details>
 </div>
 <p id="prepLoadout" class="loadout-preview" hidden></p>
-<button id="editKit" class="kit-entry" type="button">Loadout</button>
+<div class="menu-shortcuts">
+  <button id="editKit" class="kit-entry" type="button">Loadout</button>
+  <button id="openFieldNotes" class="kit-entry" type="button">Field notes</button>
+  <button id="routeFromArmory" class="kit-entry" type="button" hidden>Continue to route map <span aria-hidden="true">→</span></button>
+</div>
 <section id="debriefPanel" hidden>
   <dl id="debriefStats" class="metrics"></dl>
   <div id="ledger" class="ledger">
@@ -139,8 +144,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 </div>
 <button type="button" id="bandOffer" hidden></button>
 <div class="shop-tabs" id="shopTabs" role="group" aria-label="Shop categories">
+  <button type="button" id="marketTab" data-filter="market" hidden>Trading Post</button>
   <button type="button" data-filter="kit">Field kit</button>
   <button type="button" data-filter="weapons">Firearms</button>
+  <button type="button" data-filter="blades">Melee</button>
   <button type="button" data-filter="throwables">Throwables</button>
   <button type="button" data-filter="supplies">Supplies</button>
   <button type="button" data-filter="heavy">Heavy weapons</button>
@@ -148,8 +155,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <div class="shop" id="shop" role="group" aria-label="Outpost shop"></div>
 <p class="shop-status" id="shopStatus" role="status"></p>
 <div id="stationActions" class="session-actions">
-  <button type="button" id="openArmory">Armory</button>
-  <button class="primary" id="openRoutes" type="button" aria-keyshortcuts="ArrowUp">Follow the frequency <span aria-hidden="true">↑</span></button>
+  <button type="button" id="openArmory">Browse Armory <small>Gear and supplies</small></button>
+  <button class="primary" id="openRoutes" type="button" aria-keyshortcuts="ArrowUp">Open route map <span aria-hidden="true">↑</span><small id="nextStop"></small></button>
 </div>
 </div>
 <div class="records" id="records"></div>
@@ -184,6 +191,15 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <div id="kitSlots" class="kit-slots" role="group" aria-label="Loadout slots"></div>
   <div id="kitChoices" class="kit-choices" role="group" aria-label="Equipment choices"></div>
   <p id="kitStatus" role="status"></p>
+</dialog>
+<dialog id="fieldNotes" class="kit-dialog" aria-labelledby="fieldNotesTitle">
+  <header><div><p class="eyebrow">Operator handbook</p><h2 id="fieldNotesTitle">Field notes</h2></div><button id="closeFieldNotes" type="button">Back</button></header>
+  <ol class="field-flow">
+    <li><strong>Fight</strong><p>Move with WASD. Hold Space to auto-fire and press Shift to dodge. V swings your melee weapon.</p></li>
+    <li><strong>Prepare</strong><p>After clearing a room, take the exit to the Outpost. Gear from the Armory is for the current run.</p></li>
+    <li><strong>Pick a route</strong><p>Select a stop to see its risk and reward. Select it again when you’re ready to travel.</p></li>
+  </ol>
+  <details class="field-bestiary"><summary>Known threats</summary><ul id="fieldThreats"></ul></details>
 </dialog>
 <dialog id="offerDialog" aria-labelledby="offerTitle">
   <h2 id="offerTitle"></h2><p id="offerDetail"></p>

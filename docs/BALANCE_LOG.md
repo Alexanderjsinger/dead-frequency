@@ -14,6 +14,12 @@ Result: <kept / reverted / needs another pass>
 
 ---
 
+## 2026-11-29 · Market Expansion RC1
+
+The Cleaver enters on wave 3. Pumpkin Heads arrive on wave 9 with a 0.75-second fuse. Mother-in-Law and Raptor enter the wave-20 fight from separate points. The Trading Post prices run trials separately from the Bunker's permanent unlocks and retains the 30-credit first-wave Rivet SMG.
+
+The mid-model pressure across acts was 8.7, 19.1, 33.8, 63.0 and 101.5 seconds. Boss time to kill was 14.8, 22.0, 30.6, 39.8 and 60.6 seconds. The permanent Armory median was 1.01 runs per item across 42 items. Low, mid and high curve targets passed. Trial prices are recorded in `data/armory.js`.
+
 ## 2026-11-28 · Endless cycles and persistent wealth
 Changed: `data/waves.js` gains `cycles` (hpMult 1.1, hpCarry .45, damageMult 1.12, budgetMult 1.3, budgetAdd 70, eliteAdd .06, creditMult 1.25) and `distortions`; economy `runWallet` and `careerBankShare` removed (owner: wealth persists); Broadcast reward `victory` → `loop`. New `data/armory.js` catalog. Curve tool now models 3 cycles and checks armory cadence.
 Why: owner direction is an endless loop with persistent wealth. First cycle settings made wave 26 easier than wave 9 (HP growth reset): a cliff, not a breather.

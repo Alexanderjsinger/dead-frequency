@@ -84,15 +84,15 @@ function nextRosterHero(id) {
 
 let selectedHero = 0;
 const difficulty = 1.08;
-const specials = ['volt','squirrel','inlaw'];
+const specials = ['volt','squirrel','inlaw','pumpkin'];
 const guests = ['saint','wake','mile','carol'];
-const bosses = ['gatekeeper','choir','ram','broadcast'];
+const bosses = ['gatekeeper','choir','ram','inlawBoss','raptor','broadcast'];
 const enemyNames = {
   volt:'Spark Rat',squirrel:'Giant Squirrel',inlaw:'Mother-in-Law',
   saint:'The Static Saint',wake:'The Red Wake',mile:'The Quiet Mile',carol:'The Carol',
   drifter:'Drifter',runner:'Runner',spitter:'Spitter',warden:'Warden',
-  sprinter:'Skitter',guard:'Riot Guard',shade:'Shade',brawler:'Maw',
-  gatekeeper:'The Gatekeeper',choir:'Static Choir',ram:'Furnace Ram',broadcast:'The Broadcast'
+  sprinter:'Skitter',guard:'Riot Guard',shade:'Dracula',brawler:'Clown',cleaver:'Cleaver Zombie',pumpkin:'Pumpkin Head',
+  gatekeeper:'Burning Bush',choir:'Cheeseburger',ram:'Bigfoot',inlawBoss:'Mother-in-Law',raptor:'Raptor',broadcast:'The Broadcast'
 };
 const guestLooks = {
   saint:{face:'#c8d0d4',hair:'#2c3844',coat:'#3e5160'},
@@ -156,6 +156,7 @@ function armFieldGuns() {
       range: gun.stats.range ?? base.range,
       color: gun.stats.color || '#d7c4a1',
       accuracy: gun.stats.accuracy ?? .08,
+      spread: gun.stats.spread,
       style: gun.stats.impact ? 'shell' : (gun.stats.spread?.length > 2 ? 'pellet' : (gun.stats.delay ?? 1) < .7 ? 'spray' : (gun.stats.damage ?? 1) > 1.5 ? 'lance' : 'slug'),
       trait: gun.stats.trait || {}
     };
@@ -245,10 +246,29 @@ function grantContracts() {
   run.perkNotice = fresh.map(contract => `${contract.name} · ${DF.relics[contract.relic].name}`).join('  ');
   run.perkTime = 7;
 }
-let sound = false;
+let sound = sessionSave.device.sound;
 let menuMusic;
+function paintSound() {
+  const button = $('sound');
+  button.textContent = sound ? 'Sound on' : 'Sound off';
+  button.setAttribute('aria-pressed',String(sound));
+}
+
+async function unlockSound() {
+  if (!sound) return;
+  syncMenuMusic();
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    audio ??= new Audio();
+    if (audio.state !== 'running') await audio.resume();
+    if (sound && audio.state === 'running') void loadGunSamples();
+  } catch {}
+}
+
 function syncMenuMusic() {
   if (globalThis.DF_HEADLESS) return;
+  if (!menuMusic && (!sound || mode==='play')) return;
   if (!menuMusic) {
     menuMusic = document.createElement('audio');
     menuMusic.id = 'menuMusic';
@@ -353,7 +373,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
     `Best wave ${record.best} · Lifetime kills ${record.total} · Starting HP bonus +${bonus * 5}/25 · ${record.credits} credits · LV ${rankAt(record.xp)} · ${DF.styles.find(style => style.id === record.career.style)?.name || 'Field signal'} · Contracts ${Object.keys(record.career.contracts).length}/${DF.contracts.length}`;
   renderSessionExtras(next);
   if (next==='reward') $('title').focus({preventScroll:true});
-  else if (next==='armory') ($('shop').querySelector('button[aria-disabled="false"]') || $('action')).focus({preventScroll:true});
+  else if (next==='armory') ($('shop').querySelector('button[data-offer=ready]') || $('action')).focus({preventScroll:true});
   else if (action) $('action').focus({preventScroll:true});
   else if (next==='outpost') focusOutpost();
 }
@@ -485,7 +505,7 @@ function nextWave(sector = 1) {
   layField();
   openDirector();
   if (run.wave>=2 && run.wave<=4) {
-    const featured = [null,null,'runner','sprinter','spitter'][run.wave];
+    const featured = DFWaves.wave(run.wave).intro;
     if (directorSpawn(featured,true,jungleRoom()?.featured)) run.budget = Math.max(0,run.budget-DFWaves.costOf(featured,guests));
   }
   prepareBattlefield();
@@ -763,20 +783,21 @@ function addEnemy(type,x,y,splitChild = false) {
     female: !guest && !boss && roll() < .45,
     steer: roll() < .5 ? 1 : -1, phase: roll() * TAU,
     elite: eliteKey || null, splitChild: !!splitChild, regenDelay: 0, shieldFront: !!elite?.frontShield,
-    bossPhase: 0, enraged: false, pattern: bossSpec?.phases?.[0]?.pattern || (boss ? type : null),
+    bossPhase: 0, enraged: false, pattern: bossSpec?.phases?.[0]?.pattern || (boss ? stats.pattern || type : null),
     bulletTaken: elite?.bulletTaken ?? 1, explosiveTaken: elite?.explosiveTaken ?? 1});
   if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(run.enemies[run.enemies.length - 1], run);
 }
 
-function entryPoint(radius) {
+function entryPoint(radius, awayFrom) {
   const bounds = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
   const options = [{x:bounds.w/2,y:66},{x:bounds.w/2,y:bounds.h-57},{x:58,y:bounds.h/2},{x:bounds.w-58,y:bounds.h/2}];
   const near = point => {
     const alive = livingOps();
     return alive.length ? Math.min(...alive.map(op => distance(point, op.p))) : distance(point, run.p);
   };
-  return options.filter(point=>!obstacles.some(box=>overlaps(point.x,point.y,radius,box)))
-    .sort((a,b)=>near(b)-near(a))[0];
+  const clear = options.filter(point=>!obstacles.some(box=>overlaps(point.x,point.y,radius,box)))
+    .sort((a,b)=>near(b)-near(a));
+  return (awayFrom && clear.find(point=>distance(point,awayFrom)>=130)) || clear[0];
 }
 
 function startBoss() {
@@ -784,14 +805,15 @@ function startBoss() {
   if (!spec) return;
   run.bossStarted = true;
   run.acid.length = 0;
-  const spawnAt = type => {
+  const spawnAt = (type,awayFrom) => {
     const entry = jungleRoom()?.bossEntry;
     const gate = entry && livingOps().every(op => distance({x:entry[0],y:entry[1]},op.p) >= 160)
-      ? {x:entry[0],y:entry[1]} : entryPoint(enemyStats[type].r);
+      ? {x:entry[0],y:entry[1]} : entryPoint(enemyStats[type].r,awayFrom);
     addEnemy(type, gate.x, gate.y);
+    return gate;
   };
-  spawnAt(spec.type);
-  if (spec.partner) spawnAt(spec.partner);
+  const primary = spawnAt(spec.type);
+  if (spec.partner) spawnAt(spec.partner,primary);
   for (const op of livingOps()) op.p.hp = Math.min(op.p.max, op.p.hp + 25);
   run.reserve += 42;
   reactOnRadio(spec.type === 'gatekeeper' ? 'gatekeeper' : 'boss');
@@ -842,6 +864,10 @@ function victory() {
   saveRecord();
   screen('victory','RELAY RESTORED','Relay restored',`Cleared all ${DFWaves.total} waves · ${run.kills} kills · ${score.toLocaleString()} score · Wins ${record.career.wins}`, 'Begin another run');
   tone(180,520,.8,.08,'triangle');
+}
+
+function bladeName(id) {
+  return DFArmory.melee.find(item=>item.id===id)?.name || id;
 }
 
 const gunRoles = ['sidearm','primary','heavy'];
@@ -1012,7 +1038,7 @@ function detonate(blast) {
     if (distance(blast, enemy) < blast.radius * .55) flay(enemy);
   }
   for (const op of livingOps()) {
-    if (distance(blast, op.p) < blast.radius) damagePlayer(blast.damage*.6,op,'explosion',blast);
+    if (distance(blast, op.p) < blast.radius) damagePlayer(blast.damage*.6,op,blast.source || 'explosion',blast);
   }
   for (const barrel of run.barrels) {
     if (!barrel.spent && distance(blast, barrel) < blast.radius) explodeBarrel(barrel);
@@ -1068,7 +1094,7 @@ function combatCue(kind, point, angle = 0) {
   const cues = run.combatCues ??= [];
   const {x,y} = point;
   if (cues.some(cue => cue.kind === kind && distance(cue, point) < 10 && cue.life > combatCueLife[kind] * .67)) return;
-  cues.push({kind,x,y,r:point.r || 15,angle,arc:point.arc,life:combatCueLife[kind]});
+  cues.push({kind,x,y,r:point.r || 15,angle,arc:point.arc,color:point.color,amount:point.amount,life:combatCueLife[kind]});
   if (cues.length > 32) cues.shift();
 }
 
@@ -1128,18 +1154,19 @@ function enemyAttack(enemy, gap, direct, dt) {
   const radial = enemy.type === 'inlaw' || enemy.type === 'carol' || choir;
   const cone = enemy.type === 'wake';
   const ranged = electric || radial || cone || enemy.type === 'spitter' || (boss && !enemy.nextCharge);
-  const charges = enemy.type === 'heavy' || enemy.type === 'warden' || enemy.type === 'squirrel' || enemy.type === 'saint' || pattern === 'ram' || boss;
-  const attackRange = {choir:395,ram:410,inlaw:182,carol:182}[enemy.type] ??
+  const lunge = enemy.lunge;
+  const charges = lunge || enemy.type === 'heavy' || enemy.type === 'warden' || enemy.type === 'squirrel' || enemy.type === 'saint' || pattern === 'ram' || boss;
+  const attackRange = lunge?.range ?? {choir:395,ram:410,inlaw:182,carol:182}[enemy.type] ??
     (boss ? (ranged ? 382 : 275) : ranged ? 320 : 235);
   if (enemy.windup) {
     enemy.windup = Math.max(0,enemy.windup-dt);
     if (enemy.windup) return;
     const rushed = enemy.enraged || (enemy.enrage || 1) > 1;
-    enemy.cooldown = (boss ? (rushed ? .85 : 1.35) : electric ? 1.35 : choir ? 1.65 : pattern === 'ram' ? 1.25 : ranged ? 2.5 : 3.4) * (rushed && (choir || pattern === 'ram') ? .7 : 1) / (enemy.enrage || 1);
+    enemy.cooldown = lunge?.cooldown ?? (boss ? (rushed ? .85 : 1.35) : electric ? 1.35 : choir ? 1.65 : pattern === 'ram' ? 1.25 : ranged ? 2.5 : 3.4) * (rushed && (choir || pattern === 'ram') ? .7 : 1) / (enemy.enrage || 1);
     if (boss) enemy.nextCharge = !enemy.nextCharge;
     if (ranged) {
       const {x,y,attackAngle} = enemy;
-      const source = enemy.type === 'gatekeeper' ? 'Gatekeeper shock bolt' :
+      const source = enemy.type === 'gatekeeper' ? 'Burning Bush shock bolt' :
         enemy.type === 'spitter' ? 'Spitter acid bolt' : `${enemyNames[enemy.type] || enemy.type} projectile`;
       for (const offset of radial ? Array.from({length:choir ? 14 : 8},(_,i)=>i*TAU/(choir ? 14 : 8)) : boss ? [-.38,-.19,0,.19,.38] : cone ? [-.22,0,.22] : [0]) {
         const angle = attackAngle + offset;
@@ -1148,11 +1175,11 @@ function enemyAttack(enemy, gap, direct, dt) {
         run.acid.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,life:radial && !choir ? 1.17 : 1.7,boss:boss||choir,electric,radial,source,damage:(boss||choir ? 18 : electric ? 13 : radial ? 16 : 14)*difficulty*actMult*(guests.includes(enemy.type) ? 1.2 : 1)});
       }
       tone(180,95,.25,.045,'sawtooth');
-    } else enemy.charge = pattern === 'ram' ? .76 : boss ? .58 : .43;
+    } else enemy.charge = lunge?.seconds ?? (pattern === 'ram' ? .76 : boss ? .58 : .43);
   } else if (!enemy.cooldown && (ranged || charges) && gap < attackRange &&
       (radial || gap > 55) && clearShot(enemy,nearestOp(enemy)?.p || run.p)) {
     enemy.attackAngle = direct;
-    enemy.windup = electric ? .31 : radial ? .78 : ranged ? .56 : .68;
+    enemy.windup = lunge?.windup ?? (electric ? .31 : radial ? .78 : ranged ? .56 : .68);
   }
 }
 
@@ -1207,7 +1234,7 @@ function shoot(op, target) {
       shred:trait.shred ? trait.shred + tier*.02 : 0, shredCap:(trait.shredCap || 1.4) + tier*.1,
       knockback:trait.knockback || 0, stagger:trait.stagger ? trait.stagger + tier*.05 : 0, staggerAt:trait.staggerAt || 0,
       chain: trait.chain && (!weapon.burst || op.burst === 2) ? trait.chain + tier : 0,
-      chainDamage:(trait.chainDamage || .5) + tier*.1, shot:run.triggerSerial, trigger, style: weapon.style || 'slug'});
+      chainDamage:(trait.chainDamage || .5) + tier*.1, shot:run.triggerSerial, trigger, quiet:!!trait.quiet, style: weapon.style || 'slug'});
   }
   if (heated) {
     if (run.reserve > 0) run.reserve--;
@@ -1236,10 +1263,16 @@ function shoot(op, target) {
     tone(110,45,.19,.11,'square');
     return;
   }
+  if (run.weapon === 'Quill crossbow') {
+    tone(255,110,.1,.04,'triangle');
+    return;
+  }
   const shellAngle = p.angle + Math.PI*.58;
   run.particles.push({x,y,dx:Math.cos(shellAngle)*85,dy:Math.sin(shellAngle)*85,life:.39,color:'#e3bd5b',casing:true});
-  gunSound('shot',run.weapon === 'Rivet SMG' ? .31 : .52,0,run.weapon === 'Rivet SMG' ? .25 : .48);
-  gunSound('casing',.49,.2);
+  const quiet = weapon.trait?.quiet;
+  const compactShot = quiet || run.weapon === 'Rivet SMG';
+  gunSound('shot',quiet ? .13 : compactShot ? .31 : .52,0,compactShot ? .25 : .48);
+  gunSound('casing',quiet ? .18 : .49,.2);
 }
 
 function burst(x, y, color, count) {
@@ -1290,20 +1323,33 @@ function mountOffers() {
 }
 
 const shop = [
-  {name:'Rivet SMG', detail:'Rapid automatic fire · 30-round base magazine · 84 rounds', cost:34, weapon:true, ammo:84},
-  {name:'Breach shotgun', detail:'Seven-pellet spread · 24 rounds', cost:42, weapon:true, ammo:24},
-  {name:'Scout rifle', detail:'Hard hits and longer targeting range · 32 rounds', cost:75, weapon:true, ammo:32},
+  ...DFArmory.guns.filter(item=>item.market).map(item=>({name:item.id,weapon:true,...item.market})),
+  ...DFArmory.melee.filter(item=>item.market).map(item=>({name:item.id,blade:true,detail:item.trait,...item.market})),
   {name:'Ammo pack', detail:'+48 reserve rounds · C to use', cost:18, item:'c'},
   {name:'Field medkit', detail:'Restores up to 40 HP · Z to use', cost:22, item:'z'},
   {name:'Armor plate', detail:'+30 armor, up to 60 · X to use', cost:28, item:'x'},
   {name:'Grenade',detail:'Blast a group · pack of 2',cost:16,throwable:'grenade'},
   {name:'Molotov cocktail',detail:'Leave a patch of fire · pack of 2',cost:19,throwable:'molotov'},
   {name:'Brick',detail:'Stagger a nearby enemy · pack of 2',cost:9,throwable:'brick'},
-  {name:'Poop',detail:'Leave a slowing stink cloud · pack of 2',cost:11,throwable:'stink'},
-  {name:'Bazooka',detail:'Direct-fire splash damage · 8 rounds',cost:92,weapon:true,ammo:8,wave:5},
-  {name:'Grenade launcher',detail:'Lob shells over cover · 12 rounds',cost:104,weapon:true,ammo:12,wave:7},
-  {name:'Cat bomb catapult',detail:'Lob a cat-shaped bomb that leaves fire · 10 rounds',cost:125,weapon:true,ammo:10,wave:9}
+  {name:'Poop',detail:'Leave a slowing stink cloud · pack of 2',cost:11,throwable:'stink'}
 ];
+
+function currentFieldOffer(item) {
+  const {name,weapon,blade,merchant,blueprint,wave=0,cost} = item;
+  const owned = weapon ? run.owned.has(name) : blade && run.meleeOwned.includes(name);
+  const equipped = owned && (weapon ? run.weapon : run.meleeId) === name;
+  const base = name === 'Rivet SMG' && run.wave === 1 ? 30 : cost;
+  const price = owned ? 0 : Math.max(1,Math.round(base*(run.shopSale || 1)));
+  const depth = Math.max(1,wave);
+  const atMerchant = run.shopSale < 1;
+  let lock = '';
+  if (equipped) lock = 'Already equipped';
+  else if (!owned && run.wave < wave) lock = `Available after wave ${depth}`;
+  else if (!owned && merchant && !atMerchant) lock = 'Trading Post exclusive';
+  else if (!owned && blueprint && !record.career.armory.blueprints.includes(name)) lock = 'Requires a secured blueprint';
+  else if (record.credits < price) lock = `Need ${price-record.credits} more credits`;
+  return {owned,equipped,price,lock};
+}
 
 function shopArt(name) {
   const icon = document.createElement('canvas');
@@ -1328,12 +1374,62 @@ function shopArt(name) {
       block(g,tube?51:35,10,tube?7:11,tube?8:13,'#272f2c','#a08c6f','#18251f',2);
       return icon;
     }
-    const long = name === 'Scout rifle' || name === 'Breach shotgun';
+    if (name === 'Widow revolver') {
+      block(g,10,10,40,5,'#837c6d','#d9c4a4','#3b3432',2);
+      block(g,21,10,13,9,'#756c64','#bab0a2','#393230',3);
+      block(g,13,16,9,11,'#815846','#ce9d6c','#4e3429',2);
+      return icon;
+    }
+    if (name === 'Quill crossbow') {
+      g.strokeStyle = '#bf9270';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(39,5); g.quadraticCurveTo(55,16,39,28); g.stroke();
+      g.strokeStyle = '#ded6bd';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(39,5); g.lineTo(34,16); g.lineTo(39,28); g.stroke();
+      block(g,12,14,36,5,'#6b472e','#cb9e74','#332a25',2);
+      g.fillStyle = '#ddcea7';
+      g.fillRect(34,15,21,2);
+      return icon;
+    }
+    if (name === 'Hush twins') {
+      for (const offset of [0,10]) {
+        block(g,9+offset,7+offset,33,5,'#607883','#a6bfca','#2d3d43',2);
+        block(g,15+offset,12+offset,7,6,'#53646d','#9fadb4','#2e373c',2);
+      }
+      return icon;
+    }
+    const long = ['Scout rifle','Breach shotgun','Mourner LMG','Nailer'].includes(name);
     const length = name === 'Service pistol' ? 28 : long ? 48 : 38;
     block(g,7,10,length,7,'#778c82',weapons[name].color,'#243a35',3);
     block(g,15,17,8,name === 'Rivet SMG' ? 12 : 8,'#7b5743','#c79e69','#4f3a30',2);
     if (long) block(g,28,15,18,5,'#a26c47','#dfaa78','#643b33',2);
     if (name === 'Scout rifle') block(g,25,4,14,4,'#a2b08d','#e6f5b9','#314637',2);
+    if (name === 'Mourner LMG') block(g,28,17,12,9,'#69746e','#bbc59f','#2e4031',2);
+    if (name === 'Nailer') block(g,35,10,20,3,'#4d6055','#d6d2a3','#25312a',2);
+  } else if (DFArmory.melee.some(item=>item.id===name || item.name===name)) {
+    const blade = DFArmory.melee.find(item=>item.id===name || item.name===name);
+    g.save();
+    g.translate(12,26);
+    g.rotate(-.34);
+    block(g,0,-4,13,6,'#79554a','#b99b82','#362c26',2);
+    if (blade.id==='Foam finger') {
+      block(g,12,-10,16,14,'#c16d9c',blade.color,'#74405b',3);
+      block(g,25,-12,16,5,'#cf7fab',blade.color,'#693e58',2);
+    } else if (blade.id==='Inflatable sword') {
+      block(g,9,-8,7,13,'#6cab97','#ccfff0','#35695d',2);
+      block(g,16,-7,34,10,'#72c8ae',blade.color,'#337d68',4);
+    } else if (blade.id==='Chainsaw') {
+      block(g,8,-12,15,15,'#bc6240','#ffd18a','#553426',3);
+      block(g,23,-9,24,7,'#7d9184','#bdcab4','#343e38',2);
+      g.fillStyle = '#d1d6c1';
+      for (let x=24;x<46;x+=4) g.fillRect(x,-11,2,2);
+    } else {
+      block(g,11,-6,blade.id==='Combat knife' ? 19 : 34,blade.id==='Machete' ? 8 : 4,blade.color,'#fbebbf','#685a47',2);
+      if (blade.id==='Golf club') block(g,43,-9,5,9,'#a8b6b0','#f0f7ec','#625d53',2);
+      if (blade.id==='Ball bat') block(g,24,-8,20,7,'#b6754a','#eac48c','#6b4330',3);
+    }
+    g.restore();
   } else if (secondarySlots.some(key=>throwables[key].name===name)) {
     const item = throwables[secondarySlots.find(key=>throwables[key].name===name)];
     g.fillStyle = item.color;
@@ -1385,7 +1481,7 @@ function openOutpost(openTradingPost = false) {
   DFOverhaul.onOutpost(run,record);
   run.resumingOutpost = false;
   if (globalThis.DF_HEADLESS) { showOutpostScreen(); return; }
-  $('shopTabs').dataset.filter = 'kit';
+  $('shopTabs').dataset.filter = run.shopSale < 1 && openTradingPost ? 'market' : 'kit';
   $('shopStatus').textContent = run.wave===4 && run.jungleRifleAwarded ? 'Scout rifle and 32 rounds claimed.' : '';
   if (openTradingPost) openArmory();
   else showOutpostScreen();
@@ -1410,74 +1506,84 @@ function renderShop(focusName) {
       $('action').focus();
     });
   }
+  const atMerchant = run.shopSale < 1;
+  $('marketTab').hidden = !atMerchant;
+  const items = shop.filter(item=>{
+    const {name,weapon,blade,throwable,merchant} = item;
+    const category = blade ? 'blades' : weapon ? (gunRole(name)==='heavy'?'heavy':'weapons') : throwable ? 'throwables' : 'supplies';
+    if (filter==='market') return merchant || name==='Breach shotgun' || name==='Golf club' || name==='Ball bat';
+    if (filter==='kit') return ['Rivet SMG','Field medkit','Ammo pack',run.trial,run.jungleBossReward].includes(name) ||
+      (name==='Scout rifle' && run.jungleRifleAwarded);
+    return category===filter;
+  }).map(item=>({item,...currentFieldOffer(item)})).sort((a,b)=>Number(!!a.lock)-Number(!!b.lock));
   list.replaceChildren();
-  for (const item of shop) {
-    const {name,detail,cost,weapon,item:slot,throwable,wave} = item;
-    const category = wave ? 'heavy' : weapon ? 'weapons' : throwable ? 'throwables' : 'supplies';
-    const rifle = name==='Scout rifle' && run.wave>=4 && run.wave<=5 && run.jungleRifleAwarded && run.owned.has(name);
-    const starterSMG = name==='Rivet SMG' && (run.wave<=5 || run.owned.has(name));
-    const starterOffer = starterSMG || name==='Field medkit' || name==='Ammo pack' ||
-      name===run.trial || rifle || (run.wave===5 && name===run.jungleBossReward);
-    if (filter==='kit' ? !starterOffer : category!==filter) continue;
-    if (weapon && filter!=='kit' && record.career?.armory && !run.owned.has(name) && name !== run.trial) continue;
-    const owned = weapon && run.owned.has(name);
-    const equipped = owned && run.weapon === name;
-    const locked = !owned && run.wave<(wave ?? 0);
-    const openingPrice = name==='Rivet SMG' && run.wave===1 ? 30 : cost;
-    const priceNow = owned ? cost : Math.max(1,Math.round(openingPrice*(run.shopSale||1)));
-    const unavailable = locked || equipped || (!owned && record.credits < priceNow);
+  for (const {item,owned,equipped,price:cost,lock} of items) {
+    const {name,detail,weapon,blade,item:slot,throwable,ammo} = item;
+    const label = bladeName(name);
     const button = document.createElement('button');
-    const label = document.createElement('strong');
+    const title = document.createElement('strong');
     const copy = document.createElement('small');
-    button.type = 'button';
-    label.textContent = name;
+    const status = document.createElement('span');
     const price = document.createElement('span');
+    button.type = 'button';
+    title.textContent = label;
+    status.className = 'offer-status';
+    status.textContent = lock || (owned ? 'In your kit' : blade || weapon ? 'For this run' : 'Supply');
     price.className = 'price';
-    price.textContent = locked ? `After wave ${wave}` : equipped ? 'Equipped' : owned ? 'Owned · Equip' : `${priceNow} credits`;
+    price.textContent = equipped ? 'Equipped' : owned ? 'Equip · free' : `${cost} credits`;
     const count = slot ? run.stock[slot] : throwable ? run.throwStock[throwable] : null;
-    const slotName = weapon ? gunRole(name) : null;
-    const currentGun = slotName && run.loadout?.[slotName];
-    const swap = slotName && currentGun!==name ? (currentGun ? ` · Replaces ${currentGun} in ${slotName}` : ` · Fills ${slotName} slot`) : '';
+    const slotName = weapon ? gunRole(name) : blade ? 'blade' : null;
+    const current = weapon ? run.loadout[slotName] : blade ? run.meleeId : null;
+    const swap = slotName && current!==name ? (current ? `Replaces ${bladeName(current)} in your ${slotName} slot.` : `Fills your ${slotName} slot.`) : '';
     const description = run.wave === 1 && name === 'Rivet SMG' ?
-      'Dodge in, tag an isolated enemy, then finish with V while it staggers.' :
-      rifle ? 'Step out from cover and line up a shot through multiple targets.' : detail;
-    copy.textContent = `${description}${count===null?'':' · Carrying '+count}${swap}`;
-    button.append(shopArt(name),label,price,copy);
-    button.setAttribute('aria-disabled',String(Boolean(unavailable)));
+      'Dodge in, tag an isolated enemy, then finish with V while it staggers.' : detail;
+    const fitting = [description, count!==null ? `Carrying ${count}.` : '', !owned && ammo ? `Includes ${ammo} rounds.` : '', swap].filter(Boolean).join(' ');
+    copy.textContent = description;
+    button.append(shopArt(name),title,price,status,copy);
+    button.dataset.offer = lock ? 'preview' : 'ready';
+    button.setAttribute('aria-disabled','false');
     button.onclick = () => {
-      if (unavailable || mode !== 'armory') return;
-      reviewOffer(name,price.textContent,copy.textContent,()=>{
-        if (mode !== 'armory') return;
-        if (!owned) {
-          changeCredits(-priceNow);
-          run.spent += priceNow;
-          run.tripSpent += priceNow;
-        }
-        if (weapon) {
-          if (!owned) run.reserve += item.ammo;
-          run.owned.add(name);
-          slotWeapon(name);
-        } else if (throwable) {
-          run.throwStock[throwable] += 2;
-          if (!run.throwStock[run.secondary]) run.secondary = throwable;
-        } else run.stock[slot]++;
-        const result = weapon ? 'equipped' : 'added to your belt';
-        $('shopStatus').textContent = owned ? `${name} equipped.` :
-          `${name} ${result} · paid ${priceNow} credits · ${record.credits} left.`;
-        if (globalThis.DFOverhaul) DFOverhaul.saveCheckpoint(run,record);
-        tone(270,470,.13,.045);
-        renderShop(name);
-        $('action').focus({preventScroll:true});
-      });
+      if (mode !== 'armory') return;
+      reviewOffer(label,price.textContent,[lock,fitting].filter(Boolean).join(' · '),
+        lock ? null : ()=>purchaseFieldOffer(item));
     };
     list.append(button);
     if (name === focusName) button.focus({preventScroll:true});
   }
-  if (!list.children.length) {
+  if (!items.length) {
     const empty = document.createElement('p');
-    empty.textContent = 'No offers on this shelf.';
+    empty.textContent = 'No gear on this shelf. Choose another category or continue to the route map.';
     list.append(empty);
   }
+}
+
+function purchaseFieldOffer(item) {
+  if (mode !== 'armory') return;
+  const {name,weapon,blade,throwable,ammo} = item;
+  const {owned,price,lock} = currentFieldOffer(item);
+  if (lock) return;
+  if (price) {
+    changeCredits(-price);
+    run.spent += price;
+    run.tripSpent += price;
+  }
+  if (weapon) {
+    if (!owned) run.reserve += ammo || 0;
+    run.owned.add(name);
+    slotWeapon(name);
+  } else if (blade) {
+    if (!owned) run.meleeOwned.push(name);
+    run.meleeId = name;
+  } else if (throwable) {
+    run.throwStock[throwable] += 2;
+    if (!run.throwStock[run.secondary]) run.secondary = throwable;
+  } else run.stock[item.item]++;
+  const result = blade || weapon ? 'equipped for this run' : 'added to your belt';
+  $('shopStatus').textContent = `${bladeName(name)} ${result}${price ? ` · Paid ${price} credits · ${record.credits} left` : ''}.`;
+  DFOverhaul.saveCheckpoint(run,record);
+  tone(270,470,.13,.045);
+  renderShop(name);
+  $(run.shopSale < 1 ? 'routeFromArmory' : 'action').focus({preventScroll:true});
 }
 
 function die() {
@@ -1534,7 +1640,8 @@ function stepOperators(dt) {
     }
     const v = intent.move;
     const vector = terrainMovement(v, dt, op);
-    const stride = op.p.speed*dt*(op.powers.haste ? 1.42 : 1);
+    const pace = intent.fire ? (weapons[run.weapon].trait?.firingSpeed ?? 1) : 1;
+    const stride = op.p.speed*dt*(op.powers.haste ? 1.42 : 1)*pace;
     if (op.roll) move(op.p, op.rollX*530*dt, op.rollY*530*dt);
     else move(op.p, vector.x*stride, vector.y*stride);
     const barrel = intent.barrel ? findBarrel(op) : null;
@@ -1888,8 +1995,9 @@ function step(dt) {
       }
     }
     enemy.angle = a;
+    const chargeSpeed = enemy.lunge?.speed ?? {ram:475,squirrel:365,gatekeeper:315}[enemy.type] ?? 260;
     const speed = (enemy.windup || enemy.recovery > 0 || (holdRange && gapToPlayer >= 145) ? 0 :
-      groundSlow(enemy.x, enemy.y) * (enemy.charge ? (enemy.type === 'ram' ? 475 : enemy.type === 'squirrel' ? 365 : enemy.type === 'gatekeeper' ? 315 : 260) : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
+      groundSlow(enemy.x, enemy.y) * (enemy.charge ? chargeSpeed : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
     const {x,y} = enemy;
     const charging = enemy.charge > 0;
     move(enemy,(enemy.charge?Math.cos(a):dx)*speed*dt*slowing,
@@ -1899,7 +2007,8 @@ function step(dt) {
       if (enemy.charge > 0) endCharge(enemy);
     }
     if (enemy.type !== 'brawler' && distance(p,enemy) < p.r + enemy.r + 2) {
-      const source = enemy.type === 'gatekeeper' && speed > 0 && charging ? 'Gatekeeper charge' : `${enemy.type} contact`;
+      const source = speed > 0 && charging && enemy.type === 'gatekeeper' ? 'Burning Bush charge' :
+        speed > 0 && charging && enemy.lunge ? `${enemyNames[enemy.type]} lunge` : `${enemy.type} contact`;
       damagePlayer(enemy.damage,quarry,source,enemy);
     }
     if (mode !== 'play') return;
@@ -1971,6 +2080,7 @@ function step(dt) {
           }
         }
         if (globalThis.DFOverhaul) DFOverhaul.onBandHit(run, hit, bullet);
+        if (hit.hp <= 0 && bullet.quiet) hit.quietKill = true;
         if (!blocked && hit.hp > 0 && !bullet.impact) combatCue('hit',bullet);
         if (!blocked) hit.hit = .11;
         move(hit,bullet.dx*.009,bullet.dy*.009);
@@ -2007,10 +2117,14 @@ function step(dt) {
     run.streakTime = 2.7;
     if (run.streak % 5 === 0) tone(270,610,.17,.04,'square');
     changeCredits(globalThis.DFOverhaul ? DFOverhaul.payKill(run, enemy, bosses, guests, specials) : Math.round((bosses.includes(enemy.type) ? 35 : 2) * (run.route?.creditMult || 1)));
-    if (!enemy.meleeKill) { run.noise = 1.2; run.noiseAt = {x: enemy.x, y: enemy.y}; }
+    if (!enemy.meleeKill && !enemy.quietKill) { run.noise = 1.2; run.noiseAt = {x: enemy.x, y: enemy.y}; }
     if (globalThis.DFOverhaul) DFOverhaul.onBandKill(run, enemy);
     if (globalThis.DFArmory && (enemy.elite || bosses.includes(enemy.type)) && roll() < .28) {
-      const locked = (DFArmory.guns || []).find(gun => gun.unlock === 'blueprint' && !run.owned.has(gun.id) && !(run.unsecured || []).includes(gun.id));
+      const collection = record.career.armory;
+      const locked = [...DFArmory.guns,...DFArmory.melee].find(item =>
+        item.unlock === 'blueprint' && item.depth <= run.wave+2 &&
+        !collection.owned.includes(item.id) && !collection.blueprints.includes(item.id) &&
+        !run.owned.has(item.id) && !(run.unsecured || []).includes(item.id));
       if (locked) {
         run.unsecured = run.unsecured || [];
         run.unsecured.push(locked.id);
@@ -2020,10 +2134,11 @@ function step(dt) {
       const spec = DFWaves.elites.splitting;
       for (let i = 0; i < spec.splitCount; i++) addEnemy(spec.splitInto, enemy.x + (i - .5) * 16, enemy.y, true);
     }
-    if (enemy.elite === 'volatile') {
-      const spec = DFWaves.elites.volatile.deathBlast;
-      run.fuses = run.fuses || [];
-      run.fuses.push({x: enemy.x, y: enemy.y, fuse: spec.fuse, radius: spec.radius, damage: spec.damage, volatile: true});
+    const deathBlast = enemy.deathBlast || (enemy.elite === 'volatile' && DFWaves.elites.volatile.deathBlast);
+    if (deathBlast) {
+      const {fuse,radius,damage} = deathBlast;
+      run.fuses.push({x:enemy.x,y:enemy.y,fuse,duration:fuse,radius,damage,waitForExit:enemy.type === 'pumpkin',
+        source:enemy.type === 'pumpkin' ? 'Pumpkin Head blast' : 'Volatile enemy blast'});
     }
     leaveRemains(enemy);
     combatCue('kill',enemy,enemy.angle);
@@ -2070,7 +2185,7 @@ function step(dt) {
   syncLeft();
   updateHud();
   const entry = DFWaves.wave(run.wave);
-  if (run.budget <= 0 && !run.enemies.length && (!entry.boss || run.bossStarted)) openFieldExit();
+  if (run.budget <= 0 && !run.enemies.length && !run.fuses.some(blast=>blast.waitForExit) && (!entry.boss || run.bossStarted)) openFieldExit();
   } finally {
     inSim = false;
     drainEvents();
@@ -2336,12 +2451,14 @@ function paintMagazine(ammo) {
 function paintHud() {
   const {p,wave,left,enemies,ammo,reserve} = run;
   const squad = run.squad;
-  const boss = enemies.find(enemy => bosses.includes(enemy.type));
-  $('boss').hidden = !boss;
-  if (boss) {
-    $('bossName').textContent = enemyNames[boss.type];
-    $('bossHealth').max = boss.maxHp;
-    $('bossHealth').value = boss.hp;
+  const activeBosses = enemies.filter(enemy=>bosses.includes(enemy.type));
+  for (const [index,suffix] of ['','Alt'].entries()) {
+    const boss = activeBosses[index];
+    $(`boss${suffix}`).hidden = !boss;
+    if (!boss) continue;
+    $(`boss${suffix}Name`).textContent = enemyNames[boss.type];
+    $(`boss${suffix}Health`).max = boss.maxHp;
+    $(`boss${suffix}Health`).value = boss.hp;
   }
   $('health').textContent = squad.length>1
     ? squad.map((op,index)=>`P${index+1} ${op.dead?'OUT':Math.ceil(op.p.hp)}`).join(' · ')
@@ -2357,11 +2474,11 @@ function paintHud() {
   const unsecured = run.unsecured?.length ?? run.unsecuredCount ?? 0;
   $('unsecured').hidden = !unsecured;
   $('unsecured').textContent = unsecured ? `${unsecured} unsecured` : '';
-  const prompts = ['WASD to move · Space to fire',
-    'Shift to dodge', 'Tag an enemy, then finish with V', 'Use cover against Spitters',
-    'Dodge sideways, then fire'];
+  const prompts = {1:'WASD to move · Space to fire', 2:'Shift to dodge',
+    3:'Sidestep Cleavers · V finishes staggered foes', 4:'Use cover against Spitters',
+    5:'Dodge sideways, then fire', 9:'Pumpkin Heads explode after they fall'};
   const coaching = !run.visit && run.elapsed-(run.roomStartedAt ?? run.elapsed) < 8;
-  $('combatPrompt').textContent = run.exit ? 'Wave clear · Exit open' : coaching ? prompts[wave-1] || '' : '';
+  $('combatPrompt').textContent = run.exit ? 'Wave clear · Exit open' : coaching ? prompts[wave] || '' : '';
   document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
   const standing = pitUnder(p.x,p.y,8);
@@ -2746,6 +2863,7 @@ function drawAttackWarning(enemy) {
   const {x,y,r,type,windup,attackAngle:angle} = enemy;
   const boss = bosses.includes(type);
   const shock = type === 'gatekeeper' && !enemy.nextCharge;
+  const radialBoss = type === 'choir' || type === 'inlawBoss';
   if (!windup || !Number.isFinite(angle)) return;
   if (type==='brawler') {
     ctx.fillStyle = '#ff68514f';
@@ -2755,13 +2873,13 @@ function drawAttackWarning(enemy) {
     ctx.closePath();
     ctx.fill();
   }
-  if (type === 'choir') {
+  if (radialBoss) {
     for (let i=0;i<14;i++) {
       const a=enemy.attackAngle+i*TAU/14;
       line(x+Math.cos(a)*35,y+Math.sin(a)*35,x+Math.cos(a)*128,y+Math.sin(a)*128,'#c994ba94',1.6);
     }
   }
-  if (type === 'inlaw' || type === 'choir' || type === 'carol') {
+  if (type === 'inlaw' || radialBoss || type === 'carol') {
     ctx.strokeStyle = '#ff9dc8';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -2769,7 +2887,7 @@ function drawAttackWarning(enemy) {
     ctx.stroke();
   }
   const color = shock ? '#a3ddff' : type === 'spitter' ? '#c0ee80' : '#ff9d6e';
-  const length = shock ? 355 : type === 'spitter' ? 320 : boss ? 205 : 111;
+  const length = enemy.lunge ? enemy.lunge.speed*enemy.lunge.seconds+r : (shock ? 355 : type === 'spitter' ? 320 : boss ? 205 : 111);
   if (type === 'gatekeeper' && !shock) {
     const ax = Math.cos(angle), ay = Math.sin(angle);
     ctx.fillStyle = '#e85a2940';
@@ -2783,12 +2901,13 @@ function drawAttackWarning(enemy) {
   }
   ctx.save();
   ctx.setLineDash([5,7]);
-  if (type === 'ram') {
+  if (type === 'ram' || enemy.lunge) {
     const angle = enemy.attackAngle;
     const ax = Math.cos(angle), ay = Math.sin(angle);
     for (const side of [-1,1]) {
       const x0 = x-ay*r*side, y0 = y+ax*r*side;
-      line(x0,y0,x0+ax*360,y0+ay*360,'#ffae6e',2);
+      const span = enemy.lunge ? length : 360;
+      line(x0,y0,x0+ax*span,y0+ay*span,'#ffae6e',2);
     }
   }
   for (const offset of shock ? [-.38,-.19,0,.19,.38] : type === 'wake' ? [-.22,0,.22] : [0]) {
@@ -2810,7 +2929,7 @@ function drawCombatCue(cue) {
     ctx.beginPath();
     ctx.arc(0,0,r,angle-cue.arc,angle+cue.arc);
     ctx.stroke();
-    ctx.strokeStyle = '#ffe2a6';
+    ctx.strokeStyle = cue.color || '#ffe2a6';
     ctx.lineWidth = 4;
     ctx.stroke();
   } else if (kind === 'execute') {
@@ -2818,9 +2937,10 @@ function drawCombatCue(cue) {
     ctx.font = 'bold 18px monospace';
     ctx.strokeStyle = '#151a14';
     ctx.lineWidth = 4;
-    ctx.strokeText('+8 AMMO',0,-r-17);
+    const reward = `+${cue.amount ?? 8} AMMO`;
+    ctx.strokeText(reward,0,-r-17);
     ctx.fillStyle = '#fff0b1';
-    ctx.fillText('+8 AMMO',0,-r-17);
+    ctx.fillText(reward,0,-r-17);
   } else if (kind === 'kill') {
     ctx.rotate(angle);
     ctx.fillStyle = '#1c1518';
@@ -2873,7 +2993,7 @@ function drawEnemySprite(id, frame, size, scale, flipX, ground, hit) {
 }
 
 function drawEnemy(enemy) {
-  const {x,y,r,angle,type,hit,phase} = enemy;
+  const {x,y,r,angle,type,hit,phase,female} = enemy;
   const guest = guestLooks[type];
   const boss = bosses.includes(type);
   if (specials.includes(type)) glow(x,y,r*2.5,type === 'volt' ? '#ffdc634c' : '#ff94b350');
@@ -2886,7 +3006,7 @@ function drawEnemy(enemy) {
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
   ctx.fillStyle = '#10171496';
   ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
-  const canDraw = DFArt.ready && jungleRoom() && !enemy.lost && !enemy.flayed;
+  const canDraw = DFArt.ready && run && !enemy.lost && !enemy.flayed;
   const ground = r*.96;
   if (!boss && type !== 'shade') {
     ctx.strokeStyle = '#829a8652';
@@ -2895,11 +3015,22 @@ function drawEnemy(enemy) {
     ctx.ellipse(0,r*.83,r*.91,r*.29,0,0,TAU);
     ctx.stroke();
   }
-  const drifter = canDraw && type === 'drifter' &&
-    drawEnemySprite('enemy.drifter', Math.floor(animation*6+phase), 32, r*2.9/32, Math.cos(angle)<0, ground, hit);
-  const gatekeeper = canDraw && run.wave === 5 && type === 'gatekeeper' &&
-    drawEnemySprite('boss.gatekeeper.bush', 0, 128, r*3.5/128, false, ground, hit);
-  if (!drifter && !gatekeeper) drawEnemyBody(enemy, guest, boss);
+  const family = female && ['drifter','runner'].includes(type) ? 'female' :
+    {runner:'drifter',sprinter:'drifter',brawler:'clown',warden:'armored',heavy:'strong',
+      choir:'cheeseburger',ram:'bigfoot',inlawBoss:'inlaw'}[type] || type;
+  const bob = record.career.reducedMotion || enemy.windup ? 0 : Math.sin(animation*12+phase)*1.15;
+  const painted = canDraw && drawEnemySprite(`enemy.field.${family}`,0,96,
+    r*(boss?3.75:3.4)/96,Math.cos(angle)<0,ground+bob,hit);
+  const bush = canDraw && type === 'gatekeeper' &&
+    drawEnemySprite('boss.gatekeeper.bush',0,128,r*3.5/128,false,ground,hit);
+  if (!painted && !bush) drawEnemyBody(enemy,guest,boss);
+  if (painted && type==='guard' && !enemy.stun) {
+    ctx.strokeStyle = '#a4deef';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0,0,r*1.17,angle-1,angle+1);
+    ctx.stroke();
+  }
   if (enemy.flayed) {
     ctx.fillStyle = '#9a241ccc';
     ctx.fillRect(-r*.5, -r*.02, r, r*.5);
@@ -2928,6 +3059,17 @@ function drawEnemy(enemy) {
 
 function drawEnemyBody(enemy, guest, boss) {
   const {r,angle,type,hit,phase,female} = enemy;
+  if (type === 'cleaver') {
+    const skin = hit ? '#fff0c9' : '#a28d66';
+    block(ctx,-r,-r*.34,2*r,r*.82,'#794c38','#d89767','#392622',3);
+    for (const side of [-1,1]) {
+      line(side*r*.7,0,side*r*1.45,r*.62,skin,4);
+      line(side*r*.65,-r*.1,side*r*1.2,-r*.55,skin,4);
+    }
+    block(ctx,-r*.41,-r*.72,r*.82,r*.72,skin,'#d5bf92','#514940',2);
+    block(ctx,r*.8,-r*.75,r*.64,r*.37,'#9eaba9','#edf0e1','#374143',2);
+    return;
+  }
   const stride = Math.sin(animation * (type === 'runner' ? 16 : 11) + phase) * r*.2;
   const skin = hit ? '#fff0c9' : guest ? guest.face : boss ? '#a999ce' : type === 'spitter' ? '#a8cb70' : '#a2a77a';
   const coat = female ? '#a45f79' : enemyStats[type].color;
@@ -3016,7 +3158,7 @@ function drawEnemyBody(enemy, guest, boss) {
     for (const side of [-1,1]) block(ctx,side*r*.48-r*.15,-r*1.31,r*.31,r*.46,fur,'#f5ce82','#4b372d',2);
     if (type === 'squirrel') block(ctx,r*.64,-r*.84,r*.68,r*1.35,'#885e48','#d5986a','#553c30',4);
   }
-  if (type === 'inlaw' || type === 'choir' || type === 'carol') {
+  if (type === 'inlaw' || type === 'inlawBoss' || type === 'choir' || type === 'carol') {
     block(ctx,-r*.57,-r*1.02,r*1.1,r*.29,'#c9bdab','#f0e5cb','#786b6c',3);
     line(-r*.45,-r*.48,r*.48,-r*.48,'#e497da',3);
   }
@@ -3387,10 +3529,16 @@ function draw() {
   }
   if (run) {
     for (const blast of run.fuses || []) {
-      ctx.strokeStyle = '#ff8b56cc';
+      ctx.strokeStyle = '#ffa164d9';
       ctx.lineWidth = 2;
+      ctx.save();
+      ctx.setLineDash([5,5]);
       ctx.beginPath();
-      ctx.arc(blast.x, blast.y, Math.max(8, blast.radius * (1 - blast.fuse / .6)), 0, TAU);
+      ctx.arc(blast.x,blast.y,blast.radius,0,TAU);
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(blast.x,blast.y,Math.max(8,blast.radius*(1-blast.fuse/(blast.duration || .6))),0,TAU);
       ctx.stroke();
     }
     if (run.surgeIn != null && run.surgeIn < 1 && run.surgeIn > 0) {
@@ -3626,21 +3774,20 @@ $('touchDodge').onclick = () => dodge();
 $('touchBarrel').onclick = () => { barrelQueued = true; };
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
 globalThis.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
-$('sound').onclick = async () => {
-  if (sound) sound = false;
-  else {
-    try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      audio ??= new Audio();
-      await audio.resume();
-      sound = audio.state === 'running';
-      if (sound) void loadGunSamples();
-    } catch {}
+if (!globalThis.DF_HEADLESS) {
+  for (const event of ['pointerdown','click','keydown']) {
+    document.addEventListener(event, input => {
+      if (input.target !== $('sound') && audio?.state !== 'running') void unlockSound();
+    },{capture:true});
   }
-  $('sound').textContent = sound ? 'Sound on' : 'Sound off';
-  $('sound').setAttribute('aria-pressed',String(sound));
-  syncMenuMusic();
-  tone(280,400,.1,.04);
+  paintSound();
+}
+$('sound').onclick = () => {
+  sound = !sound;
+  DFSessionStore.setSound(localStorage,sessionSave,sound);
+  paintSound();
+  if (sound) void unlockSound();
+  else syncMenuMusic();
 };
 function careerLine() {
   const bonus = Math.min(5, Math.floor(record.total / 25));
@@ -3678,11 +3825,12 @@ function publishMotion() {
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
-      attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery,
+      attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,
       elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
     })),
     combatCues:run.combatCues || [],
+    fuses:(run.fuses || []).map(({x,y,fuse,duration,radius})=>({x,y,fuse,duration,radius})),
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug'})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
     drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal, power:drop.power || null})),
@@ -3767,6 +3915,7 @@ function applyMotion(msg) {
     run.weather = msg.hazard.weather || 'clear';
   }
   run.combatCues = msg.combatCues || [];
+  run.fuses = msg.fuses || [];
   run.bullets = msg.bullets;
   run.acid = msg.acid;
   run.drops = msg.drops.map(drop => ({...drop, ttl:8}));
