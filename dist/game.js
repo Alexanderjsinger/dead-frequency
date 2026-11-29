@@ -2749,7 +2749,8 @@ function drawBattlefield() {
     if (barrel.spent) continue;
     const {x,y} = barrel;
     if(usesFieldArt()){
-      if(run.region.name==='Midnight Pizza')drawPizzaCanister(barrel);
+      if(run.region.name==='Rail Depot')drawRailDrum(barrel);
+      else if(run.region.name==='Midnight Pizza')drawPizzaCanister(barrel);
       else if(run.region.name==='Laboratory')drawLabCanister(barrel);
       else if(run.region.name==='Tundra')drawTundraDrum(barrel);
       else if(run.region.name==='Hospital')drawHospitalCanister(barrel);
