@@ -24,10 +24,10 @@ function firstExisting(candidates) {
 }
 
 // Load data/waves.js (and data/armory.js if present) in a sandbox.
-// The page is served from dist/, so those copies are the fallback.
+// Model the wave table served by the preview.
 const sandbox = {globalThis: {}};
 sandbox.globalThis = sandbox;
-vm.runInNewContext(fs.readFileSync(firstExisting(['data/waves.js', 'dist/data/waves.js']), 'utf8'), sandbox);
+vm.runInNewContext(fs.readFileSync(firstExisting(['dist/data/waves.js', 'data/waves.js']), 'utf8'), sandbox);
 const armoryPath = firstExisting(['data/armory.js', 'dist/data/armory.js']);
 if (fs.existsSync(armoryPath)) vm.runInNewContext(fs.readFileSync(armoryPath, 'utf8'), sandbox);
 const D = sandbox.DFWaves;
@@ -48,6 +48,9 @@ if (gamePath) {
 const match = fs.readFileSync(gamePath, 'utf8').match(/const enemyStats = (\{[\s\S]*?\n\});/);
 if (match) { enemyStats = vm.runInNewContext('(' + match[1] + ')'); source = 'game.js'; }
 }
+const roleData = fs.readFileSync(path.join(root,'dist/data/enemies.js'),'utf8');
+const roles = vm.runInNewContext(roleData+';({enemyRoles,swarmPack:roleRules.swarmPack})');
+for (const [type, role] of Object.entries(roles.enemyRoles)) if (role.stats) enemyStats[type] = role.stats;
 for (const [k, v] of Object.entries(D.newEnemies)) enemyStats[k] ??= v;
 
 // Player power model. In a run, damage per shot grows with Hot load picks plus mastery.
@@ -83,9 +86,15 @@ avgHp += enemyHp(type, w) * weight / mixTotal;
 const eliteHp = entry.eliteTypes.length
 ? entry.eliteTypes.reduce((a, k) => a + D.elites[k].hpMult, 0) / entry.eliteTypes.length : 1;
 const hpFactor = 1 + eliteChance * (entry.eliteTypes.length ? eliteHp - 1 : .6);
-const guaranteedCost = entry.guaranteed.reduce((a, t) => a + D.costOf(t), 0);
-const count = Math.round((budget - guaranteedCost) / avgCost) + entry.guaranteed.length;
-const pool = (count - entry.guaranteed.length) * avgHp * hpFactor + entry.guaranteed.reduce((a, t) => a + enemyHp(t, w), 0);
+const opening = (D.openings[w] || []).flat().flatMap(member => {
+  if (typeof member === 'string') return [member];
+  const count = member.pack ? Math.round((roles.swarmPack[0]+roles.swarmPack[1])/2) : 1;
+  return Array(count).fill(member.type);
+});
+const guaranteed = [...opening,...entry.guaranteed];
+const guaranteedCost = guaranteed.reduce((a, t) => a + D.costOf(t), 0);
+const count = Math.round((budget - guaranteedCost) / avgCost) + guaranteed.length;
+const pool = (count - guaranteed.length) * avgHp * hpFactor + guaranteed.reduce((a, t) => a + enemyHp(t, w), 0);
 let boss = 0;
 if (entry.boss) {
 boss = bossHp(entry.boss.type, w, entry.boss.hpMult);
@@ -96,8 +105,9 @@ const wardens = entry.guaranteed.filter(t => t === 'warden').length;
 const bossCount = entry.boss ? (entry.boss.partner ? 2 : 1) : 0;
 const E = D.economy;
 const perKill = E.creditsPerKill[entry.act - 1];
+const clearPay = w===1 ? E.openingClear : E.waveClear[entry.act - 1];
 const credits = Math.round((count * (perKill + E.streakBonusPerKill) + E.specialBonus + wardens * (E.wardenBonus - perKill)
-+ eliteChance * count * perKill * (E.eliteMult - 1) + E.waveClear[entry.act - 1] + bossCount * E.bossBonus) * cyc(w, C.creditMult));
++ eliteChance * count * perKill * (E.eliteMult - 1) + clearPay + bossCount * E.bossBonus) * cyc(w, C.creditMult));
 return {
 wave: w, cycle, act: entry.act, budget, count, credits,
 playerDamage: playerDamage(w),

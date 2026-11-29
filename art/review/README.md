@@ -1,0 +1,5 @@
+# Enemy signal studies
+
+The three corrected review boards in `dist/art-review/` derive from the owner's Kira Art sheets under `art/source/`. The layered composition in `sheets.html` references the originals and contains the label overlays, portrait crops, variant contour treatment, flechette and overhead Raptor. Open it in a browser served from the repository root to inspect the source at original resolution. Sheet 01 contains a visible “Jungle Shooter” footer, corrected in its derived copy. The footer of any separately supplied silhouette sheet remains open.
+
+The six-cell study atlas was created with OpenAI ImageGen for this preview. Its subjects are Pizza Delivery, the Clown Car with driver, Influencer, Mime, Exterminator and Screamer. The Rival study composes a named, scarred existing Drifter, reflecting its modifier design. These are art studies pending owner review. The independent field lineup uses the game's own drawEnemy renderer with front-facing, idle actors. It includes the legacy guests and bosses.

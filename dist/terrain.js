@@ -1,5 +1,182 @@
 'use strict';
 
+function jungleRoom() {
+  return globalThis.DFRooms?.jungleRoom(run?.wave);
+}
+
+function visitRoom() {
+  return globalThis.DFRooms?.visits[run?.visit?.kind];
+}
+
+function buildWaveCover() {
+  const room = visitRoom() || jungleRoom();
+  if (room) return room.cover.map(([x,y,w,h]) => ({x,y,w,h}));
+  const boxes = makeCover(arena,run.seed+run.wave*19013,run.sector);
+  if (globalThis.DFOverhaul) DFOverhaul.dressMap(run,boxes,W,H);
+  return boxes;
+}
+
+function creekSlow(x, y) {
+  if (arena !== arenas[1]) return 1;
+  const room = jungleRoom();
+  if (!room) {
+    const center = 350-x*.065-Math.sin(x/W*Math.PI)*29;
+    return Math.abs(y-center)<32 ? .72 : 1;
+  }
+  const creek = room.creek;
+  if (!creek || x < creek.from || x > creek.to) return 1;
+  return Math.abs(y-DFRooms.creekCenter(x))<creek.halfWidth ? creek.slow : 1;
+}
+
+function paintJungleRoom() {
+  const room = jungleRoom();
+  if (room?.creek) {
+    const {from,to,halfWidth} = room.creek;
+    for (const [extra,color] of [[14,'#273a31'],[0,'#42695e'],[-16,'#51786a']]) {
+      ctx.beginPath();
+      ctx.lineWidth = (halfWidth+extra)*2;
+      ctx.strokeStyle = color;
+      for (let x=from; x<to; x+=8) {
+        const y = DFRooms.creekCenter(x);
+        if (x===from) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    for (const x of [from-40,to+38]) {
+      const y = DFRooms.creekCenter(x);
+      ctx.fillStyle = '#3e3628';
+      ctx.fillRect(x-25,y-67,50,134);
+      for (let dy=-63; dy<=63; dy+=12) line(x-24,y+dy,x+24,y+dy,'#a78d5f',2);
+    }
+  }
+  if (room?.chargeLane) {
+    const {x,y,w,h} = room.chargeLane;
+    ctx.fillStyle = '#6450342a';
+    ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle = '#b79a6288';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([13,15]);
+    ctx.strokeRect(x,y,w,h);
+    ctx.setLineDash([]);
+    for (const side of [-1,1]) {
+      const edge = x+w/2+w/2*side;
+      for (let row=y+85; row<y+h; row+=100) {
+        line(edge-6*side,row-13,edge+12*side,row,'#c5a869',3);
+        line(edge+12*side,row,edge-6*side,row+13,'#c5a869',3);
+      }
+    }
+  }
+}
+
+function paintVisitRoom(random) {
+  const merchant = run.visit.kind === 'merchant';
+  const floor = merchant ? '#20261e' : '#20282c';
+  const glowColor = merchant ? '#f6ac5548' : '#73cade37';
+  ctx.fillStyle = '#0b1213';
+  ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = floor;
+  ctx.fillRect(99,60,W-198,H-120);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = merchant ? '#534a31' : '#465758';
+  ctx.strokeRect(99,60,W-198,H-120);
+
+  if (merchant) {
+    for (let y=76;y<H-66;y+=19) line(105,y,W-105,y,'#382e23',2);
+    ctx.fillStyle = '#5d4632';
+    ctx.fillRect(390,135,340,333);
+    ctx.fillStyle = '#252a21';
+    ctx.fillRect(413,156,294,290);
+    ctx.strokeStyle = '#9c734b';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(401,144,318,314);
+    for(const x of [113,1007]) for(let y=90;y<=530;y+=77) {
+      block(ctx,x-15,y-9,30,22,'#373c2a','#7d6a48','#131814',5);
+      glow(x,y,58,glowColor);
+    }
+  } else {
+    for (let y=76;y<H-65;y+=39) for(let x=106;x<W-100;x+=73) {
+      ctx.fillStyle = random()<.42 ? '#2c383a' : '#263033';
+      ctx.fillRect(x,y,69,35);
+    }
+    ctx.fillStyle = '#111e20';
+    ctx.fillRect(435,153,250,387);
+    for(const x of [445,675]) {
+      line(x,162,x,532,'#6a8f83',4);
+      for(let y=185;y<533;y+=39) line(x-10,y,x+10,y,'#a0ac7d',3);
+    }
+    ctx.fillStyle = '#455956';
+    ctx.fillRect(475,176,170,100);
+    ctx.strokeStyle = '#8ca593';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(475,176,170,100);
+    for (const x of [321,799]) {
+      line(x,132,x,461,'#465d5a',8);
+      for(let y=150;y<450;y+=62) glow(x,y,46,glowColor);
+    }
+  }
+
+  for (let i=0;i<1200;i++) {
+    ctx.fillStyle = random()<.65 ? '#00000019' : '#c0b89b12';
+    ctx.fillRect(103+random()*909,66+random()*503,1+random()*7,1+random()*3);
+  }
+  obstacles.forEach(({x,y,w,h}) => {
+    if (merchant && jungleRoom() && w < 150 &&
+        DFArt.draw(ctx, 'prop.crate', x+w/4, y+h, {scale:w/96})) {
+      DFArt.draw(ctx, 'prop.crate', x+w*.75, y+h, {scale:w/96});
+    } else {
+      block(ctx,x,y,w,h,merchant?'#624d32':'#3e5051',merchant?'#a68151':'#7b9892','#111618',8);
+      for(let px=x+12;px<x+w-8;px+=19) line(px,y+9,px,y+h-5,'#11191c56',2);
+    }
+  });
+  for (const x of [416,704]) glow(x,188,97,glowColor);
+  glow(W/2,255,143,glowColor);
+}
+
+function drawVisitLandmark() {
+  const visit = run.visit;
+  const {x,y} = visitRoom().point;
+  if (visit.kind === 'merchant') {
+    glow(x,y-85,120,'#ffca7260');
+    block(ctx,x-125,y-140,250,31,'#573c2a','#b97a4f','#291c1a',7);
+    for(let ix=x-116;ix<x+114;ix+=26) block(ctx,ix,y-139,13,28,'#b17d55','#f0b076','#573d27',2);
+    if (!(jungleRoom() && DFArt.draw(ctx, 'npc.merchant', x, y-64))) {
+      block(ctx,x-27,y-88,54,24,'#344b3d','#71816a','#24352d',6);
+      dot(x,y-91,17,'#dfa96f');
+      dot(x,y-99,18,'#292e29');
+      line(x-18,y-92,x+15,y-92,'#495348',5);
+    }
+    block(ctx,x-113,y-68,226,21,'#846447','#d1a271','#32291f',7);
+    for(const dx of [-87,-51,55,88]) block(ctx,x+dx-10,y-73,20,13,'#758c65','#b8bb7d','#313d34',3);
+  } else {
+    glow(x,y-30,116,visit.claimed ? '#fbda8190' : '#e8bd635d');
+    block(ctx,x-46,y-45,92,27,'#927038','#e6ba64','#3a2b20',7);
+    if (visit.claimed) {
+      block(ctx,x-43,y-62,86,17,'#6c512f','#d4ac57','#392b20',6);
+      for (let i=0;i<7;i++) {
+        const rise = (1-visit.settle/.65)*54;
+        dot(x+(i-3)*9,y-52-rise-(i%3)*9,4,'#ffdf83');
+      }
+    } else {
+      block(ctx,x-43,y-55,86,18,'#86662e','#e0ad57','#48331c',6);
+      block(ctx,x-8,y-48,16,17,'#dbb765','#ffd989','#4c391d',3);
+    }
+  }
+  if (run.route.mimic && !visit.claimed) {
+    const fangY=y-45+Math.sin(run.elapsed*3)*2;
+    ctx.fillStyle='#efe6be';ctx.beginPath();ctx.moveTo(x+14,fangY);ctx.lineTo(x+21,fangY);ctx.lineTo(x+17,fangY+7);ctx.fill();
+  }
+  if (visit.claimed) return;
+  const near = livingOps().some(op => distance(op.p,visitRoom().point) <= visitRoom().reach);
+  ctx.strokeStyle = near ? '#ffe6a9' : '#d5b276';
+  ctx.lineWidth = near ? 4 : 3;
+  ctx.beginPath();
+  ctx.ellipse(x,y+4,23,9,0,0,TAU);
+  ctx.stroke();
+  line(x-7,y-8,x,y-1,'#ffe6a9',4);
+  line(x,y-1,x+7,y-8,'#ffe6a9',4);
+}
+
 function makeCover(destination,seed,sector = 1) {
   const mirror = ((seed>>>7)&1) ^ Number(sector===0);
   const flip = ((seed>>>19)&1) ^ Number(sector===2);
@@ -26,10 +203,8 @@ function terrainMovement(motion,dt,op) {
   }
   glide.x = motion.x;
   glide.y = motion.y;
-  const creek = 350-p.x*.065-Math.sin(p.x/W*Math.PI)*29;
-  const wading = (arena===arenas[1] && Math.abs(p.y-creek)<32) ||
-    (arena.kind==='docks' && (p.y<135 || p.y>495));
-  return wading ? {x:motion.x*.72,y:motion.y*.72} : motion;
+  const slow = arena.kind==='docks' && (p.y<135 || p.y>495) ? .72 : creekSlow(p.x,p.y);
+  return slow < 1 ? {x:motion.x*slow,y:motion.y*slow} : motion;
 }
 
 function paintDistrict(random) {
@@ -117,7 +292,7 @@ function paintDistrict(random) {
   ctx.strokeStyle = '#101418c9';
   ctx.lineWidth = 13;
   ctx.strokeRect(8,8,W-16,H-16);
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
 }
 
 function drawArenaAir() {
@@ -135,7 +310,7 @@ function drawArenaAir() {
       line(x,y,x-12,y+2,'#e7f6ff45',1.4);
     }
   } else if (theme===3 || theme===4) {
-    const sign = theme===3 ? {x:744,y:327,color:'#8fdfce39'} : {x:560,y:103,color:'#ff8ab56e'};
+    const sign = theme===3 ? {x:744,y:327,color:'#8fdfce39'} : {x:560,y:103,color:'#a696ce6e'};
     glow(sign.x,sign.y,146+Math.sin(animation*2)*16,sign.color);
   } else if (arena.kind==='docks') {
     for (let i=0;i<7;i++) {
@@ -206,5 +381,44 @@ function paintHospital(random) {
   ctx.strokeStyle = '#1b2a2b';
   ctx.lineWidth = 12;
   ctx.strokeRect(8,8,W-16,H-16);
-  scenery.getContext('2d').drawImage(canvas,0,0);
+  cacheScenery();
+}
+
+function drawFieldExit({x,y,remaining=portalSeconds}) {
+  const steady = record.career.reducedMotion;
+  const pulse = steady ? 0 : Math.sin(animation*3)*3;
+  ctx.save();
+  ctx.translate(x,y);
+  glow(0,-18,80,'#8ce9c87d');
+  ctx.fillStyle = '#102823';
+  ctx.fillRect(-28,-34,56,37);
+  ctx.strokeStyle = '#b6ffe1';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-28,5);
+  ctx.lineTo(-28,-19);
+  ctx.ellipse(0,-19,28,29,0,Math.PI,TAU);
+  ctx.lineTo(28,5);
+  ctx.stroke();
+  ctx.strokeStyle = '#58bd9b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0,5,34+pulse,12,0,0,TAU);
+  ctx.stroke();
+  for (const j of [0,9]) {
+    line(-8,-7+j,0,-15+j,'#ebffed',3);
+    line(0,-15+j,8,-7+j,'#ebffed',3);
+  }
+  ctx.font = 'bold 16px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e6ffeb';
+  ctx.fillText(`PORTAL · ${Math.ceil(remaining)}s`,0,-56);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = '#ffe0a0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x,y,36,-Math.PI/2,-Math.PI/2+TAU*(remaining/portalSeconds));
+  ctx.stroke();
+  ctx.restore();
 }

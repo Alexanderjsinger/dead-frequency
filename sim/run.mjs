@@ -1,6 +1,7 @@
 // Headless balance runs. Writes reports/sim-<date>.json and reports/sim.html.
 // Usage: node sim/run.mjs --runs=50 --policy=average|cautious|aggressive
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRun} from './headless.mjs';
@@ -68,13 +69,19 @@ function one(seed) {
       sim.nextWave(1);
       continue;
     }
-    if (sim.mode === 'outpost') {
+    if (sim.mode === 'biome-clear') {
+      sandbox.continuePastGatekeeper(true);
+      sim.nextWave(1);
+      continue;
+    }
+    if (sim.mode === 'route' || sim.mode === 'outpost') {
       sim.nextWave(1);
       continue;
     }
     if (sim.mode !== 'play') break;
     sim.setIntent(0, steer(run, policy, frame * dt));
     sim.step(dt);
+    if (sim.run.exit) sim.enterFieldExit();
     const hp = run.squad[0].p.hp;
     if (hp < lastHp) hpLost += lastHp - hp;
     lastHp = hp;
@@ -84,7 +91,7 @@ function one(seed) {
     }
   }
   const run = sandbox.DFSim.run;
-  return {seed, wave: run.wave, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
+  return {seed, xp:vm.runInContext("record.xp-run.startXp",sandbox), wave: run.wave, credits:run.creditsEarned, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
 }
 
 const results = seeds.map(one);
@@ -105,6 +112,7 @@ const report = {
   seeds,
   seconds: (Date.now() - started) / 1000,
   wins: results.filter(result => result.won).length,
+  medianCredits: results.map(result=>result.credits).sort((a,b)=>a-b)[Math.floor(results.length/2)],
   medianWave: results.map(result => result.wave).sort((a, b) => a - b)[Math.floor(results.length / 2)],
   byWave,
   results: results.map(({waves, ...rest}) => rest)

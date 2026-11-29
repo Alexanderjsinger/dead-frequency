@@ -1,0 +1,26 @@
+# Enemy rollout decisions
+
+The owner's Step 1 approval amends section 10 of the [verbatim report](enemy-design-research.md). Every step gets a separate preview PR and owner approval.
+
+1. Red enemy tint, glow and flash identify wind-up or active attacks. Hostile projectiles use orange/red, player projectiles yellow/white. Ground hazards use their own non-red colours and silhouettes. Blood is dark red without glow. Retain HUD health/damage red and ordinary prop and costume colours. Red Wake uses neutral clothing. Preserve original sheets. A separate missing silhouette-sheet footer is nonblocking.
+2. Keep all IDs and characters. Keep the ranged Spitter and Giant Squirrel. Add Bloater and the squirrel swarm separately. Pizza Delivery introduces curved throws. Clown gains the lure and keeps its swing. In Step 3, distinguish the regular Mother-in-Law's display name and raise Spark Rat's wind-up to at least 0.4 seconds. Guests otherwise retain their existing behaviour. Every mandatory fight must allow a movement, pistol or melee answer.
+3. Before Step 4, present the exact encounter-tier-to-wave mapping for approval. Keep Burning Bush W5, Cheeseburger W10, Bigfoot W15, Mother-in-Law with Raptor W20 and The Broadcast W25. Apply section 10.5's fights in their current slots at Step 7.
+4. At Step 8, propose storage for Rival killer and bounty information before adding any durable state.
+
+## Step 4 encounter schedule
+
+The director spends the existing wave budget on each opening group. Each group clears before the next one enters. Guests, regular spawns and route extras wait until the opening ends. An interrupted Screamer spends nothing and a completed call spends the room's remaining budget. Safe visits still lead to the scheduled fight.
+
+| Tier and region | First-cycle encounters |
+| --- | --- |
+| 1 · Jungle, W1–2 | W1 Drifters on one edge. W2 a pack of 4–6 squirrels crosses the creek, then one Kennel Hound. |
+| 2 · Jungle, W3–5 | W3 Strong Zombie, then Runner. W4 two successive Spitters teach ranged warnings. Wild adds two runners and a Warden after the second Spitter. W5 Office Heavy before Burning Bush. |
+| 3 · Harbor, W6–7 | W6 Bloater with Drifters. W7 isolated Machete Zombie. |
+| 4 · Harbor, W8–10 | W8 Screamer with Drifters. W9 ordinary Pumpkin Head, then a Frenzied Drifter after the blast. W10 Clown with Drifters before Cheeseburger. |
+| 5 · Hospital, W11–12 | W11 mandatory Warden. W12 Screamer and fodder revisit the support role. |
+| 6 · Hospital, W13–15 | W13 Runner around cover. W14 two successive Riot Guards, then Armored can roll. W15 Bigfoot with familiar escorts. |
+| Tundra, W16–20 | W16 Skitter before Hasted, W17 Backseat Driver before Regenerating, W18 Giant Squirrel before Splitting. W19 Spark Rat and returning Wardens. W20 Mother-in-Law with Raptor. |
+| Relay Yard, W21–25 | W21 Volatile Drifter. W22 Shielded Drifter. W23 Warden-heavy fight. W24 mixed fight. W25 The Broadcast summons Drifters in its middle phase. |
+| Endless, W26 onward | W26 Dracula shows its blink alone, then joins the regular pool. Later cycles keep the boss rotation and The Broadcast summons Dracula again. |
+
+Pizza Delivery, Clown Car, Influencer, Mime and Exterminator have reserved encounters at W4, W10, W12, W13 and W14 respectively. The existing cast plays those encounters in this preview.
