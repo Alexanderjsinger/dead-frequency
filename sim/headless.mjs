@@ -124,6 +124,7 @@ export function createRun(seedValue, options = {}) {
     'dist/data/rooms.js',
     'dist/overhaul.js',
     'dist/enemy-roles.js',
+    'dist/field-interactions.js',
     'dist/field-systems.js',
     'dist/terrain.js',
     'dist/progression.js',

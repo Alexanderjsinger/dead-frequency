@@ -317,6 +317,15 @@ const DFOverhaul = {
     const assist = !aim && targets.find(enemy=>!moving || inArc(enemy,pAngle,Math.min(Math.PI,halfArc+.3)));
     const angle = assist ? Math.atan2(assist.y-p.y,assist.x-p.x) : aim || moving ? pAngle : p.angle;
     combatCue('slash',{...p,r:blade.reach,arc:halfArc,color:blade.color},angle);
+    for(const box of run.fieldCover || []){
+      if(box.hp<=0)continue;
+      const edge={x:clamp(p.x,box.x,box.x+box.w),y:clamp(p.y,box.y,box.y+box.h)};
+      if(distance(p,edge)<=blade.reach && inArc(edge,angle,halfArc)){
+        const reach=distance(p,edge);
+        const near={x:edge.x+(p.x-edge.x)*4/Math.max(1,reach),y:edge.y+(p.y-edge.y)*4/Math.max(1,reach)};
+        if(clearShot(p,near))damageFieldCover(box,blade.damage);
+      }
+    }
     let hits = 0;
     for (const enemy of targets) {
       if (!inArc(enemy,angle,halfArc)) continue;

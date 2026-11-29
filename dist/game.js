@@ -420,7 +420,7 @@ function clearInput() {
 function practiceSettings() {
   if (globalThis.DF_HEADLESS) return null;
   const params = new URLSearchParams(location.search);
-  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard','frenzied','role'].some(flag=>params.has(flag)) ? params : null;
+  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard','frenzied','role','field'].some(flag=>params.has(flag)) ? params : null;
 }
 
 function begin(options = {}) {
@@ -547,7 +547,8 @@ function prepareWaveRoom() {
   run.acid.length = run.fuses.length = 0;
   run.target = null;
   run.arcs=[];
-  run.creep=[];
+  run.creep=[];run.fieldCover=[];run.wire=null;
+  for(const op of run.squad)Object.assign(op.p,{onWire:false,burning:0,wet:0});
   for (const op of run.squad) {op.hidden=false;op.still=0;op.slingCharge=0;}
   if (run.visit) {
     run.budget = run.left = 0;
@@ -573,7 +574,8 @@ function prepareWaveRoom() {
     run.budget = 0;
     run.spawn = 0;
   }
-  if (run.practiceParams?.has('role')) startRolePractice(run.practiceParams.get('role'));
+  if(run.practiceParams?.has('field'))startFieldPractice();
+  else if (run.practiceParams?.has('role')) startRolePractice(run.practiceParams.get('role'));
   syncLeft();
   addReserve(run,DFArmory.ammo.waveGrant[DFWaves.act(run.wave).id-1]);
   enterField();
@@ -1095,26 +1097,23 @@ function claimRunWeaponReward(equip = true) {
   }
 }
 
-function clearShot(from, to) {
-  return !obstacles.some(box => {
-    let entry = 0;
-    let exit = 1;
-    for (const [axis, size] of [['x','w'], ['y','h']]) {
-      const delta = to[axis] - from[axis];
-      const low = box[axis] - 2;
-      const high = box[axis] + box[size] + 2;
-      if (!delta) {
-        if (from[axis] < low || from[axis] > high) return false;
-        continue;
-      }
-      const a = (low - from[axis]) / delta;
-      const b = (high - from[axis]) / delta;
-      entry = Math.max(entry, Math.min(a,b));
-      exit = Math.min(exit, Math.max(a,b));
-      if (entry > exit) return false;
+function coverEntry(from,to,box){
+  let entry=0,exit=1;
+  for(const [axis,size] of [['x','w'],['y','h']]){
+    const delta=to[axis]-from[axis],low=box[axis]-2,high=box[axis]+box[size]+2;
+    if(!delta){
+      if(from[axis]<low || from[axis]>high)return Infinity;
+      continue;
     }
-    return true;
-  });
+    const a=(low-from[axis])/delta,b=(high-from[axis])/delta;
+    entry=Math.max(entry,Math.min(a,b));exit=Math.min(exit,Math.max(a,b));
+    if(entry>exit)return Infinity;
+  }
+  return entry;
+}
+
+function clearShot(from,to){
+  return !obstacles.some(box=>coverEntry(from,to,box)!==Infinity);
 }
 
 function selectTarget(op = run.squad[0]) {
@@ -1306,7 +1305,7 @@ function enemyAttack(enemy, gap, direct, dt) {
   const cone = enemy.type === 'wake';
   const ranged = electric || radial || cone || enemy.type === 'spitter' || (boss && !enemy.nextCharge);
   const lunge = enemy.lunge;
-  const charges = lunge || enemy.type === 'heavy' || enemy.type === 'warden' || enemy.type === 'squirrel' || enemy.type === 'saint' || pattern === 'ram' || boss;
+  const charges = (lunge && enemy.armsLost!==2) || (enemy.type === 'heavy' && enemy.armsLost!==2) || enemy.type === 'warden' || enemy.type === 'squirrel' || enemy.type === 'saint' || pattern === 'ram' || boss;
   const attackRange = lunge?.range ?? {choir:395,ram:410,inlaw:182,carol:182}[enemy.type] ??
     (boss ? (ranged ? 382 : 275) : ranged ? 320 : 235);
   if (enemy.windup) {
@@ -1838,14 +1837,18 @@ function stepOperators(dt) {
     }
     const zoom=trained('zoomies') && op.hero===run.hero && run.streak && !run.cards?.cardio ? tuning.zoom : 1;
     const stride = op.p.speed*zoom*dt*(op.powers.haste ? 1.42 : 1)*pace;
+    const from={x:op.p.x,y:op.p.y};
     if (op.roll) move(op.p, op.rollX*530*dt, op.rollY*530*dt);
     else move(op.p, vector.x*stride, vector.y*stride);
+    crossFieldWire(op.p,from,op);
+    if(mode!=='play')return;
     const barrel = intent.barrel ? findBarrel(op) : null;
     const jammed = run.jam > 0 && !intent.aim;
     op.target = intent.aim || jammed ? null : selectTarget(op);
     const facing = {x: op.p.x + Math.cos(op.p.angle) * 480, y: op.p.y + Math.sin(op.p.angle) * 480};
+    const coverAim=intent.fire && !op.target && !intent.aim && !jammed ? aimThroughFieldCover(op) : null;
     const target = barrel ?? (intent.aim ? {x: op.p.x + intent.aim.x * 480, y: op.p.y + intent.aim.y * 480} :
-      jammed ? facing : op.target ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
+      jammed ? facing : op.target ?? coverAim ?? (op.slot === 0 && shotQueued && run.wave === 1 ? facing : null));
     if (target) op.p.angle = Math.atan2(target.y-op.p.y, target.x-op.p.x);
     else if (v.x || v.y) op.p.angle = Math.atan2(v.y, v.x);
     if (weapons[run.weapon].style==='sling' && trained('overcharge') && !barrel) {
@@ -1968,6 +1971,7 @@ function flay(enemy) {
   const pick = Math.floor(((enemy.phase || 0) * 10) % 3);
   enemy.lost = ['left', 'right', 'leg'][pick];
   if (enemy.lost === 'leg') enemy.speed *= .8;
+  else if(enemy.type==='heavy'){enemy.lost=null;breakStrongArm(enemy);}
 }
 
 function drawFieldGround() {
@@ -2110,11 +2114,13 @@ function step(dt) {
   run.combatCues = (run.combatCues || []).filter(cue => (cue.life -= dt) > 0);
   run.perkTime = Math.max(0,run.perkTime-dt);
   updateThrowables(dt);
+  stepFieldFire(dt);
   if (mode !== 'play') return;
   run.streakTime = Math.max(0,run.streakTime-dt);
   if (!run.streakTime) run.streak = run.comboKills = 0;
   run.spawn = Math.max(0, run.spawn-dt);
   stepOperators(dt);
+  if(mode!=='play')return;
   stepHazards(dt);
   if (mode !== 'play') return;
   if (!run.openingActive && run.spawn <= 1 && !run.spawnWarning && run.budget > 0 &&
@@ -2149,7 +2155,7 @@ function step(dt) {
     if (bosses.includes(enemy.type)) advanceBoss(enemy);
     enemy.stun = Math.max(0,(enemy.stun ?? 0)-dt);
     const activeZone = run.zones.filter(zone=>distance(zone,enemy)<zone.r && clearShot(zone,enemy));
-    if (activeZone.some(zone=>zone.kind==='fire')) {
+    if (!enemy.wet && activeZone.some(zone=>zone.kind==='fire')) {
       hurtEnemy(enemy,32*dt,activeZone.find(zone=>zone.kind==='fire')?.trigger);
       if (enemy.hp<=0) continue;
     }
@@ -2178,8 +2184,12 @@ function step(dt) {
     if (holdRange && gapToPlayer < 145) a += Math.PI;
     if (enemy.charge || enemy.windup || enemy.recovery>0) a = enemy.attackAngle;
     const look = enemy.r + 21;
-    if (!enemy.charge && !enemy.windup && obstacles.some(box => overlaps(enemy.x + Math.cos(a)*look, enemy.y + Math.sin(a)*look, enemy.r,box))) {
-      a += enemy.steer * 1.32;
+    const cover=!enemy.charge && !enemy.windup && obstacles.find(box=>overlaps(enemy.x+Math.cos(a)*look,enemy.y+Math.sin(a)*look,enemy.r,box));
+    if (cover) {
+      if(cover?.material && enemyRoles[enemy.type]?.role==='Tank') {
+        damageFieldCover(cover,fieldRules.tankBreachDps*dt);
+        if(cover.hp>0)continue;
+      } else a += enemy.steer * 1.32;
     }
     let dx = Math.cos(a);
     let dy = Math.sin(a);
@@ -2199,11 +2209,13 @@ function step(dt) {
     const charging = enemy.charge > 0;
     move(enemy,(enemy.charge?Math.cos(a):dx)*speed*dt*slowing,
       (enemy.charge?Math.sin(a):dy)*speed*dt*slowing);
+    crossFieldWire(enemy,{x,y});
+    if(enemy.hp<=0)continue;
     if (speed && enemy.x === x && enemy.y === y) {
       enemy.steer *= -1;
       if (enemy.charge > 0) endCharge(enemy);
     }
-    if (!lured && (!enemyRoles[enemy.type] || charging) && distance(p,enemy) < p.r + enemy.r + 2) {
+    if (!lured && (!enemyRoles[enemy.type] || charging || enemy.armsLost===2) && distance(p,enemy) < p.r + enemy.r + 2) {
       const source = speed > 0 && charging && enemy.type === 'gatekeeper' ? 'Burning Bush charge' :
         speed > 0 && charging && enemy.lunge ? `${enemyNames[enemy.type]} lunge` : `${enemy.type} contact`;
       damagePlayer(enemy.damage,quarry,source,enemy);
@@ -2234,8 +2246,10 @@ function step(dt) {
       bullet.y += bullet.dy * dt / 4;
       bullet.life -= dt / 4;
       const world = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
+      const struckCover=obstacles.find(box=>overlaps(bullet.x,bullet.y,2,box));
       if (bullet.x < 19 || bullet.x > world.w-19 || bullet.y < 19 || bullet.y > world.h-19 ||
-          obstacles.some(box => overlaps(bullet.x,bullet.y,2,box))) {
+          struckCover) {
+        damageFieldCover(struckCover,bullet.damage);
         if (wallResponse(bullet,previous,world)) continue;
         bullet.life = 0;
         if (bullet.impact) projectileBlast(previous,bullet.impact,bullet.trigger);
@@ -2246,7 +2260,7 @@ function step(dt) {
       if (drum) {
         bullet.life = 0;
         if (bullet.impact) projectileBlast(bullet,bullet.impact,bullet.trigger);
-        else explodeBarrel(drum);
+        if(!drum.spent)explodeBarrel(drum);
         break;
       }
       const hit = run.enemies.find(enemy => enemy.hp > 0 && !bullet.seen?.has(enemy) && distance(enemy,bullet) < enemy.r + (bullet.radius || 2));
@@ -2562,6 +2576,7 @@ function prepareBattlefield() {
   const offset = (run.wave+arenas.indexOf(arena)) % candidates.length;
   const ordered = candidates.slice(offset).concat(candidates.slice(0,offset));
   run.barrels = ordered.slice(0,4).map(point=>({...point,r:15,spent:false}));
+  prepareFieldObjects(ordered.slice(4));
   run.bodies = ordered.slice(4,7).map((point,i)=>({...point,angle:i*2+run.wave,
     color:['#5f7180','#8b7060','#556b68'][i]}));
   run.stains = run.bodies.map(({x,y})=>({x,y,r:22,angle:y}));
@@ -2592,10 +2607,12 @@ function findBarrel(op = run.squad?.[0]) {
 }
 
 function explodeBarrel(first) {
+  if(first.spent)return;
   const queue = [first];
   first.spent = true;
   const hurt = new Map();
   for (const barrel of queue) {
+    if(barrel.kind==='water'){splashWater(barrel);continue;}
     run.blastRings.push({x:barrel.x,y:barrel.y,life:.36});
     run.stains.push({x:barrel.x,y:barrel.y,r:36,angle:0,scorch:true});
     burst(barrel.x,barrel.y,'#ff9e53',24);
@@ -2603,6 +2620,7 @@ function explodeBarrel(first) {
     for (const enemy of run.enemies) {
       const gap = distance(barrel,enemy);
       if (enemy.hp>0 && gap<115 && clearShot(barrel,enemy)) {
+        igniteBody(enemy);
         roleBlast(enemy,145*(1-gap/190));
         hurtEnemy(enemy,145*(1-gap/190));
         enemy.hit = .14;
@@ -2610,10 +2628,10 @@ function explodeBarrel(first) {
       }
     }
     for (const op of livingOps()) {
-      if (!hurt.has(op) && distance(barrel, op.p)<95 && clearShot(barrel, op.p)) hurt.set(op, barrel);
+      if (!hurt.has(op) && distance(barrel, op.p)<95 && clearShot(barrel, op.p)) {igniteBody(op.p);hurt.set(op, barrel);}
     }
     for (const other of run.barrels) {
-      if (!other.spent && distance(barrel,other)<115 && clearShot(barrel,other)) {
+      if (!other.spent && other.kind!=='water' && distance(barrel,other)<115 && clearShot(barrel,other)) {
         other.spent = true;
         queue.push(other);
       }
@@ -2658,9 +2676,14 @@ function drawBattlefield() {
     block(ctx,8,-5,9,10,'#a58d79','#bd9f87','#53413b',2);
     ctx.restore();
   }
+  drawFieldObjects();
   for (const barrel of run.barrels) {
     if (barrel.spent) continue;
     const {x,y} = barrel;
+    if(barrel.kind==='water'){
+      block(ctx,x-12,y-12,24,23,'#3f8198','#9cdaea','#2b505f',4);
+      ctx.fillStyle='#cfedf1';ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+4,y+2);ctx.arc(x,y+2,4,0,Math.PI);ctx.fill();continue;
+    }
     if (!(jungleRoom() && DFArt.draw(ctx, 'prop.barrel.fuel', x, y+11, {scale:.7}))) {
       block(ctx,x-12,y-12,24,23,'#ad5136','#fbbb75','#69382d',4);
       ctx.fillStyle = '#3a3530';
@@ -3335,7 +3358,7 @@ function drawEnemy(enemy) {
   if (type === 'shade' && run && isCloaked(enemy)) ctx.globalAlpha = .19;
   ctx.fillStyle = '#10171496';
   ctx.fillRect(-r*.62,r*.62,r*1.8,r*.62);
-  const canDraw = DFArt.ready && run && !enemy.lost && !enemy.flayed;
+  const canDraw = DFArt.ready && run && !enemy.armsLost && !enemy.helmetGone && !enemy.doused && !enemy.lost && !enemy.flayed;
   const ground = r*.96;
   if (enemy.frenzied) {
     // A broken, angular contour stays legible with motion and sound disabled.
@@ -3370,7 +3393,10 @@ function drawEnemy(enemy) {
     r*(boss?3.75:3.4)/96,Math.cos(angle)<0,ground+bob,hit);
   const bush = canDraw && type === 'gatekeeper' &&
     drawEnemySprite('boss.gatekeeper.bush',0,128,r*3.5/128,false,ground,hit);
-  if (!painted && !bush && type!=='dog') drawEnemyBody(enemy,guest,boss);
+  if(type==='gatekeeper' && enemy.doused){
+    block(ctx,-r*.6,-r*.2,r*1.2,r,'#47372c','#6a594b','#342923',5);
+    for(const side of [-1,1]){line(0,0,side*r,-r*1.6,'#554638',9);line(side*r*.6,-r,side*r*1.35,-r*1.16,'#796452',5);}
+  } else if (!painted && !bush && type!=='dog') drawEnemyBody(enemy,guest,boss);
   drawRoleDetails(enemy);
   // Two fast families share a Drifter base. A trailing scarf and swept quills
   // distinguish them even when the movement cue is paused or reduced.
@@ -3438,7 +3464,7 @@ function drawEnemyBody(enemy, guest, boss) {
   const skin = hit ? '#fff0c9' : guest ? guest.face : boss ? '#a999ce' : type === 'spitter' ? '#a8cb70' : '#a2a77a';
   const coat = female ? '#a45f79' : enemyStats[type].color;
   for (const side of [-1,1]) {
-    const armGone = (enemy.lost === 'left' && side < 0) || (enemy.lost === 'right' && side > 0);
+    const armGone = (enemy.armsLost && (side<0 || enemy.armsLost===2)) || (enemy.lost === 'left' && side < 0) || (enemy.lost === 'right' && side > 0);
     if (!armGone) {
       const arm = side*r*.78 - r*.18;
       block(ctx,arm,r*.02+side*stride,r*.32,r*.72,enemy.flayed ? '#6e221c' : skin,'#c2c597','#52614f',2);
@@ -3490,8 +3516,10 @@ function drawEnemyBody(enemy, guest, boss) {
     for (const side of [-1,1]) block(ctx,side*r*.61-r*.14,-r*1.25,r*.32,r*.69,'#c38461','#ffe0a0','#8f4d3e',4);
   }
   if (boss || type === 'heavy' || type === 'warden') {
-    for (const side of [-1,1]) block(ctx,side*r*.86-r*.22,-r*.38,r*.48,r*.49,
-      boss ? '#6a527f' : '#4e4b48','#ab91bf','#342b42',r*.16);
+    for (const side of [-1,1]) {
+      if(enemy.armsLost && (side<0 || enemy.armsLost===2))continue;
+      block(ctx,side*r*.86-r*.22,-r*.38,r*.48,r*.49,boss ? '#6a527f' : '#4e4b48','#ab91bf','#342b42',r*.16);
+    }
   }
   if (guest) {
     block(ctx,-r*.66,-r*.99,r*1.32,r*.28,guest.hair,guest.face,'#221f1e',2);
@@ -3848,7 +3876,7 @@ function draw() {
         for (const offset of [-6,-1,4]) ctx.fillRect(drop.x+offset,drop.y-4,3,8);
       }
     }
-    run.enemies.forEach(drawEnemy);
+    for(const enemy of run.enemies){drawEnemy(enemy);drawFieldStatus(enemy);}
     for (const arc of run.arcs||[]) {
       line(arc.x,arc.y,(arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,enemySignals.playerShot,2);
       line((arc.x+arc.toX)/2+4,(arc.y+arc.toY)/2-3,arc.toX,arc.toY,enemySignals.playerCore,2);
@@ -3885,7 +3913,7 @@ function draw() {
     glow(body.x + Math.cos(body.angle)*40, body.y + Math.sin(body.angle)*40, 110, '#e8f3ff66');
     ctx.restore();
     if (mode === 'play' && op.powers?.shield) glow(body.x,body.y,45,'#ac88ff88');
-    drawPlayer(op.p ? op : {p, hero:selectedHero});
+    drawPlayer(op.p ? op : {p, hero:selectedHero});drawFieldStatus(body);
   }
   const anchors = run ? (livingOps().length ? livingOps() : run.squad) : [{p}];
   const cx = anchors.reduce((sum, op) => sum + (op.p?.x ?? p.x), 0) / anchors.length;
@@ -4297,11 +4325,12 @@ function publishMotion() {
     dog:run.dog,arcs:run.arcs || [],radio:currentRadio(), spawnWarning:run.spawnWarning, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
-      hidden:!!op.hidden,slingCharge:op.slingCharge,ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
+      burning:op.p.burning,wet:op.p.wet,hidden:!!op.hidden,slingCharge:op.slingCharge,ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
     })),
     enemies:run.enemies.filter(enemy => enemy.hp > 0).slice(0, 80).map(enemy => ({
       x:Math.round(enemy.x), y:Math.round(enemy.y), hp:enemy.hp, maxHp:enemy.maxHp, type:enemy.type,
       angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
+      burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
       intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
       attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,
       frenzied:!!enemy.frenzied, charge:enemy.charge, elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
@@ -4313,7 +4342,9 @@ function publishMotion() {
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug',radius:bullet.radius})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
     drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal, ammoPack:!!drop.ammoPack, power:drop.power || null})),
-    barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent})),
+    wire:run.wire,fieldCover:run.fieldCover,blastRings:run.blastRings,
+    zones:run.zones.map(({x,y,r,kind,color,time,phase})=>({x,y,r,kind,color,time,phase})),
+    barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent,kind:barrel.kind})),
     hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || [], pits:run.pits || [], bolt:run.bolt || null, weather:run.weather || 'clear'}
   });
 }
@@ -4359,7 +4390,7 @@ function applyMotion(msg) {
   msg.squad.forEach((snap, index) => {
     const op = run.squad[index];
     if (!op) return;
-    Object.assign(op.p, {x:snap.x, y:snap.y, hp:snap.hp, angle:snap.angle});
+    Object.assign(op.p, {x:snap.x, y:snap.y, hp:snap.hp, burning:snap.burning,wet:snap.wet,angle:snap.angle});
     Object.assign(op, {hidden:!!snap.hidden,slingCharge:snap.slingCharge,ammo:snap.ammo, reload:snap.reload, dead:snap.dead, down:snap.down, flash:snap.flash, invuln:snap.invuln, powers:snap.powers});
   });
   run.p = run.squad[0].p;
@@ -4406,6 +4437,11 @@ function applyMotion(msg) {
   run.bullets = msg.bullets;
   run.acid = msg.acid;
   run.drops = msg.drops.map(drop => ({...drop, ttl:8}));
+  run.wire=msg.wire;run.fieldCover=msg.fieldCover || [];
+  run.blastRings=msg.blastRings || [];run.zones=msg.zones || [];
+  const destroyed=run.fieldCover.filter(b=>b.hp===0);
+  const remaining=obstacles.filter(b=>!destroyed.some(d=>d.x===b.x && d.y===b.y));
+  if(remaining.length!==obstacles.length){obstacles=remaining;buildYard();}
   run.barrels = msg.barrels.map(barrel => ({...barrel, r:15}));
   run.radioCall = msg.radio || null;
   paintRadio();
