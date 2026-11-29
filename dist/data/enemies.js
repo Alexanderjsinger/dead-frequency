@@ -34,8 +34,7 @@ function frenziedChance(wave) {
     frenzied.initialChance + (wave - frenzied.firstWave) * frenzied.chancePerWave);
 }
 
-// Actions use seconds and world pixels. New families are available in practice
-// until the encounter-tier schedule assigns their first regular floor.
+// Actions use seconds and world pixels. The director and practice rooms share these role settings.
 const roleRules = {
   sparkWindup:.45, puffArm:.48, creepRadius:25, creepLife:3,
   creepDamage:8, creepSpacing:34, burst:{radius:83,fuse:.65,damage:38},
@@ -43,6 +42,7 @@ const roleRules = {
   pumpkinRoll:60, pumpkinHits:2, blinkBehind:45, biteHeal:.5,
   lureRadius:280,lureSeconds:2.2,callCount:2, honkInterval:5,
   swarmWeave:.65, swarmFrequency:8, swarmPack:[4,6], walkers:[4,8],
+  openingSpacing:38, openingClearance:150, wildRunners:2,
   labSpacing:37, labDistance:220, labFodder:2,
   signalHz:{call:530,honk:187,blink:1850,slam:95,swing:115,bite:95}
 };
