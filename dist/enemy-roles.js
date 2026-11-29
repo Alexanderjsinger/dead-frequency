@@ -4,7 +4,7 @@ function rollHead(enemy, angle) {
   if (enemy.headGone) return;
   enemy.headGone=true;
   const {fuse,radius,damage}=enemy.deathBlast;
-  run.fuses.push({x:enemy.x,y:enemy.y,r:enemy.r,angle,rolling:true,fuse,duration:fuse,
+  run.fuses.push({killer:threatOwner(enemy),x:enemy.x,y:enemy.y,r:enemy.r,angle,rolling:true,fuse,duration:fuse,
     radius,damage,waitForExit:true,source:'Pumpkin Head blast'});
 }
 
@@ -132,7 +132,7 @@ function resolveRoleAction(e,op,spec) {
 function leaveCreep(e){
   if(e.lastCreep && distance(e,e.lastCreep)<roleRules.creepSpacing) return;
   e.lastCreep={x:e.x,y:e.y};
-  run.creep.push({...e.lastCreep,age:0});
+  run.creep.push({killer:threatOwner(e),...e.lastCreep,age:0});
 }
 
 function stepCreep(dt){
@@ -147,8 +147,7 @@ function stepCreep(dt){
 }
 
 function startRolePractice(id){
-  const spec=enemyRoles[id];
-  if(!Object.hasOwn(enemyRoles,id)) return;
+  if(!Object.hasOwn(enemyRoles,id) && !Object.hasOwn(huntContacts,id)) return;
   run.enemies=[];run.guaranteed=[];run.budget=0;run.bossStarted=true;
   const p=run.p;
   const pack=id==='swarm' ? roleRules.swarmPack : id==='drifter' ? roleRules.walkers : [1,1];

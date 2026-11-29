@@ -114,3 +114,18 @@ const bossSheets = {
   raptor:{want:'Hunt as a pack.',beats:['Fern ambush','Flanking pair','Pack hunt'],moves:['rustle','call','hunt'],loot:['amber','fossil'],tip:'Move across the fern lane. Take out the flankers before the pack charges together.'},
   broadcast:{want:'Keep the signal alive.',beats:['Carrier','Chorus','Overdrive'],tip:'Break sight on the carrier, move through the chorus gaps, then sidestep the ram.'}
 };
+
+// Step 8. Contract amounts are copied into each hunt when it starts.
+const rivalRules={
+  fee:10, bounty:20, trackedBounty:40, hp:1.5, damagePerLevel:.10, maxLevel:3,
+  names:['Gary from Accounting','Linda on Line Two','Uncle Static','Janet After Hours'],
+  taunts:['Still on hold?','We got disconnected.','Your call is important to me.','Miss me?'],
+  sale:{amber:14,fossil:18}, sailorWave:7, phantomWave:26, stall:32, progressDistance:70,
+  sailor:{r:16,hp:68,speed:59,damage:16,color:'#899baf'}, phantom:{r:15,hp:88,speed:127,damage:19,color:'#b8accc'},
+  bottleRange:235,bottleRadius:45,bottleTell:.88,bottleRecovery:1.25,
+  phantomReach:54,phantomTell:.6,phantomRecovery:1, notice:4
+};
+const huntContacts={
+  sailor:{name:'Drunk Sailor',wave:rivalRules.sailorWave,role:'Lobber',tip:'Leave the bottle marker before it lands.'},
+  phantom:{name:'The Phantom',wave:rivalRules.phantomWave,role:'Hunter',tip:'Keep moving on endless floors. Step outside its grasp when the circle appears.'}
+};
