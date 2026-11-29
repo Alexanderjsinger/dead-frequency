@@ -79,6 +79,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <button type="button" data-hero="3" aria-keyshortcuts="3" aria-pressed="false"><span class="roster-portrait mack" aria-hidden="true"></span><span><kbd aria-hidden="true">3</kbd> Mack</span><small class="operator-progress"></small></button>
 <button type="button" data-hero="2" aria-keyshortcuts="4" aria-pressed="false"><span class="roster-portrait toast" aria-hidden="true"></span><span><kbd aria-hidden="true">4</kbd> Toast</span><small class="operator-progress"></small></button>
 </div>
+<section id="operatorBrief" class="operator-brief" aria-label="Selected operator"></section>
 <button class="primary" id="action" autofocus>Play Solo</button>
 <details id="dropOptions"><summary>Co-op &amp; broadcast styles</summary>
 <p id="duoHint" hidden>Player two moves with IJKL and fires with U.</p>
@@ -139,7 +140,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
   <h2>Status</h2><dl id="stationStatus" class="metrics"></dl><small id="stationOwned"></small>
 </section>
 <section class="station-band">
-  <h2>Loadout</h2><button type="button" title="Edit loadout" id="outpostSlots" class="slot-rule" aria-label="Edit loadout"></button>
+  <h2>Loadout</h2><section id="stationBuild" class="operator-brief" aria-label="Current build"></section><button type="button" title="Edit loadout" id="outpostSlots" class="slot-rule" aria-label="Edit loadout"></button>
 </section>
 <p id="bunkerSpotlight" class="shop-status" hidden></p>
 <label id="catalogToggle" class="catalog-toggle" hidden><input type="checkbox" id="bunkerCatalog"> Show full catalogue</label>
@@ -203,6 +204,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 <p id="radioLive" class="radio-live" role="status" aria-live="polite" aria-atomic="true"></p>
 <dialog id="kitDialog" class="kit-dialog" aria-labelledby="kitTitle">
   <header><div><p class="eyebrow" id="kitScope"></p><h2 id="kitTitle">Loadout</h2></div><button id="closeKit" type="button">Done</button></header>
+  <section id="kitBrief" class="operator-brief" aria-label="Operator and equipment"></section>
   <div id="kitSlots" class="kit-slots" role="group" aria-label="Loadout slots"></div>
   <div id="kitChoices" class="kit-choices" role="group" aria-label="Equipment choices"></div>
   <p id="kitStatus" role="status"></p>

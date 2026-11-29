@@ -334,6 +334,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('intermission').hidden = next !== 'outpost';
   const browsing = next !== 'title';
   $('roster').hidden = browsing;
+  $('operatorBrief').hidden=browsing;
   $('dropOptions').hidden = browsing;
   if ($('careerMenu')) $('careerMenu').hidden = browsing;
   if (browsing) $('dropOptions').open = false;
@@ -1263,7 +1264,7 @@ function shieldBlocks(enemy, bullet) {
   return Math.cos(incoming-enemy.angle)>.36;
 }
 
-const combatCueLife = {hit:.24, kill:.5, block:.32, dodge:.42, slash:.18, execute:.6};
+const combatCueLife = {ward:.6,hit:.24, kill:.5, block:.32, dodge:.42, slash:.18, execute:.6};
 
 function combatCue(kind, point, angle = 0) {
   const cues = run.combatCues ??= [];
@@ -1769,7 +1770,7 @@ function renderShop(focusName) {
     const fallback = slotName === 'sidearm' && current === 'Service pistol' && name !== current ? 'Uses finite reserve ammo.' : '';
     const fitting = [description, fallback, count!==null ? `Carrying ${count}.` : '', !owned && ammo ? `Includes ${ammo} rounds.` : '', swap].filter(Boolean).join(' ');
     const permanent = weapon && DFArmory.guns.find(gun=>gun.id===name);
-    copy.textContent = permanent ? `Rent for this run · Own every run for ${permanent.cost} at the Bunker. ${description}` : description;
+    copy.textContent = (permanent ? `Rent for this run · Own every run for ${permanent.cost} at the Bunker. ` : '')+fitting;
     button.append(shopArt(name),title,price,status,copy);
     button.dataset.offer = lock ? 'preview' : 'ready';
     button.setAttribute('aria-disabled','false');
@@ -3348,7 +3349,13 @@ function drawCombatCue(cue) {
   ctx.translate(x,y);
   const reduced = record.career?.reducedMotion;
   ctx.globalAlpha = reduced ? 1 : Math.min(1,life * 7);
-  if (kind === 'slash') {
+  if(kind==='ward'){
+    if(!attackPressure()){
+      ctx.strokeStyle='#9be9c2';ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(-8,-r-18);ctx.lineTo(8,-r-18);ctx.lineTo(7,-r-8);ctx.lineTo(0,-r-2);ctx.lineTo(-7,-r-8);ctx.closePath();ctx.stroke();
+      ctx.fillStyle='#d0ffe4';ctx.font='bold 12px monospace';ctx.textAlign='center';ctx.fillText('+'+cue.amount,0,-r-23);
+    }
+  }else if (kind === 'slash') {
     ctx.strokeStyle = '#171c20';
     ctx.lineWidth = 8;
     ctx.beginPath();

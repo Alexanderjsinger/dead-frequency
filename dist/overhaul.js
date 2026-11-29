@@ -418,7 +418,11 @@ const DFOverhaul = {
 
   onBandKill(run) {
     if (!run.bands?.length) return;
-    if (run.bands.includes('ward')) run.armor = Math.min(60, (run.armor || 0) + 2);
+    if (run.bands.includes('ward')){
+      const before=run.armor || 0;
+      run.armor=Math.min(60,before+2);
+      if(run.armor>before)combatCue('ward',{...run.p,amount:run.armor-before});
+    }
     if (run.bands.includes('signal')) run.streakTime = Math.max(run.streakTime || 0, 3.4);
   },
 
