@@ -139,7 +139,7 @@ export function createRun(seedValue, options = {}) {
     'dist/session-store.js',
     'dist/first-session.js',
     'dist/art.js',
-    'dist/jungle-field-art.js',
+    'dist/combat-field-art.js',
     'dist/game.js'
   ];
   for (const file of files) {

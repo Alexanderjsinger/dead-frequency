@@ -119,7 +119,11 @@ function crossFieldWire(body,from,op){
 
 function drawFieldObjects(){
   const wire=run.wire;
-  if(wire && jungleFieldArt())drawJungleWire(wire);
+  if(wire && usesFieldArt()){
+    if(run.region.name==='Hospital')drawHospitalWire(wire);
+    else if(run.region.name==='Harbor')drawHarborWire(wire);
+    else drawJungleWire(wire);
+  }
   else if(wire){
     const half=fieldRules.wireHalfWidth;
     line(wire.x-half,wire.y,wire.x+half,wire.y,'#e7dba3',2);
@@ -130,7 +134,8 @@ function drawFieldObjects(){
   for(const box of run.fieldCover||[]){
     if(box.hp<=0)continue;
     const {x,y,w,h}=box;
-    if(box.material==='crate'){
+    if(run.region?.name==='Hospital' && !run.visit)drawHospitalCover(box);
+    else if(box.material==='crate'){
       block(ctx,x,y,w,h,'#886a45','#b39060','#4d3b2b',3);
       line(x+3,y+3,x+w-3,y+h-3,'#c09c6c',5);
       line(x+w-3,y+3,x+3,y+h-3,'#ad8658',5);
@@ -138,6 +143,7 @@ function drawFieldObjects(){
       block(ctx,x,y,w,h,'#6e7053','#989571','#484a39',4);
       for(let dx=18;dx<w;dx+=22)line(x+dx,y+2,x+dx-3,y+h-2,'#50543f',3);
     }
+    if(run.region?.name==='Harbor' && !run.visit)drawDockLashings(box);
     if(box.hp<(box.material==='crate'?fieldRules.crateHp:fieldRules.sandbagHp))
       line(x+w*.4,y,x+w*.55,y+h*.7,'#322d26',3);
   }
@@ -165,7 +171,8 @@ function startFieldPractice(){
     {x:p.x+dir*80,y:p.y,r:15,kind:'fuel',spent:false},
     {x:p.x+dir*55,y:p.y+45,r:15,kind:'water',spent:false}
   ];
-  run.wire={x:p.x+dir*125,y:p.y-42};
+  const wireSites=[{x:p.x+dir*125,y:p.y-42},{x:p.x+dir*80,y:p.y},{x:p.x,y:p.y-45}];
+  run.wire=wireSites.find(site=>openRolePoint(site,fieldRules.wireHalfWidth)) || {x:p.x,y:p.y};
   addEnemy('warden',p.x+dir*140,p.y);
   if(run.practiceParams?.get('field')==='water'){
     const drum=run.barrels[1];
