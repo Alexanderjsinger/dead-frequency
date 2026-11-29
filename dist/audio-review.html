@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Frequency · Audio review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:880px;padding:clamp(18px,4vw,44px);color:#f1efe2;background:#151b19;font:16px/1.5 system-ui}h1{font-size:clamp(28px,5vw,46px);margin:0}ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));padding:0;gap:10px;list-style:none}a{color:#a2e9d8}li a{display:block;padding:14px;background:#26302d;border:1px solid #4e645d;text-decoration:none}a:focus-visible{outline:3px solid #f1c36f}kbd{color:#f7dd9c}
+</style>
+<main>
+<h1>Audio review</h1>
+<p>Choose a weapon, then press any key to enable sound. Each practice starts with a Warden, fuel and water drums, and a Molotov.</p>
+<p><kbd>Space</kbd> fires, <kbd>R</kbd> reloads, <kbd>G</kbd> throws, <kbd>F</kbd> shoots a drum, and <kbd>P</kbd> pauses. Use <kbd>WASD</kbd> to move. Browser Back returns here.</p>
+<ul id="weapons"></ul>
+<a href="/">Play a normal run</a>
+</main>
+<script src="data/audio.js?v=market-expansion-rc2"></script>
+<script>
+for(const name of Object.keys(DFAudio.weapons)){
+  const li=document.createElement('li'),link=document.createElement('a');
+  link.href='/?autostart&debug&seed=48291&wave=3&field&audio='+encodeURIComponent(name);
+  link.textContent=name;li.append(link);document.querySelector('#weapons').append(li);
+}
+</script>
+</html>

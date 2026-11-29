@@ -39,6 +39,7 @@ function damageFieldCover(box,damage) {
   if(!box?.material || box.hp<=0) return;
   box.hp=Math.max(0,box.hp-damage);
   if(box.hp) return;
+  sampleSound(box.material==='crate' ? 'crate':null,{x:box.x+box.w/2,y:box.y+box.h/2});
   obstacles=obstacles.filter(b=>b!==box);
   burst(box.x+box.w/2,box.y+box.h/2,'#c5a579',9);
   buildYard();
@@ -51,6 +52,7 @@ function igniteBody(body){
 }
 
 function splashWater(drum){
+  sampleSound('water',drum);
   const inSplash=p=>distance(p,drum)<=fieldRules.splash && clearShot(drum,p);
   for(const body of [...run.enemies,...livingOps().map(op=>op.p)]){
     if(!inSplash(body))continue;
@@ -95,6 +97,7 @@ function crossFieldWire(body,from,op){
   if(!body.onWire && (near || crosses)){
     if(op)damagePlayer(fieldRules.wirePlayerDamage,op,'tripwire spikes',wire);
     else hurtEnemy(body,fieldRules.wireDamage);
+    tone(650,180,.065,.035);
     burst(body.x,body.y,'#dfce8a',5);
   }
   body.onWire=near;

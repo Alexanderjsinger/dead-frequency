@@ -15,6 +15,7 @@ function breakStrongArm(enemy){
   if(enemy.armsLost===2 && (enemy.windup || enemy.charge)){
     enemy.windup=0;endCharge(enemy);
   }
+  sampleSound('casing',enemy,{duration:.15,gain:.5});
   combatCue('block',enemy,enemy.angle);
 }
 
@@ -33,6 +34,7 @@ function roleBulletDamage(enemy,bullet) {
     enemy.helmetHits=(enemy.helmetHits||0)+bullet.damage;
     if(enemy.helmetHits>=fieldRules.helmetBreakDamage){
       enemy.helmetGone=true;
+      sampleSound('casing',enemy,{duration:.15,gain:.5});
       combatCue('block',enemy,enemy.angle);
     }
     return bullet.pierce || bullet.ignoresShield ? 1 : fieldRules.helmetTaken;
@@ -41,6 +43,7 @@ function roleBulletDamage(enemy,bullet) {
   enemy.chipped+=bullet.damage;
   while (enemy.plates && enemy.chipped>=roleRules.plateChip) {
     enemy.plates--;enemy.chipped-=roleRules.plateChip;
+    sampleSound('casing',enemy,{duration:.15,gain:.5});
     combatCue('block',enemy,enemy.angle);
   }
   return bullet.pierce || bullet.ignoresShield ? 1 : 1-reduction;
@@ -49,6 +52,7 @@ function roleBulletDamage(enemy,bullet) {
 function roleBlast(enemy,damage) {
   if (enemy.type==='guard' && !enemy.shieldGone && damage>=roleRules.shieldBreakDamage) {
     enemy.shieldGone=true;
+    sampleSound('casing',enemy,{duration:.15,gain:.5});
     combatCue('block',enemy,enemy.angle);
   }
 }

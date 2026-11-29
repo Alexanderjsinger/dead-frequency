@@ -37,3 +37,7 @@ Broad, general-purpose game skills (like the one above) trigger on nearly every 
 ## Operator portraits
 
 The Trainer, Hood, Mack, and Toast portraits use the character sheet supplied by the game owner for this update. The sheet carries the KIRA and Studio Kodama marks. The game also includes original canvas sprites drawn from that reference.
+
+## Audio pass one
+
+The owner supplied twelve additional royalty-free recordings for weapon discharge, revolver handling, explosions, crate destruction and water. Original filenames, creator handles as supplied, SHA-256 hashes and playback treatment are recorded in [the audio provenance file](dist/audio/pass-one/README.md). Original MP3 bytes are preserved. Runtime excerpts and mixing are configured in `dist/data/audio.js`.
