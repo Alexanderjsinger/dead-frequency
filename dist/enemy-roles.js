@@ -8,16 +8,42 @@ function rollHead(enemy, angle) {
     radius,damage,waitForExit:true,source:'Pumpkin Head blast'});
 }
 
+function breakStrongArm(enemy){
+  if(enemy.armsLost===2)return;
+  enemy.armsLost=(enemy.armsLost||0)+1;
+  enemy.damage*=fieldRules.damagedArmPower;
+  if(enemy.armsLost===2 && (enemy.windup || enemy.charge)){
+    enemy.windup=0;endCharge(enemy);
+  }
+  combatCue('block',enemy,enemy.angle);
+}
+
 function roleBulletDamage(enemy,bullet) {
   if (enemy.type==='pumpkin' && !enemy.headGone && ++enemy.headHits>=roleRules.pumpkinHits)
     rollHead(enemy,Math.atan2(bullet.dy,bullet.dx));
-  if (!enemy.plates) return 1;
+  if(enemy.type==='heavy' && (enemy.armsLost||0)<2){
+    enemy.armHits=(enemy.armHits||0)+bullet.damage;
+    while(enemy.armHits>=fieldRules.armBreakDamage && (enemy.armsLost||0)<2){
+      enemy.armHits-=fieldRules.armBreakDamage;
+      breakStrongArm(enemy);
+    }
+  }
+  if (!enemy.plates){
+    if(enemy.type!=='warden' || enemy.helmetGone)return 1;
+    enemy.helmetHits=(enemy.helmetHits||0)+bullet.damage;
+    if(enemy.helmetHits>=fieldRules.helmetBreakDamage){
+      enemy.helmetGone=true;
+      combatCue('block',enemy,enemy.angle);
+    }
+    return bullet.pierce || bullet.ignoresShield ? 1 : fieldRules.helmetTaken;
+  }
+  const reduction=(1-roleRules.plateDamage)*enemy.plates/roleRules.plateCount;
   enemy.chipped+=bullet.damage;
   while (enemy.plates && enemy.chipped>=roleRules.plateChip) {
     enemy.plates--;enemy.chipped-=roleRules.plateChip;
     combatCue('block',enemy,enemy.angle);
   }
-  return bullet.pierce || bullet.ignoresShield ? 1 : roleRules.plateDamage;
+  return bullet.pierce || bullet.ignoresShield ? 1 : 1-reduction;
 }
 
 function roleBlast(enemy,damage) {
@@ -190,6 +216,7 @@ function drawRoleDetails(e){
     }
     dot(0,-r*.25,r*.26,'#171820');
   } else if(e.type==='warden'){
+    if(!e.helmetGone)block(ctx,-r*.52,-r*1.18,r*1.04,r*.32,'#7a8990','#c3d2ce','#45545b',2);
     for(let i=0;i<(e.plates||0);i++) block(ctx,(i-1.5)*r*.5,-r*.42,r*.44,r*.65,'#8798a1','#c6d3d1','#35434a',2);
   } else if(e.type==='bloater'){
     dot(0,r*.12,r*.7,'#788f4f');dot(-r*.27,r*.04,r*.16,'#c1cd7d');

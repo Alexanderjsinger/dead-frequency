@@ -24,3 +24,11 @@ The director spends the existing wave budget on each opening group. Each group c
 | Endless, W26 onward | W26 Dracula shows its blink alone, then joins the regular pool. Later cycles keep the boss rotation and The Broadcast summons Dracula again. |
 
 Pizza Delivery, Clown Car, Influencer, Mime and Exterminator have reserved encounters at W4, W10, W12, W13 and W14 respectively. The existing cast plays those encounters in this preview.
+
+## Step 5 field interactions
+
+Fuel drums burst on gunfire, explosions or contact with a Molotov fire patch. The blast ignites actors in sight. A blue water drum extinguishes nearby actors and fire patches, including Burning Bush. Fuel chains between fuel drums and leaves nearby water available for a deliberate shot. A spike line hits each body on entry and rearms for that body after it leaves. Water, wire and destructible cover enter the normal schedule from W3 where the room has space.
+
+A Warden loses protection as each plate comes off. Its helmet absorbs the next hits before its head is exposed. The Strong Zombie loses contact damage with each broken arm and loses its shoulder charge with the second. Riot shields still break under blasts, and the Pumpkin Head still releases one rolling head. Crates and sandbags block movement and fire until broken. A tank can push through either, and keyboard auto-aim can shoot through breakable cover when it screens a target.
+
+Use the field practice link in DEBUG.md to compare the fuel blast and water splash with the same target.

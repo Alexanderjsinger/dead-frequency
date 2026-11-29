@@ -61,3 +61,13 @@ const enemyRoles = {
   brawler:{role:'Trickster',name:'Clown',sprite:'clown',action:'honk',range:280,tell:.64,recover:.68,swingRange:73,swingReach:66,swingTell:.43,swingArc:.38,tip:'The horn gathers nearby zombies. Use the crowd, or shoot the clown first.'},
   screamer:{role:'Support',name:'Screamer',action:'call',range:345,tell:1.05,recover:1.6,stats:{r:14,hp:41,speed:72,damage:0,color:'#76877e'},tip:'Shoot or knife her while her arms are raised to interrupt the call.'}
 };
+
+// Field objects start after the first two movement lessons. All times are seconds.
+const fieldRules = {
+  firstWave:3, waterSlot:1, splash:155, wetSeconds:3,
+  burnSeconds:3, burnDps:10, operatorBurnDps:4,
+  wireHalfWidth:48, wireDamage:27, wirePlayerDamage:12,
+  crateHp:75, sandbagHp:110, coverMaxSide:165, tankBreachDps:65,
+  armBreakDamage:30, damagedArmPower:.72, helmetBreakDamage:38,
+  helmetTaken:.78, practiceMolotovs:3
+};
