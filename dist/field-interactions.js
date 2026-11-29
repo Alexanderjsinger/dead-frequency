@@ -58,9 +58,12 @@ function splashWater(drum){
     if(!inSplash(body))continue;
     body.burning=0;
     body.wet=fieldRules.wetSeconds;
-    if(body.type==='gatekeeper') body.doused=true;
+    if(body.type==='gatekeeper'){
+      body.doused=true;
+      if(body.bossPhase===2){body.windup=0;body.intent=null;body.stun=fieldRules.wetSeconds;}
+    }
   }
-  run.zones=run.zones.filter(zone=>zone.kind!=='fire' || !inSplash(zone));
+  run.zones=run.zones.filter(zone=>!['fire','ember'].includes(zone.kind) || !inSplash(zone));
   run.blastRings.push({...drum,life:.36,radius:fieldRules.splash,color:'#83dfff'});
   burst(drum.x,drum.y,'#83dfff',16);
 }

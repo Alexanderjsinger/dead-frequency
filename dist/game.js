@@ -131,6 +131,8 @@ for(const [id,role] of Object.entries(enemyRoles)){
   if(role.stats) enemyStats[id]={...role.stats};
   if(role.lunge) enemyStats[id].lunge=role.lunge;
 }
+enemyStats.packRaptor=bossRules.pup;
+enemyNames.packRaptor='Raptor flanker';
 const portalSeconds = 11;
 const consumables = {
   z:{key:'KeyZ',name:'Field medkit',label:'Medkit',available:r=>r.squad.some(op=>op.p.hp>0 && op.p.hp<op.p.max),
@@ -524,7 +526,7 @@ function prepareWaveRoom() {
   run.bullets.length = run.drops.length = run.particles.length = run.thrown.length = run.zones.length = 0;
   run.acid.length = run.fuses.length = 0;
   run.target = null;
-  run.arcs=[];run.mimeWalls=[];run.boxes=[];run.encounterSerial=0;
+  run.arcs=[];run.mimeWalls=[];run.boxes=[];run.encounterSerial=0;run.bossRings=[];run.bossPoses=[];run.bossFerns=[];
   run.creep=[];run.fieldCover=[];run.wire=null;
   for(const op of run.squad){
     Object.assign(op.p,{onWire:false,burning:0,wet:0});
@@ -898,6 +900,7 @@ function addEnemy(type,x,y,splitChild = false,variant) {
   if(type==='pumpkin') enemy.headHits=0;
   setupEncounter(enemy);
   enemyArrivalSound(enemy);
+  if(boss){enemy.actorId=++run.encounterSerial;enemy.pattern=bossSheets[type]?.moves?.[0] || enemy.pattern;}
   if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(enemy, run);
   if (run.wave === 1) {
     enemy.speed *= entry.speedMult;
@@ -929,6 +932,13 @@ function startBoss() {
     addEnemy(type, gate.x, gate.y);
     return gate;
   };
+  if(spec.type==='gatekeeper'){
+    const gap=bossRules.fernSpacing;
+    for(const [dx,dy] of [[0,0],[-1,0],[1,0],[-1,-2],[1,-2],[0,-3]]){
+      const fern={x:run.p.x+dx*gap,y:run.p.y+dy*gap};
+      if(openRolePoint(fern,8))run.bossFerns.push(fern);
+    }
+  }
   const primary = spawnAt(spec.type);
   if (spec.partner) spawnAt(spec.partner,primary);
   for (const op of livingOps()) op.p.hp = Math.min(op.p.max, op.p.hp + 25);
@@ -1176,16 +1186,21 @@ function detonate(blast) {
 function advanceBoss(enemy) {
   const spec = DFWaves.wave(run.wave).boss;
   if (!spec || enemy.bossPhase == null) return;
+  if(bossSheets[enemy.type]?.moves){
+    const next=bossGate(enemy);
+    if(next>enemy.bossPhase)bossPhaseChange(enemy,next);
+    return;
+  }
   const ratio = enemy.hp / enemy.maxHp;
   if (spec.phases) {
-    let phase = 0;
-    spec.phases.forEach((entry, index) => { if (ratio <= entry.at) phase = index; });
-    if (phase !== enemy.bossPhase) {
+    const phase=bossGate(enemy);
+    if (phase > enemy.bossPhase) {
+      enemy.charge=enemy.windup=0;enemy.recovery=bossRules.recovery;enemy.nextCharge=false;
       enemy.bossPhase = phase;
       enemy.pattern = spec.phases[phase].pattern;
       enemy.enrage = spec.phases[phase].enrage || 1;
       telegraphBoss(enemy, spec.phases[phase].pattern);
-      const escort = spec.phases[phase].escort || 0;
+      const escort = bossRules.broadcastEscort[phase];
       run.budget += escort;
       const summon = (run.wave === DFWaves.total && spec.phases[phase].firstCycleSummon) || spec.phases[phase].summon;
       if (summon) {
@@ -1272,6 +1287,7 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
 
 function endCharge(enemy) {
   enemy.charge = 0;
+  if(enemy.type==='broadcast'){enemy.recovery=bossRules.recovery;return;}
   if(enemyRoles[enemy.type]?.recovery){
     enemy.recovery=enemyRoles[enemy.type].recovery;
     return;
@@ -1309,9 +1325,10 @@ function enemyAttack(enemy, gap, direct, dt) {
     const rushed = enemy.enraged || (enemy.enrage || 1) > 1;
     enemy.cooldown = lunge?.cooldown ?? (boss ? (rushed ? .85 : 1.35) : electric ? 1.35 : choir ? 1.65 : pattern === 'ram' ? 1.25 : ranged ? 2.5 : 3.4) * (rushed && (choir || pattern === 'ram') ? .7 : 1) / (enemy.enrage || 1);
     if (boss) enemy.nextCharge = !enemy.nextCharge;
+    if(enemy.type==='broadcast' && ranged)enemy.recovery=bossRules.recovery;
     if (ranged) {
       const {x,y,attackAngle} = enemy;
-      const source = enemy.type === 'gatekeeper' ? 'Burning Bush shock bolt' :
+      const source = enemy.type === 'gatekeeper' ? 'Burning Bush shock bolt' : enemy.type==='broadcast'?'The Broadcast '+bossSheets.broadcast.beats[enemy.bossPhase]+' bolt':
         enemy.type === 'spitter' ? 'Spitter acid bolt' : `${enemyNames[enemy.type] || enemy.type} projectile`;
       for (const offset of radial ? Array.from({length:choir ? 14 : 8},(_,i)=>i*TAU/(choir ? 14 : 8)) : boss ? [-.38,-.19,0,.19,.38] : cone ? [-.22,0,.22] : [0]) {
         const angle = attackAngle + offset;
@@ -2098,13 +2115,17 @@ function step(dt) {
   if (mode !== 'play' || !run) return;
   if (!globalThis.DF_LOCK_INTENT) captureIntents();
   run.elapsed += dt;
-  if (run.exit) { stepExit(dt); return; }
+  if (run.exit) {
+    run.bossPoses=(run.bossPoses||[]).filter(p=>(p.life-=dt)>0);
+    run.bossRings=[];stepExit(dt);return;
+  }
   if (run.visit) { stepVisit(dt); return; }
   if (globalThis.DFOverhaul) DFOverhaul.act(run, dt, livingOps());
   run.combatCues = (run.combatCues || []).filter(cue => (cue.life -= dt) > 0);
   run.perkTime = Math.max(0,run.perkTime-dt);
   updateThrowables(dt);
   stepFieldFire(dt);
+  stepBossField(dt);
   if(mode==='play')advanceEncounterObjects(dt);
   if (mode !== 'play') return;
   run.streakTime = Math.max(0,run.streakTime-dt);
@@ -2157,10 +2178,15 @@ function step(dt) {
     const quarry=livingOps().filter(op=>!op.hidden && !(concealed && op.hero===run.hero))
       .sort((a,b)=>distance(a.p,enemy)-distance(b.p,enemy))[0];
     if (!quarry) {enemy.windup=0;enemy.intent=null;enemy.charge=0;continue;}
+    if(bossSheets[enemy.type]?.moves || enemy.type==='packRaptor'){stepBossMove(enemy,quarry,dt);if(mode!=='play')return;continue;}
     if(newEncounters[enemy.type]){stepEncounter(enemy,quarry,dt);if(mode!=='play')return;continue;}
     const p = quarry.p;
     const direct = Math.atan2(p.y-enemy.y,p.x-enemy.x);
     const gapToPlayer = distance(p,enemy);
+    if(enemy.type==='broadcast' && !enemy.windup && !enemy.charge && (gapToPlayer>bossRules.chargeRange || !clearShot(enemy,p))){
+      approachBoss(enemy,p,dt);
+      continue;
+    }
     const lured=enemy.lure?.until>run.elapsed && !enemy.windup && !enemy.charge;
     if(!lured){
       if(enemyRoles[enemy.type]?.action) roleAttack(enemy,quarry,dt);
@@ -2197,7 +2223,7 @@ function step(dt) {
     enemy.angle = a;
     const chargeSpeed = enemy.lunge?.speed ?? {ram:475,squirrel:365,gatekeeper:315}[enemy.type] ?? 260;
     const speed = (enemy.windup || enemy.recovery > 0 || (holdRange && gapToPlayer >= 145) ? 0 :
-      groundSlow(enemy.x, enemy.y) * (enemy.streamUntil>run.elapsed ? newEncounters.influencer.boost : 1) * (enemy.charge ? chargeSpeed * (enemy.frenzied ? frenzied.speedMultiplier : 1) : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
+      groundSlow(enemy.x, enemy.y) * (enemy.nagUntil>run.elapsed ? bossRules.auraBoost : 1) * (enemy.streamUntil>run.elapsed ? newEncounters.influencer.boost : 1) * (enemy.charge ? chargeSpeed * (enemy.frenzied ? frenzied.speedMultiplier : 1) : enemy.speed*(enemy.type === 'mile' && gapToPlayer < 120 ? 1.48 : 1)));
     const {x,y} = enemy;
     const charging = enemy.charge > 0;
     move(enemy,(enemy.charge?Math.cos(a):dx)*speed*dt*slowing,
@@ -2210,7 +2236,7 @@ function step(dt) {
     }
     if (!lured && (!enemyRoles[enemy.type] || charging || enemy.armsLost===2) && distance(p,enemy) < p.r + enemy.r + 2) {
       const source = speed > 0 && charging && enemy.type === 'gatekeeper' ? 'Burning Bush charge' :
-        speed > 0 && charging && enemy.lunge ? `${enemyNames[enemy.type]} lunge` : `${enemy.type} contact`;
+        speed > 0 && charging && enemy.lunge ? `${enemyNames[enemy.type]} lunge` : `${enemy.type==='broadcast'?'The Broadcast':enemy.type} contact`;
       damagePlayer(enemy.damage,quarry,source,enemy);
     }
     if (mode !== 'play') return;
@@ -2317,6 +2343,7 @@ function step(dt) {
   run.enemies = run.enemies.filter(enemy => {
     if (enemy.hp > 0) return true;
     encounterDefeat(enemy);
+    bossDefeat(enemy);
     run.kills++;
     if (trained('sudden-death') && run.overload?.name==='Dead air') run.squad[0].dodge=Math.max(0,run.squad[0].dodge-tuning.dodgeRefund);
     if (trained('pickpocket') && enemy.meleeKill) changeCredits(2);
@@ -2414,7 +2441,7 @@ function collectFieldDrops(dt, attract = false) {
       const t=Math.min(1,dt*9);drop.x+=(run.p.x-drop.x)*t;drop.y+=(run.p.y-drop.y)*t;
     }
     const reach = drop.power ? 29 : 27;
-    const eligible = drop.heal ? operators.filter(op=>op.p.hp<op.p.max) : operators;
+    const eligible = drop.loot==='meal' && attract ? operators : drop.heal ? operators.filter(op=>op.p.hp<op.p.max) : operators;
     const op = attract ? eligible[0] : eligible.find(actor=>distance(actor.p,drop)<=reach);
     if (drop.power) {
       drop.ttl -= dt;
@@ -2426,6 +2453,7 @@ function collectFieldDrops(dt, attract = false) {
       return false;
     }
     if (!op) return true;
+    if(drop.loot && collectBossLoot(drop,op))return false;
     if(drop.coins){changeCredits(drop.coins);return false;}
     if (drop.ammoPack) {run.stock.c++;return false;}
     if (drop.heal) {
@@ -3196,9 +3224,10 @@ function block(surface,x,y,w,h,front,top,side,depth) {
 function drawAttackWarning(enemy) {
   const {x,y,r,type,windup,attackAngle:angle} = enemy;
   const boss = bosses.includes(type);
-  const shock = type === 'gatekeeper' && !enemy.nextCharge;
-  const radialBoss = type === 'choir' || type === 'inlawBoss';
+  const shock = (type === 'gatekeeper' || enemy.pattern==='gatekeeper') && !enemy.nextCharge;
+  const radialBoss = type === 'choir' || type === 'inlawBoss' || enemy.pattern==='choir';
   if ((!windup && !enemy.active) || !Number.isFinite(angle)) return;
+  if(bossSheets[type]?.moves || type==='packRaptor'){drawBossTell(enemy);return;}
   if(newEncounters[enemy.type] && enemy.intent){drawEncounterTell(enemy);return;}
   if(enemy.intent){drawRoleTell(enemy);return;}
   if (type==='brawler') {
@@ -3225,7 +3254,7 @@ function drawAttackWarning(enemy) {
   const color = enemySignals.attack;
   const chargeScale = enemy.frenzied ? frenzied.speedMultiplier : 1;
   const length = enemy.lunge ? enemy.lunge.speed*enemy.lunge.seconds*chargeScale+r : (shock ? 355 : type === 'spitter' ? 320 : boss ? 205*chargeScale : 111*chargeScale);
-  if (type === 'gatekeeper' && !shock) {
+  if ((type === 'gatekeeper' || enemy.pattern==='gatekeeper' || enemy.pattern==='ram') && !shock) {
     const ax = Math.cos(angle), ay = Math.sin(angle);
     ctx.fillStyle = '#e85a2940';
     ctx.beginPath();
@@ -3386,10 +3415,13 @@ function drawEnemy(enemy) {
   }
   const family = enemyRoles[type]?.stats && enemyRoles[type].sprite ? enemyRoles[type].sprite : female && ['drifter','runner'].includes(type) ? 'female' :
     {runner:'drifter',sprinter:'drifter',brawler:'clown',warden:'armored',heavy:'strong',
-      choir:'cheeseburger',ram:'bigfoot',inlawBoss:'inlaw'}[type] || type;
+      choir:'cheeseburger',ram:'bigfoot',inlawBoss:'inlaw',packRaptor:'raptor'}[type] || type;
   const bob = record.career.reducedMotion || enemy.windup ? 0 : Math.sin(animation*12+phase)*1.15;
+  const openPatty=type==='choir' && enemy.bossPhase>0;
+  if(openPatty){ctx.save();ctx.beginPath();ctx.rect(-r*2,-r*.78,r*4,r*3);ctx.clip();}
   const painted = canDraw && !enemy.shieldGone && !enemy.headGone && drawEnemySprite(`enemy.field.${family}`,0,96,
     r*(boss?3.75:3.4)/96,Math.cos(angle)<0,ground+bob,hit);
+  if(openPatty)ctx.restore();
   const bush = canDraw && type === 'gatekeeper' &&
     drawEnemySprite('boss.gatekeeper.bush',0,128,r*3.5/128,false,ground,hit);
   if(newEncounters[type])drawEncounterBody(enemy);
@@ -3397,6 +3429,7 @@ function drawEnemy(enemy) {
     block(ctx,-r*.6,-r*.2,r*1.2,r,'#47372c','#6a594b','#342923',5);
     for(const side of [-1,1]){line(0,0,side*r,-r*1.6,'#554638',9);line(side*r*.6,-r,side*r*1.35,-r*1.16,'#796452',5);}
   } else if (!painted && !bush && type!=='dog') drawEnemyBody(enemy,guest,boss);
+  drawBossDetails(enemy);
   drawRoleDetails(enemy);
   if(enemy.streamUntil && enemy.streamUntil>run?.elapsed){
     ctx.fillStyle='#deb7e7';ctx.font='bold 16px monospace';ctx.fillText('♥',-5,-r*2);
@@ -3788,8 +3821,12 @@ function drawEnemyHealth(enemy, cam, boss = false) {
   ctx.fillRect(left-2,top-2,width+4,height+4);
   ctx.fillStyle = color;
   ctx.fillRect(left,top,width*clamp(hp/maxHp,0,1),height);
+  if(boss){
+    for(const gate of bossRules.gates)line(left+width*gate,top,left+width*gate,top+height,'#261e1a',2);
+    drawBossMarker(type,enemy.bossPhase||0,left-14,top+height,22);
+  }
   const name = enemyNames[type] ?? type;
-  const label = [enemy.frenzied && 'Frenzied', DFWaves.elites[elite]?.name, name].filter(Boolean).join(' ');
+  const label = [enemy.frenzied && 'Frenzied', DFWaves.elites[elite]?.name, name,boss && bossSheets[type]?.beats[enemy.bossPhase||0]].filter(Boolean).join(' ');
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = `bold ${boss ? (canvas.clientWidth < 550 ? 24 : 17) : 11}px monospace`;
@@ -3838,11 +3875,12 @@ function draw() {
   const p = run?.p ?? {x:W*.67,y:H*.52,angle:-.35};
   if (run) {
     drawBattlefield();
+    for(const fern of run.bossFerns||[])drawFern(fern,1.6);
     drawThrowables();
     drawRoleGround();
     for (const drop of run.drops) {
       if(drop.food || drop.loot){
-        const glyph={slice:'◢',pizza:'●',phone:'▣',noses:'•••'}[drop.food||drop.loot];
+        const glyph={slice:'◢',pizza:'●',phone:'▣',noses:'•••',amber:'◆',fossil:'🦴',card:'♧',meal:'🍔'}[drop.food||drop.loot];
         ctx.fillStyle=drop.food?'#ffc978':'#d9b0e9';ctx.font='bold 18px monospace';ctx.fillText(glyph,drop.x-7,drop.y+5);continue;
       }
       if (drop.ammoPack) {
@@ -4052,6 +4090,7 @@ function draw() {
     }
     for (const cue of run.combatCues || []) drawCombatCue(cue);
     drawEncounterObjects();
+    drawBossField();
     for (const enemy of run.enemies) drawAttackWarning(enemy);
     for (const shot of run.acid) {
       const tailX = shot.x-shot.dx*.048;
@@ -4344,7 +4383,7 @@ function publishMotion() {
       angle:enemy.angle, r:enemy.r, hit:enemy.hit, female:!!enemy.female, phase:enemy.phase, windup:enemy.windup || 0,
       liveUntil:enemy.liveUntil,streamUntil:enemy.streamUntil,packGone:enemy.packGone,away:enemy.away,active:enemy.active,
       burning:enemy.burning,wet:enemy.wet,doused:enemy.doused,helmetGone:enemy.helmetGone,armsLost:enemy.armsLost,
-      intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
+      fern:enemy.fern,nagUntil:enemy.nagUntil, intent:enemy.intent, marker:enemy.marker, plates:enemy.plates, shieldGone:enemy.shieldGone, headGone:enemy.headGone,
       attackAngle:enemy.attackAngle, nextCharge:enemy.nextCharge, recovery:enemy.recovery, stun:enemy.stun,
       frenzied:!!enemy.frenzied, charge:enemy.charge, elite:enemy.elite || null, bossPhase:enemy.bossPhase || 0, pattern:enemy.pattern || null,
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
@@ -4355,7 +4394,7 @@ function publishMotion() {
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug',radius:bullet.radius})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
     drops:run.drops.slice(0, 20).map(drop => ({x:Math.round(drop.x), y:Math.round(drop.y), heal:!!drop.heal,food:drop.food,loot:drop.loot, ammoPack:!!drop.ammoPack, power:drop.power || null})),
-    boxes:run.boxes,mimeWalls:run.mimeWalls,wire:run.wire,fieldCover:run.fieldCover,blastRings:run.blastRings,
+    bossFerns:run.bossFerns,bossRings:run.bossRings,bossPoses:run.bossPoses,boxes:run.boxes,mimeWalls:run.mimeWalls,wire:run.wire,fieldCover:run.fieldCover,blastRings:run.blastRings,
     zones:run.zones.map(({x,y,r,kind,color,time,phase})=>({x,y,r,kind,color,time,phase})),
     barrels:run.barrels.map(barrel => ({x:barrel.x, y:barrel.y, spent:barrel.spent,kind:barrel.kind})),
     hazard:{flicker:run.flicker || 0, jam:run.jam || 0, surge:run.surgeIn, cracks:run.iceCracks || [], pits:run.pits || [], bolt:run.bolt || null, weather:run.weather || 'clear'}
@@ -4450,6 +4489,8 @@ function applyMotion(msg) {
   run.bullets = msg.bullets;
   run.acid = msg.acid;
   run.drops = msg.drops.map(drop => ({...drop, ttl:8}));
+  run.bossFerns=msg.bossFerns||[];
+  run.bossRings=msg.bossRings||[];run.bossPoses=msg.bossPoses||[];
   run.boxes=msg.boxes||[];run.mimeWalls=msg.mimeWalls||[];
   run.wire=msg.wire;run.fieldCover=msg.fieldCover || [];
   run.blastRings=msg.blastRings || [];run.zones=msg.zones || [];
