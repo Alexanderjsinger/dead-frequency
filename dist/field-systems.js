@@ -83,7 +83,7 @@ function paintRadio() {
   const panel = $('speech');
   const call = currentRadio();
   const death = call?.event === 'death';
-  dock.hidden = !(['play','final-hit'].includes(mode) || (mode === 'dead' && death));
+  dock.hidden = !['play','final-hit'].includes(mode);
   const visible = !dock.hidden && call && (mode === 'play' || death);
   panel.hidden = !visible;
   const live = $('radioLive');
@@ -117,19 +117,18 @@ function canInteractVisit(op) {
 function interactVisit(op) {
   if (!canInteractVisit(op)) return;
   run.visit.claimed = true;
-  if (run.visit.kind === 'merchant') {
-    tone(260,415,.14,.046);
-    finishWave();
-  } else {
+  tone(260,415,.14,.046);
+  if (run.visit.kind === 'treasure') {
+    changeCredits(run.route.cache || 36);
     run.visit.settle = .65;
-    tone(320,670,.25,.06,'triangle');
-  }
+    DFOverhaul.saveCheckpoint(run,record);
+  } else finishWave();
 }
 
 function stepVisit(dt) {
-  if (run.visit.claimed) {
+  if (run.visit.kind === 'treasure' && run.visit.claimed) {
     run.visit.settle -= dt;
-    if (run.visit.settle <= 0) finishWave();
+    if (run.visit.settle <= 0) showCacheRoute();
     return;
   }
   for (const op of livingOps()) {
@@ -153,7 +152,7 @@ function positionVisitAction(camera) {
   const {point,action} = visitRoom();
   const x = canvas.offsetLeft+(point.x-camera.x)*canvas.clientWidth/W;
   const y = canvas.offsetTop+(point.y-camera.y)*canvas.clientHeight/H;
-  const copy = `E · ${action}`;
+  const copy = `F · ${action}`;
   if (button.textContent !== copy) button.textContent = copy;
   button.style.left = `${x}px`;
   button.style.top = `${y}px`;

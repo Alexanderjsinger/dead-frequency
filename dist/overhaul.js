@@ -108,7 +108,7 @@ const DFOverhaul = {
   payClear(run) {
     const econ = DFWaves.economy || {};
     const act = DFWaves.act(run.wave).id;
-    const base = (econ.waveClear || [12])[act - 1] ?? 12;
+    const base = run.wave === 1 ? econ.openingClear : (econ.waveClear || [12])[act - 1] ?? 12;
     return Math.round(base * this.cycleFactor(run.wave).credits * (run.route?.creditMult || 1));
   },
 
@@ -153,7 +153,7 @@ const DFOverhaul = {
 
   prepareRun(run, record) {
     const career = this.ensureCareer(record.career);
-    const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
+    const params = run.practiceParams;
     if (params?.has('debug') && params.has('cycle')) {
       const cycle = Math.max(1, Number(params.get('cycle')) || 1);
       run.wave = (cycle - 1) * DFWaves.total;
@@ -422,17 +422,21 @@ const DFOverhaul = {
 
   onOutpost(run, record) {
     run.meleeFuel = 100;
-    const guns = DFArmory.guns.filter(gun=>gun.market &&
-      run.wave >= gun.market.wave && !gun.market.merchant && !gun.market.blueprint && !run.owned.has(gun.id));
-    run.trial = guns.length ? guns[Math.abs(run.seed + run.wave) % guns.length].id : null;
+    const clearedWave = run.wave-Number(!!run.pendingFight);
+    if (!run.resumingOutpost || run.trial === undefined) {
+      const guns = DFArmory.guns.filter(gun=>gun.market && clearedWave >= gun.market.wave &&
+        (!gun.market.merchant || run.shopSale < 1) && (!gun.market.blueprint || record.career.armory.blueprints.includes(gun.id)) &&
+        !run.owned.has(gun.id));
+      run.trial = guns.length ? guns[Math.abs(run.seed+run.wave)%guns.length].id : null;
+    }
     const families = Object.keys(DFArmory.bandFamilies || {});
     run.bandOffer = null;
-    if (run.wave === 2 && !run.bands?.includes('ward')) run.bandOffer = 'ward';
+    if (clearedWave === 2 && !run.bands?.includes('ward')) run.bandOffer = 'ward';
     if (run.wave > 5 && families.length && !run.pendingRoute?.boss) {
       const family = families[Math.abs(run.seed + run.wave * 3) % families.length];
       run.bandOffer = family;
     }
-    if (!run.resumingOutpost) this.pushLog(run, record);
+    if (!run.resumingOutpost && !run.pendingFight) this.pushLog(run, record);
     this.saveCheckpoint(run, record);
   },
 
@@ -444,7 +448,7 @@ const DFOverhaul = {
   },
 
   saveCheckpoint(run, record) {
-    if (globalThis.DF_HEADLESS || run.god || run.daily) return;
+    if (globalThis.DF_HEADLESS || run.practice || run.god || run.daily) return;
     const snap = {
       version: this.version,
       wave: run.wave,
@@ -461,11 +465,15 @@ const DFOverhaul = {
       fireDelay: run.fireDelay,
       reloadSpeed: run.reloadSpeed,
       tiers: run.tiers,
+      pendingExit:run.exit ? {drops:run.drops} : null,
+      paidClearWave:run.paidClearWave,
       pendingBoss: !!run.pendingBoss,
+      pendingFight: !!run.pendingFight, trial:run.trial,
       resumeAtRoute: !!run.resumeAtRoute,
       rewardWeapon: run.rewardWeapon,
       rewardAmmo: run.rewardAmmo,
       startXp: run.startXp,
+      creditsEarned: run.creditsEarned,
       spent: run.spent,
       tripSpent: run.tripSpent,
       jungleRifleAwarded: !!run.jungleRifleAwarded,
@@ -521,9 +529,9 @@ const DFOverhaul = {
       hero: snap.hero || 0, weapon: snap.weapon || 'Service pistol', owned: new Set(snap.owned || ['Service pistol']),
       stock: {z: 0, x: 0, c: 0, ...snap.stock}, spent: snap.spent || 0, tripSpent: snap.tripSpent || 0, duoClears: snap.duoClears || 0,
       unlockedArtifact: snap.unlockedArtifact,
-      startXp: snap.startXp, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
+      startXp: snap.startXp, creditsEarned:snap.creditsEarned, jungleRifleAwarded: !!snap.jungleRifleAwarded, jungleBossReward: snap.jungleBossReward,
       armor: snap.armor || 0, cleared: snap.cleared ?? snap.wave, bestStreak: snap.bestStreak || 0, seed: snap.seed,
-      sector: snap.sector ?? 1, pendingBoss:!!snap.pendingBoss, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
+      sector: snap.sector ?? 1, paidClearWave:snap.paidClearWave, pendingBoss:!!snap.pendingBoss, pendingFight:!!snap.pendingFight, trial:snap.trial, resumeAtRoute:!!snap.resumeAtRoute, rewardWeapon:snap.rewardWeapon, rewardAmmo:snap.rewardAmmo,
       runStats:snap.runStats || {shots:0,hits:0,kills:snap.kills || 0,streak:0,dealt:0,taken:0}, lastRoom:snap.lastRoom,
       secondary: snap.secondary || 'grenade', throwStock: {grenade: 2, molotov: 0, brick: 2, stink: 0, ...snap.throwStock},
       thrown: [], zones: [], throwDelay: 0, radioMemory: snap.radioMemory, perkNotice: '', perkTime: 0,
@@ -599,7 +607,8 @@ const DFOverhaul = {
     if (pad.buttons[7]?.pressed || pad.buttons[0]?.pressed) intent.fire = true;
     if (pad.buttons[1]?.pressed) intent.melee = true;
     if (pad.buttons[0]?.pressed && pad.buttons[5]?.pressed === false && pad.buttons[10]?.pressed && pad.buttons[11]?.pressed) intent.overload = true;
-    if (pad.buttons[2]?.pressed) intent.reload = true;
+    if (pad.buttons[2]?.pressed && !run.visit && !run.exit) intent.barrel = true;
+    if (pad.buttons[4]?.pressed) intent.reload = true;
     if (pad.buttons[3]?.pressed) intent.dodge = true;
   },
 
@@ -613,8 +622,8 @@ const DFOverhaul = {
   nodeKinds: {
     fight: {name: 'Fight', detail: 'A straight wave.'},
     wild: {name:'Wild wave',detail:'More runners and a Warden · 25% more credits.'},
-    treasure: {name:'Treasure',detail:'Open a supply cache for 36 credits. Safe room.'},
-    merchant: {name:'Merchant',detail:'Visit a trader for 30% off new purchases. Safe room.'},
+    treasure: {name:'Treasure',detail:'Collect 36 credits, then fight the next wave.'},
+    merchant: {name:'Merchant',detail:'Trade at 30% off before the next fight.'},
     random: {name:'Random',detail:'Unknown encounter · can roll a cash reward or a shop discount.'},
     boss: {name: 'Super boss', detail: 'The broadcast is waiting. One way in.'}
   },
@@ -730,9 +739,10 @@ const DFOverhaul = {
     return this.nodeKinds[node.type].detail;
   },
 
-  mountRouteMap(run, host, onPick) {
+  mountRouteMap(run, host, onPick, cacheNode = null) {
     const map = this.ensureMap(run);
-    const choices = this.choicesFrom(run);
+    let choices = this.choicesFrom(run);
+    if (cacheNode) choices = [choices.find(node=>node.id===cacheNode) || choices[0]];
     const open = new Set(choices.map(node => node.id));
     const walked = new Set(run.mapPath);
     const here = run.mapPath.at(-1);
@@ -770,11 +780,11 @@ const DFOverhaul = {
       marker.append(icon);
       if (selectable) {
         marker.type = 'button';
-        marker.setAttribute('aria-label',name);
+        marker.setAttribute('aria-label',cacheNode ? 'Continue to fight' : name);
         marker.setAttribute('aria-pressed','false');
         const caption = document.createElement('span');
         caption.className = 'route-caption';
-        caption.textContent = name;
+        caption.textContent = cacheNode ? 'Continue' : name;
         marker.append(caption);
         marker.onclick = () => activate(node);
         buttons.set(node.id, marker);
@@ -846,7 +856,8 @@ const DFOverhaul = {
       if (committed) return;
       if (selected?.id !== node.id) { select(node); return; }
       committed = true;
-      this.takeNode(run,node,onPick);
+      if (cacheNode) onPick();
+      else this.takeNode(run,node,onPick);
     };
     host.onkeydown = event => {
       if (event.repeat && ['Enter','Space'].includes(event.code)) {
@@ -863,6 +874,12 @@ const DFOverhaul = {
       select(node);
     };
     paintPaths();
+    if (cacheNode) {
+      select(choices[0]);
+      name.textContent = 'Cache secured · +36 credits';
+      detail.textContent = `Next fight · ${DFRooms.jungleRoom(run.wave+1)?.name || regionForWave(run.wave+1).name}`;
+      hint.textContent = 'Continue or browse the Armory';
+    } else if (choices.length === 1) select(choices[0]);
     buttons.get(choices[0]?.id)?.focus({preventScroll:true});
   },
 

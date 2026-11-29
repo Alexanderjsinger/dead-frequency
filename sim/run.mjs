@@ -68,7 +68,12 @@ function one(seed) {
       sim.nextWave(1);
       continue;
     }
-    if (sim.mode === 'outpost') {
+    if (sim.mode === 'biome-clear') {
+      sandbox.continuePastGatekeeper(true);
+      sim.nextWave(1);
+      continue;
+    }
+    if (sim.mode === 'route' || sim.mode === 'outpost') {
       sim.nextWave(1);
       continue;
     }
@@ -85,7 +90,7 @@ function one(seed) {
     }
   }
   const run = sandbox.DFSim.run;
-  return {seed, wave: run.wave, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
+  return {seed, wave: run.wave, credits:run.creditsEarned, kills: run.kills, hpLost: Math.round(hpLost), won: sandbox.DFSim.mode === 'victory', waves};
 }
 
 const results = seeds.map(one);
@@ -106,6 +111,7 @@ const report = {
   seeds,
   seconds: (Date.now() - started) / 1000,
   wins: results.filter(result => result.won).length,
+  medianCredits: results.map(result=>result.credits).sort((a,b)=>a-b)[Math.floor(results.length/2)],
   medianWave: results.map(result => result.wave).sort((a, b) => a - b)[Math.floor(results.length / 2)],
   byWave,
   results: results.map(({waves, ...rest}) => rest)

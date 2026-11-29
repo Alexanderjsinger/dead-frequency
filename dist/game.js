@@ -10,7 +10,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const keys = new Set();
 const aim = {x: 740, y: 310};
-const touch = {move: null, fire: null};
+const touch = {move:null,fire:null,hold:false};
 const events = [];
 let inSim = false;
 function emit(type, data) { events.push({type, data}); }
@@ -126,6 +126,7 @@ if (globalThis.DFWaves) {
   for (const [type, stats] of Object.entries(DFWaves.newEnemies)) enemyStats[type] ??= {...stats};
 }
 for (const type of guests) enemyStats[type] = {...enemyStats.drifter,color:guestLooks[type].coat};
+const portalSeconds = 11;
 const consumables = {
   z:{key:'KeyZ',name:'Field medkit',label:'Medkit',available:r=>r.squad.some(op=>op.p.hp>0 && op.p.hp<op.p.max),
     use:r=>{const op=r.squad.filter(actor=>actor.p.hp>0).sort((a,b)=>a.p.hp-b.p.hp)[0]; op.p.hp=Math.min(op.p.max,op.p.hp+40);}},
@@ -209,11 +210,12 @@ function playGun(name, volume, delay = 0, duration) {
 
 function changeCredits(amount) {
   record.credits += amount;
+  if (run && amount>0) run.creditsEarned = (run.creditsEarned || 0)+amount;
   saveRecord();
 }
 
 function saveRecord() {
-  if (['title','prep','bunker'].includes(mode) && DFNet.role !== 'guest') {
+  if (['title','bunker'].includes(mode) && DFNet.role !== 'guest') {
     DFSessionStore.commit(localStorage,sessionSave,selectedHero,record);
   }
 }
@@ -313,7 +315,7 @@ function screen(next, eyebrow, title, description, action) {
   mode = next;
   if (DFNet.role === 'host' && !run?.daily) DFNet.send({
     t:'phase', mode:next, label:eyebrow || 'IN THE FIELD', detail:description || '',
-    radio:next === 'dead' ? currentRadio() : undefined
+    radio:next === 'final-hit' ? currentRadio() : undefined
   });
   clearInput();
   const payload = {next, eyebrow, title, description, action};
@@ -328,7 +330,10 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('routeScreen').hidden = !choosingRoute;
   $('gameShell').inert = choosingRoute;
   paintRadio();
-  if (choosingRoute) return;
+  if (choosingRoute) {
+    if (run?.pendingFight && run.route?.visit==='treasure' && DFNet.role!=='guest') mountCacheRoute();
+    return;
+  }
   document.body.classList.toggle('menu-layout',!['play','pause','final-hit'].includes(next));
   $('overlay').scrollTop = 0;
   $('intermission').hidden = next !== 'outpost';
@@ -351,7 +356,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
   $('recordButton').disabled = inRun;
   $('visitAction').hidden = true;
   $('exitAction').hidden = true;
-  $('combatKeys').hidden = next !== 'play';
+  $('combatKeys').hidden = next !== 'play' || !!run?.visit;
   $('openControls').disabled = DFNet.role === 'guest';
   document.body.classList.toggle('visit-layout',next === 'play' && !!run?.visit);
   $('pause').disabled = next !== 'play' && next !== 'pause';
@@ -373,7 +378,7 @@ function paintScreen({next, eyebrow, title, description, action}) {
     `Best wave ${record.best} · Lifetime kills ${record.total} · Starting HP bonus +${bonus * 5}/25 · ${record.credits} credits · LV ${rankAt(record.xp)} · ${DF.styles.find(style => style.id === record.career.style)?.name || 'Field signal'} · Contracts ${Object.keys(record.career.contracts).length}/${DF.contracts.length}`;
   renderSessionExtras(next);
   if (next==='reward') $('title').focus({preventScroll:true});
-  else if (next==='armory') ($('shop').querySelector('button[data-offer=ready]') || $('action')).focus({preventScroll:true});
+  else if (next==='armory') ((run.pendingFight ? null : $('shop').querySelector('button[data-offer=ready]')) || $('action')).focus({preventScroll:true});
   else if (action) $('action').focus({preventScroll:true});
   else if (next==='outpost') focusOutpost();
 }
@@ -390,11 +395,19 @@ function clearInput() {
   keys.clear();
   shotQueued = barrelQueued = dodgeQueued = airdropQueued = overloadQueued = meleeQueued = false;
   touch.move = touch.fire = null;
+  touch.hold = false;
+}
+
+function practiceSettings() {
+  if (globalThis.DF_HEADLESS) return null;
+  const params = new URLSearchParams(location.search);
+  return params.has('debug') && ['god','wave','boss','elite','cycle','route','nohazard'].some(flag=>params.has(flag)) ? params : null;
 }
 
 function begin(options = {}) {
   if (DFNet.role === 'guest') return;
-  if (options.daily) {
+  const practice = options.daily ? null : practiceSettings();
+  if (options.daily || practice) {
     record = DF.blankRecord();
     Object.assign(record.career,sessionSave.device);
   } else selectCareer(selectedHero);
@@ -407,7 +420,7 @@ function begin(options = {}) {
   const debug = params?.has('debug');
   const requestedSeed = debug && params.has('seed') ? Number(params.get('seed')) : globalThis.DF_SEED;
   run = {
-    hero: selectedHero, daily:!!options.daily, runStats:statsForRun(), weapon: 'Service pistol', owned: new Set(['Service pistol']),
+    hero: selectedHero, daily:!!options.daily, practice:!!practice, god:!!practice?.has('god'), practiceParams:practice, creditsEarned:0, runStats:statsForRun(), weapon: 'Service pistol', owned: new Set(['Service pistol']),
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:rank>=2?15:0, cleared:0,bestStreak:0,startXp:record.xp,
     seed: Number.isFinite(options.seed ?? requestedSeed) ? ((options.seed ?? requestedSeed) >>> 0) : (Math.random()*0xffffffff)>>>0,
@@ -420,9 +433,16 @@ function begin(options = {}) {
     reloadSpeed: rank>=5?.9184:1.12, reload: 0, fire: 0, dodge: 0, roll: 0, invuln: 0,
     flash: 0, spawn: 0, left: 0, elapsed: 0, tiers: {}, fuses: [], iceCracks: []
   };
+  if (!globalThis.DF_HEADLESS) {
+    $('speech').removeAttribute('data-call');
+    $('speechText').textContent = $('radioLive').textContent = '';
+    $('alert').textContent = '';
+    $('alert').hidden = true;
+    $('airdropNotice').textContent = '';
+  }
   run.rng = makeRng(run.seed);
   if (duo) run.squad.push(makeOperator(1, nextRosterHero(selectedHero), max, speed, W/2+40));
-  const start = globalThis.DF_WAVE || (debug && params.has('wave') ? Math.max(1, Number(params.get('wave')) || 1) : 1);
+  const start = globalThis.DF_WAVE || Math.max(1, Math.floor(Number(practice?.get('wave'))) || 1);
   run.wave = start - 1;
   if (globalThis.DFOverhaul) DFOverhaul.prepareRun(run, record);
   setLoadout(run,record.career.loadout);
@@ -438,8 +458,7 @@ function seatGuest() {
   partner.ammo = 0;
   fillMagazine(partner);
   run.squad.push(partner);
-  run.budget += 8;
-  run.maxAlive += 2;
+  if (run.wave !== 1) { run.budget += 8; run.maxAlive += 2; }
   syncLeft();
   publishShell();
   if (DFNet.role === 'host' && mode !== 'play') {
@@ -470,6 +489,7 @@ function nextWave(sector = 1) {
   run.resumeAtRoute = false;
   run.wave++;
   run.exit = null;
+  run.cacheReceiptUntil = 0;
   run.roomStartedAt = run.elapsed;
   run.airdropNotice = null;
   run.resupplyCalls = run.resupplyReadyAt = 0;
@@ -480,11 +500,26 @@ function nextWave(sector = 1) {
   run.bossStarted = false;
   run.region = regionForWave(run.wave);
   run.sector = sector;
-  run.route = run.pendingRoute || DFWaves.routes.none;
+  run.route = run.pendingRoute || DFWaves.routes[run.practiceParams?.get('route')] || DFWaves.routes.none;
   run.pendingRoute = null;
   guestInput.interact = false;
-  run.visit = DFRooms.visits[run.route.visit] && !DFWaves.wave(run.wave).boss ? {kind:run.route.visit} : null;
+  run.pendingFight = !!run.route.visit && !DFWaves.wave(run.wave).boss;
+  run.visit = run.pendingFight ? {kind:run.route.visit} : null;
   run.radioCall = null;
+  prepareWaveRoom();
+}
+
+function startPendingFight() {
+  if (!run.pendingFight) return;
+  run.pendingFight = false;
+  run.visit = null;
+  run.shopSale = 1;
+  run.route = DFOverhaul.routeFor('fight');
+  run.roomStartedAt = run.elapsed;
+  prepareWaveRoom();
+}
+
+function prepareWaveRoom() {
   arena = run.region.arena;
   obstacles = buildWaveCover();
   run.glide = {x:0,y:0};
@@ -512,8 +547,7 @@ function nextWave(sector = 1) {
   }
   prepareBattlefield();
   if (run.wave > 5) directorSpawn(guests[Math.floor(roll() * guests.length)], true);
-  const params = globalThis.DF_HEADLESS ? null : new URLSearchParams(location.search);
-  if (globalThis.DF_BOSS_NOW || (params && params.has('debug') && params.has('boss'))) {
+  if (globalThis.DF_BOSS_NOW || run.practiceParams?.has('boss')) {
     run.enemies.length = 0;
     run.budget = 0;
     run.spawn = 0;
@@ -526,7 +560,7 @@ function nextWave(sector = 1) {
 function enterField() {
   buildYard();
   renderLoadout();
-  run.streak = run.streakTime = 0;
+  run.streak = run.streakTime = run.comboKills = 0;
   screen('play');
   if (run.route?.unknown) reactOnRadio('lost');
   updateHud();
@@ -601,7 +635,7 @@ function captureIntents() {
         const len = Math.hypot(dx, dy) || 1;
         intent.aim = {x: dx / len, y: dy / len};
       }
-      intent.fire = keys.has('Space') || shotQueued || touch.fire !== null;
+      intent.fire = keys.has('Space') || shotQueued || touch.hold || touch.fire !== null;
       intent.barrel = keys.has('KeyF') || barrelQueued;
       intent.reload = keys.has('KeyR');
       intent.dodge = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -649,8 +683,10 @@ function overlaps(x, y, r, box) {
 
 function move(body, dx, dy) {
   const bounds = globalThis.DFOverhaul ? DFOverhaul.bounds(run, W, H) : {w: W, h: H};
-  const x = clamp(body.x + dx, 22 + body.r, bounds.w - 22 - body.r);
-  const y = clamp(body.y + dy, 22 + body.r, bounds.h - 22 - body.r);
+  const insetX = run.visit ? 99 : 22;
+  const insetY = run.visit ? 60 : 22;
+  const x = clamp(body.x + dx,insetX+body.r,bounds.w-insetX-body.r);
+  const y = clamp(body.y + dy,insetY+body.r,bounds.h-insetY-body.r);
   if (!obstacles.some(box => overlaps(x, body.y, body.r, box))) body.x = x;
   if (!obstacles.some(box => overlaps(body.x, y, body.r, box))) body.y = y;
 }
@@ -663,12 +699,16 @@ function openDirector() {
   run.budgetStart = scaled ? scaled.budget : entry.budget * (run.route.budgetMult || 1) * (duo ? 1.4 : 1);
   run.budget = run.budgetStart;
   run.maxAlive = scaled ? scaled.alive : Math.round(entry.maxAlive * (duo ? 1.25 : 1));
-  run.spawn = entry.interval;
+  run.spawn = run.wave === 1 ? entry.firstSpawn : entry.interval;
+  run.spawnWarning = null;
   run.guaranteed = [...(entry.guaranteed || [])];
   if (run.distortions?.includes('hunted') && !entry.boss) run.guaranteed.push('warden');
   if (run.route.extra) for (const type of run.route.extra) directorSpawn(type, true);
   if (run.route.extraBarrels) run.extraBarrels = run.route.extraBarrels;
-  if (run.route.cache && !run.route.visit) changeCredits(run.route.cache);
+  if (run.route.cache) {
+    changeCredits(run.route.cache);
+    run.cacheReceiptUntil = run.elapsed+4;
+  }
 }
 
 function syncLeft() {
@@ -707,9 +747,10 @@ function pickMix(entry) {
 function spawnPoint(entry, radius) {
   const room = jungleRoom();
   if (room) {
-    const offset = Math.floor(roll()*room.entries.length);
-    for (let i=0; i<room.entries.length; i++) {
-      const [x,y] = room.entries[(offset+i)%room.entries.length];
+    const entries = room.entryGroups.slice(0,entry.edges).flat();
+    const offset = Math.floor(roll()*entries.length);
+    for (let i=0; i<entries.length; i++) {
+      const [x,y] = entries[(offset+i)%entries.length];
       const point = {x:x+(roll()-.5)*22,y:y+(roll()-.5)*18};
       if (livingOps().every(op => distance(point,op.p) >= 150) &&
           !obstacles.some(box => overlaps(point.x,point.y,radius+8,box))) return point;
@@ -761,7 +802,11 @@ function maybeBoss() {
 function spawnEnemy() {
   const entry = DFWaves.wave(run.wave);
   const alive = run.enemies.filter(enemy => enemy.hp > 0).length;
-  if (run.budget > 0 && alive < run.maxAlive) directorSpawn();
+  if (run.budget > 0 && alive < run.maxAlive && run.spawnWarning &&
+      livingOps().every(op=>distance(op.p,run.spawnWarning)>=100)) {
+    directorSpawn(null,false,[run.spawnWarning.x,run.spawnWarning.y]);
+  }
+  run.spawnWarning = null;
   maybeBoss();
   syncLeft();
 }
@@ -769,8 +814,7 @@ function spawnEnemy() {
 function forcedElite() {
   if (globalThis.DF_ELITE && DFWaves.elites[globalThis.DF_ELITE]) return globalThis.DF_ELITE;
   if (globalThis.DF_HEADLESS) return null;
-  const params = new URLSearchParams(location.search);
-  const key = params.has('debug') ? params.get('elite') : null;
+  const key = run.practiceParams?.get('elite');
   return key && DFWaves.elites[key] ? key : null;
 }
 
@@ -797,7 +841,12 @@ function addEnemy(type,x,y,splitChild = false) {
     elite: eliteKey || null, splitChild: !!splitChild, regenDelay: 0, shieldFront: !!elite?.frontShield,
     bossPhase: 0, enraged: false, pattern: bossSpec?.phases?.[0]?.pattern || (boss ? stats.pattern || type : null),
     bulletTaken: elite?.bulletTaken ?? 1, explosiveTaken: elite?.explosiveTaken ?? 1});
-  if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(run.enemies[run.enemies.length - 1], run);
+  const enemy = run.enemies.at(-1);
+  if (globalThis.DFOverhaul) DFOverhaul.scaleEnemy(enemy, run);
+  if (run.wave === 1) {
+    enemy.speed *= entry.speedMult;
+    enemy.damage *= entry.damageMult;
+  }
 }
 
 function entryPoint(radius, awayFrom) {
@@ -966,13 +1015,13 @@ function equipReward() {
   openOutpost();
 }
 
-function claimRunWeaponReward() {
+function claimRunWeaponReward(equip = true) {
   if (run?.rewardWeapon) {
     const name = run.rewardWeapon;
     run.owned.add(name);
     run.reserve += run.rewardAmmo || 0;
     if (run.wave === 5) run.jungleBossReward = name;
-    if (run.wave !== 5 || !run.loadout?.[gunRole(name)]) slotWeapon(name);
+    if (equip) slotWeapon(name);
     run.rewardWeapon = null;
     run.rewardAmmo = 0;
   }
@@ -1110,8 +1159,8 @@ function combatCue(kind, point, angle = 0) {
   if (cues.length > 32) cues.shift();
 }
 
-function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', threat = op?.p) {
-  if (!op || op.dead || op.p.hp <= 0 || damage <= 0 || op.powers.shield) return;
+function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', threat = op?.p, continuous = false) {
+  if (run.god || !op || op.dead || op.p.hp <= 0 || damage <= 0 || op.powers.shield) return;
   if (op.invuln) {
     if (op.dodgeWindow > 0 && !op.priorProtection && !op.dodgeConfirmed) {
       op.dodgeConfirmed = true;
@@ -1121,7 +1170,7 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
   }
   if (globalThis.DFOverhaul) {
     damage = DFOverhaul.incoming(damage, run, op);
-    DFOverhaul.onHurt(run);
+    if (!continuous) DFOverhaul.onHurt(run);
   }
   if (damage <= 0) return;
   const p = op.p;
@@ -1129,11 +1178,22 @@ function damagePlayer(damage, op = run.squad?.[0], source = 'arena hazard', thre
   const hpBefore = p.hp;
   run.armor -= absorbed;
   p.hp = Math.max(0,p.hp-damage+absorbed);
+  if (p.hp === 0 && run.wave === 1 && !run.daily && !run.practice && run.squad.length === 1 &&
+      !sessionSave.careerMenuUnlocked && !sessionSave.firstDeathSeen && !sessionSave.relayRescued) {
+    p.hp = 1;
+    op.invuln = Math.max(4,21-run.elapsed);
+    sessionSave.relayRescued = true;
+    if (!globalThis.DF_HEADLESS) DFSessionStore.update(localStorage,sessionSave,DFSessionStore.latest(localStorage,sessionSave));
+    run.perkNotice = 'RELAY · Not yet. Move.';
+    run.perkTime = 4;
+  }
   trackCombat('taken',absorbed+hpBefore-p.hp);
-  op.invuln = .68;
-  if (op.slot === 0) run.invuln = op.invuln;
-  burst(p.x,p.y,'#e26b53',12);
-  tone(73,35,.2,.13,'square');
+  if (!continuous) {
+    op.invuln = Math.max(op.invuln || 0,.68);
+    if (op.slot === 0) run.invuln = op.invuln;
+    burst(p.x,p.y,'#e26b53',12);
+    tone(73,35,.2,.13,'square');
+  }
   if (p.hp > 0) return;
   op.lastHit = source;
   op.lastThreat = {x:threat.x,y:threat.y,r:threat.r ?? 15};
@@ -1349,15 +1409,16 @@ const shop = [
 
 function currentFieldOffer(item) {
   const {name,weapon,blade,merchant,blueprint,wave=0,cost} = item;
+  const clearedWave = run.wave-Number(!!run.pendingFight);
   const owned = weapon ? run.owned.has(name) : blade && run.meleeOwned.includes(name);
   const equipped = owned && (weapon ? run.weapon : run.meleeId) === name;
-  const base = name === 'Rivet SMG' && run.wave === 1 ? 30 : cost;
+  const base = name === 'Rivet SMG' && clearedWave === 1 ? 30 : cost;
   const price = owned ? 0 : Math.max(1,Math.round(base*(run.shopSale || 1)));
   const depth = Math.max(1,wave);
   const atMerchant = run.shopSale < 1;
   let lock = '';
   if (equipped) lock = 'Already equipped';
-  else if (!owned && run.wave < wave) lock = `Available after wave ${depth}`;
+  else if (!owned && clearedWave < wave) lock = `Available after wave ${depth}`;
   else if (!owned && merchant && !atMerchant) lock = 'Trading Post exclusive';
   else if (!owned && blueprint && !record.career.armory.blueprints.includes(name)) lock = 'Requires a secured blueprint';
   else if (record.credits < price) lock = `Need ${price-record.credits} more credits`;
@@ -1471,8 +1532,10 @@ function showOutpostScreen() {
 
 function openRouteScreen() {
   if (mode !== 'outpost') return;
+  if (run.pendingFight) { startPendingFight(); return; }
   const next = regionForWave(run.wave+1);
   screen('route','ROUTE MAP','','The host is choosing the next stop.');
+  $('backToOutpost').textContent = '← Outpost';
   $('routeRegion').textContent = next.name;
   $('routeWave').textContent = `WAVE ${String(run.wave+1).padStart(2,'0')}`;
   DFOverhaul.mountRouteMap(run,$('routeGraph'),(route,sector) => {
@@ -1482,8 +1545,21 @@ function openRouteScreen() {
   });
 }
 
+function showCacheRoute() {
+  screen('route','CACHE SECURED','','The host is choosing the next stop.');
+}
+
+function mountCacheRoute() {
+  $('backToOutpost').textContent = 'Browse Armory';
+  $('routeRegion').textContent = run.region.name;
+  $('routeWave').textContent = `STOP ${String(run.wave).padStart(2,'0')}`;
+  const preview = {...run,wave:run.wave-1,mapPath:(run.mapPath || []).slice(0,-1)};
+  DFOverhaul.mountRouteMap(preview,$('routeGraph'),startPendingFight,run.mapPath?.at(-1) || true);
+}
+
 function closeRouteScreen() {
   if (mode !== 'route') return;
+  if (run.pendingFight) { openOutpost(true); return; }
   showOutpostScreen();
   $('openRoutes').focus({preventScroll:true});
 }
@@ -1494,7 +1570,7 @@ function openOutpost(openTradingPost = false) {
   DFOverhaul.onOutpost(run,record);
   run.resumingOutpost = false;
   if (globalThis.DF_HEADLESS) { showOutpostScreen(); return; }
-  $('shopTabs').dataset.filter = run.shopSale < 1 && openTradingPost ? 'market' : 'kit';
+  $('shopTabs').dataset.filter = 'kit';
   $('shopStatus').textContent = run.wave===4 && run.jungleRifleAwarded ? 'Scout rifle and 32 rounds claimed.' : '';
   if (openTradingPost) openArmory();
   else showOutpostScreen();
@@ -1509,8 +1585,8 @@ function renderShop(focusName) {
   band.hidden = !run.bandOffer;
   if (run.bandOffer) {
     const family = DFArmory.bandFamilies[run.bandOffer];
-    band.textContent = run.wave===2 ? 'Free Ward band · Kills give 2 armor' : `Take ${family.name} band`;
-    band.onclick = () => reviewOffer(family.name+' band','Free',run.wave===2?'Kills give 2 armor this run.':family.theme,()=>{
+    band.textContent = run.bandOffer==='ward' ? 'Free Ward band · Kills give 2 armor' : `Take ${family.name} band`;
+    band.onclick = () => reviewOffer(family.name+' band','Free',run.bandOffer==='ward'?'Kills give 2 armor this run.':family.theme,()=>{
       if (!run.bandOffer || mode!=='armory') return;
       DFOverhaul.takeBand(run);
       DFOverhaul.saveCheckpoint(run,record);
@@ -1519,16 +1595,8 @@ function renderShop(focusName) {
       $('action').focus();
     });
   }
-  const atMerchant = run.shopSale < 1;
-  $('marketTab').hidden = !atMerchant;
-  const items = shop.filter(item=>{
-    const {name,weapon,blade,throwable,merchant} = item;
-    const category = blade ? 'blades' : weapon ? (gunRole(name)==='heavy'?'heavy':'weapons') : throwable ? 'throwables' : 'supplies';
-    if (filter==='market') return merchant || name==='Breach shotgun' || name==='Golf club' || name==='Ball bat';
-    if (filter==='kit') return ['Rivet SMG','Field medkit','Ammo pack',run.trial,run.jungleBossReward].includes(name) ||
-      (name==='Scout rifle' && run.jungleRifleAwarded);
-    return category===filter;
-  }).map(item=>({item,...currentFieldOffer(item)})).sort((a,b)=>Number(!!a.lock)-Number(!!b.lock));
+  const items = shop.filter(item=>filter === 'throwables' ? !!item.throwable : (item.name===run.trial && !run.owned.has(item.name)) || !!item.item)
+    .map(item=>({item,...currentFieldOffer(item)}));
   list.replaceChildren();
   for (const {item,owned,equipped,price:cost,lock} of items) {
     const {name,detail,weapon,blade,item:slot,throwable,ammo} = item;
@@ -1541,9 +1609,9 @@ function renderShop(focusName) {
     button.type = 'button';
     title.textContent = label;
     status.className = 'offer-status';
-    status.textContent = lock || (owned ? 'In your kit' : blade || weapon ? 'For this run' : 'Supply');
+    status.textContent = lock || (owned ? 'In your kit' : blade || weapon ? 'Trial' : 'Supply');
     price.className = 'price';
-    price.textContent = equipped ? 'Equipped' : owned ? 'Equip · free' : `${cost} credits`;
+    price.textContent = equipped ? 'Equipped' : owned ? 'Equip · free' : `${cost} credits${weapon || blade ? ' · This run' : ''}`;
     const count = slot ? run.stock[slot] : throwable ? run.throwStock[throwable] : null;
     const slotName = weapon ? gunRole(name) : blade ? 'blade' : null;
     const current = weapon ? run.loadout[slotName] : blade ? run.meleeId : null;
@@ -1552,7 +1620,8 @@ function renderShop(focusName) {
       'Dodge in, tag an isolated enemy, then finish with V while it staggers.' : detail;
     const fallback = slotName === 'sidearm' && current === 'Service pistol' && name !== current ? 'Uses finite reserve ammo.' : '';
     const fitting = [description, fallback, count!==null ? `Carrying ${count}.` : '', !owned && ammo ? `Includes ${ammo} rounds.` : '', swap].filter(Boolean).join(' ');
-    copy.textContent = description;
+    const permanent = weapon && DFArmory.guns.find(gun=>gun.id===name);
+    copy.textContent = permanent ? `Rent for this run · Own every run for ${permanent.cost} at the Bunker. ${description}` : description;
     button.append(shopArt(name),title,price,status,copy);
     button.dataset.offer = lock ? 'preview' : 'ready';
     button.setAttribute('aria-disabled','false');
@@ -1597,7 +1666,7 @@ function purchaseFieldOffer(item) {
   DFOverhaul.saveCheckpoint(run,record);
   tone(270,470,.13,.045);
   renderShop(name);
-  $(run.shopSale < 1 ? 'routeFromArmory' : 'action').focus({preventScroll:true});
+  $(run.pendingFight ? 'action' : 'routeFromArmory').focus({preventScroll:true});
 }
 
 function die() {
@@ -1676,11 +1745,7 @@ function stepOperators(dt) {
 
 function hazardsOff() {
   if (globalThis.DF_NOHAZARD) return true;
-  if (!globalThis.DF_HEADLESS) {
-    const params = new URLSearchParams(location.search);
-    if (params.has('debug') && params.has('nohazard')) return true;
-  }
-  return false;
+  return !!run?.practiceParams?.has('nohazard');
 }
 
 function groundSlow(x, y) {
@@ -1733,10 +1798,7 @@ function stepField(dt) {
   for (const pit of run.pits || []) {
     for (const op of livingOps()) {
       if (Math.hypot(op.p.x - pit.x, op.p.y - pit.y) < pit.r - 8) {
-        const absorbed = Math.min(run.armor, 18 * dt);
-        run.armor -= absorbed;
-        op.p.hp = Math.max(0, op.p.hp - 18 * dt + absorbed);
-        if (op.p.hp <= 0 && !livingOps().length) die();
+        damagePlayer(18*dt,op,'pit damage',pit,true);
       }
     }
     for (const enemy of run.enemies) {
@@ -1934,11 +1996,15 @@ function step(dt) {
   updateThrowables(dt);
   if (mode !== 'play') return;
   run.streakTime = Math.max(0,run.streakTime-dt);
-  if (!run.streakTime) run.streak = 0;
+  if (!run.streakTime) run.streak = run.comboKills = 0;
   run.spawn = Math.max(0, run.spawn-dt);
   stepOperators(dt);
   stepHazards(dt);
   if (mode !== 'play') return;
+  if (run.spawn <= 1 && !run.spawnWarning && run.budget > 0 &&
+      run.enemies.filter(enemy=>enemy.hp>0).length < run.maxAlive) {
+    run.spawnWarning = spawnPoint(DFWaves.wave(run.wave),22);
+  }
   if (!run.spawn) {
     spawnEnemy();
     run.spawn = DFWaves.wave(run.wave).interval;
@@ -2169,27 +2235,7 @@ function step(dt) {
     }
     return false;
   });
-  run.drops = run.drops.filter(drop => {
-    const reach = drop.power ? 29 : 27;
-    const op = livingOps().find(actor => distance(actor.p, drop) <= reach);
-    if (drop.power) {
-      drop.ttl -= dt;
-      if (drop.ttl <= 0) return false;
-      if (!op) return true;
-      op.powers[drop.power] = powers[drop.power].duration;
-      burst(drop.x,drop.y,powers[drop.power].color,15);
-      tone(300,800,.25,.075);
-      return false;
-    }
-    if (!op || (drop.heal && op.p.hp === op.p.max)) return true;
-    if (drop.heal) {
-      const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
-      op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
-    }
-    else run.reserve += run.distortions?.includes('scarce') ? DFArmory.ammo.scarcePickup : DFArmory.ammo.pickup;
-    tone(420,690,.12,.04);
-    return false;
-  });
+  collectFieldDrops(dt);
   if (run.drops.length > 60) run.drops.splice(0, run.drops.length - 60);
   run.particles = run.particles.filter(part => {
     part.x += part.dx * dt;
@@ -2208,6 +2254,32 @@ function step(dt) {
   }
 }
 
+function collectFieldDrops(dt, attract = false) {
+  const operators = livingOps();
+  run.drops = run.drops.filter(drop => {
+    const reach = drop.power ? 29 : 27;
+    const eligible = drop.heal ? operators.filter(op=>op.p.hp<op.p.max) : operators;
+    const op = attract ? eligible[0] : eligible.find(actor=>distance(actor.p,drop)<=reach);
+    if (drop.power) {
+      drop.ttl -= dt;
+      if (drop.ttl <= 0) return false;
+      if (!op) return true;
+      op.powers[drop.power] = powers[drop.power].duration;
+      burst(drop.x,drop.y,powers[drop.power].color,15);
+      tone(300,800,.25,.075);
+      return false;
+    }
+    if (!op) return true;
+    if (drop.heal) {
+      const heal = (run.distortions?.includes('hunger') ? 11 : 22) * ([1,1.6,1.8,2][run.cards?.leftovers] || 1);
+      op.p.hp = Math.min(op.p.max,op.p.hp+Math.round(heal));
+    }
+    else run.reserve += run.distortions?.includes('scarce') ? DFArmory.ammo.scarcePickup : DFArmory.ammo.pickup;
+    tone(420,690,.12,.04);
+    return false;
+  });
+}
+
 function openFieldExit() {
   const origin = livingOps()[0]?.p;
   if (!origin) return;
@@ -2220,19 +2292,30 @@ function openFieldExit() {
     Object.assign(p,point);
     break;
   }
-  run.exit = p;
+  run.exit = {...p,remaining:portalSeconds};
+  bankClearBonus();
   for (const drop of run.dropsIncoming || []) DFOverhaul.landDrop(run,drop,livingOps());
   run.dropsIncoming = [];
   shotQueued = barrelQueued = barrelQueued2 = dodgeQueued = meleeQueued = airdropQueued = overloadQueued = false;
   run.target = null;
   run.bullets.length = run.acid.length = run.thrown.length = run.fuses.length = run.zones.length = 0;
   run.bolt = null;
+  run.lastRoom = {...run.fightStats};
+  DFOverhaul.saveCheckpoint(run,record);
   reactOnRadio('portal');
   tone(250,540,.28,.065,'triangle');
   updateHud();
 }
 
 function stepExit(dt) {
+  run.exit.remaining = Math.max(0,(run.exit.remaining ?? portalSeconds)-dt);
+  if (!run.exit.remaining) {
+    collectFieldDrops(0,true);
+    enterFieldExit();
+    return;
+  }
+  collectFieldDrops(dt);
+  syncExitClock();
   for (const op of livingOps()) {
     const v = op.intent?.move;
     if (!v || !(v.x || v.y)) continue;
@@ -2242,24 +2325,36 @@ function stepExit(dt) {
   }
 }
 
+function syncExitClock() {
+  const clock = $('exitTimer');
+  const label = run.exit ? `${Math.ceil(run.exit.remaining ?? portalSeconds)}s` : '';
+  if (clock.textContent !== label) clock.textContent = label;
+}
+
 function enterFieldExit() {
   if (mode !== 'play' || !run?.exit || DFNet.role === 'guest') return;
+  collectFieldDrops(0,true);
   run.exit = null;
   finishWave();
 }
 
+function bankClearBonus() {
+  if (run.paidClearWave === run.wave) return;
+  changeCredits(DFOverhaul.payClear(run));
+  run.paidClearWave = run.wave;
+}
+
 function finishWave() {
+  if (run.visit?.kind === 'merchant') {
+    openOutpost(true);
+    return;
+  }
   run.lastRoom = {...run.fightStats};
   run.cleared++;
   if (run.squad.length > 1) run.duoClears = (run.duoClears || 0) + 1;
   awardExperience(35+run.wave*3);
   grantContracts();
-  if (run.visit) {
-    if (run.visit.kind === 'treasure') changeCredits(run.route.cache);
-    openOutpost(run.visit.kind==='merchant');
-    return;
-  }
-  changeCredits(globalThis.DFOverhaul ? DFOverhaul.payClear(run) : Math.round(12 * (run.route?.creditMult || 1)));
+  bankClearBonus();
   const boss = DFWaves.wave(run.wave).boss;
   const reward = boss?.reward;
   const artifact = {gatekeeper:'quickdraw',choir:'foodfight',ram:'cardio',broadcast:'nightlight'}[boss?.type];
@@ -2478,28 +2573,52 @@ function paintHud() {
   const partner = squad[1];
   $('partner').textContent = partner && !partner.dead && partner.p.hp<=0 ? 'Stand near partner to revive' : '';
   $('wave').textContent = String((wave-1)%DFWaves.total+1).padStart(2,'0');
+  $('depthUnit').textContent = run.visit ? 'Stop' : 'Wave';
   $('map').textContent = visitRoom()?.name ?? jungleRoom()?.name ?? run.region.name;
   $('remaining').textContent = run.visit ? '' : `${left+enemies.length} left`;
   const unsecured = run.unsecured?.length ?? run.unsecuredCount ?? 0;
   $('unsecured').hidden = !unsecured;
   $('unsecured').textContent = unsecured ? `${unsecured} unsecured` : '';
-  const prompts = {1:'WASD to move · Space to fire', 2:'Shift to dodge',
-    3:'Sidestep Cleavers · V finishes staggered foes', 4:'Use cover against Spitters',
-    5:'Dodge sideways, then fire', 9:'Pumpkin Heads explode after they fall'};
+  const touchGuide = globalThis.matchMedia?.('(pointer:coarse)').matches;
+  const learned = Math.max(wave,record.best || 0);
+  const keysLine = [
+    'WASD move · Space fire', learned>=2 && 'Shift dodge · R reload', learned>=3 && 'V melee',
+    learned>=4 && 'F use · E select · G throw', learned>=5 && '1–3 equip · Q ammo · T Overload'
+  ].filter(Boolean).join(' · ');
+  const strip = $('learnedKeys');
+  if (strip.textContent!==keysLine) strip.textContent=keysLine;
+  strip.hidden = touchGuide;
+  const prompts = {
+    1:run.fightStats?.shots ? (touchGuide ? 'Drag on the arena to move' : 'WASD or arrows to move') :
+      (touchGuide ? 'Hold Fire to shoot' : 'Hold Space to fire'),
+    2:touchGuide ? 'Dodge when a Runner closes' : 'Shift to dodge',
+    3:touchGuide ? 'Melee a staggered enemy' : 'V finishes staggered enemies',
+    4:'Break line of sight against Spitters',
+    5:'Dodge sideways, then fire',
+    9:'Pumpkin Heads explode after they fall'
+  };
   const coaching = !run.visit && run.elapsed-(run.roomStartedAt ?? run.elapsed) < 8;
-  $('combatPrompt').textContent = run.exit ? 'Wave clear · Exit open' : coaching ? prompts[wave] || '' : '';
+  $('combatPrompt').textContent = run.visit ? (run.visit.kind==='merchant' ? 'Approach the trader' : 'F · Open the cache') :
+    run.perkTime>0 && run.perkNotice?.startsWith('RELAY') ? run.perkNotice : coaching && !run.exit ? prompts[wave] || '' : '';
+  $('touchReload').hidden = wave < 2;
+  $('touchDodge').hidden = wave < 2;
+  $('touchMelee').hidden = wave < 3;
+  $('touchBarrel').hidden = wave < 4;
   document.body.classList.toggle('field-cleared',mode==='play' && !!run.exit);
   $('exitAction').hidden = mode !== 'play' || !run.exit || DFNet.role === 'guest';
+  syncExitClock();
   const standing = pitUnder(p.x,p.y,8);
   const striking = run.bolt && !run.bolt.hit;
   $('alert').hidden = !!run.exit || !(standing || striking || run.flicker>0 || run.jam>0);
   $('alert').textContent = striking?'Strike incoming':standing?'In a pit':run.flicker>0?'Lights out · Find a lamp':run.jam>0?'Aim jammed · Face your target':'';
   $('weapon').textContent = run.weapon;
   const unlimited = hasUnlimitedReserve();
-  $('ammo').textContent = `${squad.length>1?squad.map(op=>op.ammo).join(' · '):ammo} / ${unlimited ? '∞' : reserve}`;
+  $('ammo').textContent = magazineReadout();
   const loaded = squad.length > 1 ? squad.map((op,i)=>`Player ${i+1} has ${op.ammo} loaded`).join(', ') : `${ammo} loaded`;
   $('ammo').setAttribute('aria-label',`${loaded}, ${unlimited ? 'unlimited' : reserve} reserve`);
   paintMagazine(ammo);
+  $('practiceBadge').textContent = run.god ? 'Practice · GOD · Invincible' : run.practice ? 'Practice' : '';
+  $('practiceBadge').hidden = !run.practice;
   $('status').textContent = run.exit ? '' : heatSpec() && run.heatLock ? 'Venting' : squad.some(op=>op.reload) ? 'Reloading' : !unlimited && ammo+reserve===0 ? 'Out of ammo' : '';
   $('belt').hidden = equippedGuns(run).length<2;
   for (const button of $('belt').children) button.setAttribute('aria-pressed',String(button.dataset.weapon===run.weapon));
@@ -2515,14 +2634,14 @@ function paintHud() {
   $('combatSupplies').hidden = !carried;
   const secondary = throwables[run.secondary];
   const amount = run.throwStock[run.secondary];
-  $('secondaryControls').hidden = !Object.values(run.throwStock).some(Boolean);
+  $('secondaryControls').hidden = wave < 4 || !Object.values(run.throwStock).some(Boolean);
   if (!$('secondaryControls').hidden) paintEquipmentIcon($('secondaryCycle'),secondary.name,'E',amount);
   $('secondaryThrow').disabled = !amount;
 
   $('powers').textContent = squad.flatMap((op,index)=>Object.entries(op.powers || {}).filter(([,seconds])=>seconds>0)
     .map(([key,seconds])=>`${squad.length>1?'P'+(index+1)+' ':''}${powers[key].name} ${Math.ceil(seconds)}s`)).join(' · ');
   const ammoDrop = $('callAmmoDrop');
-  ammoDrop.hidden = mode !== 'play' || !!(run.exit || run.visit) || DFNet.role === 'guest' || equippedGuns(run).every(hasUnlimitedReserve);
+  ammoDrop.hidden = wave < 3 || mode !== 'play' || !!(run.exit || run.visit) || DFNet.role === 'guest' || equippedGuns(run).every(hasUnlimitedReserve);
   if (!ammoDrop.hidden) {
     const {spec,blocked,remaining} = DFOverhaul.resupplyStatus(run,record);
     const exhausted = (run.resupplyCalls || 0) >= spec.limitPerWave;
@@ -2531,12 +2650,13 @@ function paintHud() {
     ammoDrop.title = blocked || `Buy ${spec.rounds} reserve rounds`;
     ammoDrop.setAttribute('aria-disabled',String(!!blocked));
   }
-  const notice = run.airdropNotice && run.elapsed<run.airdropNotice.until ? run.airdropNotice.text : '';
+  const notice = run.airdropNotice && run.elapsed<run.airdropNotice.until ? run.airdropNotice.text :
+    run.cacheReceiptUntil > run.elapsed ? `Signal Cache · +${run.route.cache} credits` : '';
   if ($('airdropNotice').textContent !== notice) $('airdropNotice').textContent = notice;
   const overload = $('touchOverload');
   const active = run.overload && run.overloadTime>0 && [0,3].includes(run.hero);
   const ready = [0,3].includes(run.hero) && run.meter>=DFArmory.combo.meterFull;
-  overload.hidden = !active && !ready;
+  overload.hidden = wave < 4 || (!active && !ready);
   overload.disabled = !!active || DFNet.role==='guest';
   overload.textContent = active ? `${run.overload.name} · ${Math.ceil(run.overloadTime)}s` : 'T · Overload ready';
   $('loadout').hidden = mode!=='play' || run.visit || (
@@ -3507,10 +3627,11 @@ function draw() {
   const cx = anchors.reduce((sum, op) => sum + (op.p?.x ?? p.x), 0) / anchors.length;
   const cy = anchors.reduce((sum, op) => sum + (op.p?.y ?? p.y), 0) / anchors.length;
   const lightsOut = run?.flicker>0;
+  const jungleLight = run?.region.name==='Jungle' && !run.route?.darkness;
   const night = ctx.createRadialGradient(cx,cy,55,cx,cy,Math.max(W,H)*(lightsOut ? .53 : .82));
   night.addColorStop(0,'#05070a00');
-  night.addColorStop(.38, run?.route?.darkness ? '#040608d0' : '#04060888');
-  night.addColorStop(1,'#020305f2');
+  night.addColorStop(.38, run?.route?.darkness ? '#040608d0' : jungleLight ? '#04060855' : '#04060888');
+  night.addColorStop(1,jungleLight?'#020305bf':'#020305f2');
   ctx.fillStyle = night;
   ctx.fillRect(0,0,W,H);
   for (const [i,lamp] of lamps.entries()) {
@@ -3518,6 +3639,15 @@ function draw() {
     glow(lamp.x+drift,lamp.y+36,160,'#e0a65a33');
     glow(lamp.x,lamp.y,58,arena.light);
     glow(lamp.x,lamp.y,18,'#ffe2a888');
+  }
+  if (mode==='play' && run?.spawnWarning && !run.exit && !run.visit) {
+    const {x,y}=run.spawnWarning;
+    ctx.save();
+    ctx.setLineDash([7,5]);
+    ctx.strokeStyle='#f0d39f';
+    ctx.lineWidth=3;
+    ctx.beginPath();ctx.ellipse(x,y,19,9,0,0,TAU);ctx.stroke();
+    ctx.restore();
   }
   if (run?.exit) drawFieldExit(run.exit);
   if (run?.visit) drawVisitLandmark();
@@ -3536,6 +3666,16 @@ function draw() {
     dot(startX+clamp(x-startX,-32,32),startY+clamp(y-startY,-32,32),12,'#e6e8d677');
   }
   if (mode === 'play') {
+    if (run.region.name==='Jungle') {
+      for (const enemy of run.enemies) {
+        if (enemy.hp<=0 || isCloaked(enemy) || !anchors.some(op=>clearShot(op.p,enemy))) continue;
+        ctx.strokeStyle = '#a9c1a59c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(enemy.x,enemy.y+enemy.r*.85,enemy.r*1.05,4,0,0,TAU);
+        ctx.stroke();
+      }
+    }
     for (const drop of run.drops) {
       if (!drop.power || !operators.some(op => op.p && distance(drop, op.p)<=195)) continue;
       const power = powers[drop.power];
@@ -3700,8 +3840,8 @@ window.addEventListener('keydown', event => {
     keys.add(event.code);
     return;
   }
-  if (mode==='final-hit' || mode==='biome-title') { event.preventDefault(); return; }
-  if (event.code==='Escape' && !document.querySelector('dialog[open]') && ['route','armory','pause','confirm','bunker','prep','debrief'].includes(mode)) {
+  if (mode==='final-hit') { event.preventDefault(); return; }
+  if (event.code==='Escape' && !document.querySelector('dialog[open]') && ['route','armory','pause','confirm','bunker','debrief'].includes(mode)) {
     event.preventDefault(); backFromMenu(); return;
   }
   if (mode==='dead' && event.code==='KeyR' && !event.repeat) { $('action').click(); return; }
@@ -3719,12 +3859,12 @@ window.addEventListener('keydown', event => {
     selectHero(rosterOrder[Number(event.key)-1]);
     return;
   }
-  if (mode === 'play' && run?.exit && !event.repeat && ['Enter','KeyE'].includes(event.code)) {
+  if (mode === 'play' && run?.exit && !event.repeat && ['Enter','KeyF'].includes(event.code)) {
     event.preventDefault();
     enterFieldExit();
     return;
   }
-  if (mode === 'play' && run?.visit && !event.repeat && (event.code === 'KeyE' || event.code === 'KeyH')) {
+  if (mode === 'play' && run?.visit && !event.repeat && (event.code === 'KeyF' || event.code === 'KeyH')) {
     event.preventDefault();
     interactVisit(run.squad[event.code === 'KeyH' ? 1 : 0]);
     return;
@@ -3778,17 +3918,15 @@ for (const button of rosterButtons) {
 }
 $('action').onclick = () => {
   if (DFNet.role === 'guest') return;
-  if (mode==='title') requestDeploy();
-  else if (mode==='prep') begin();
-  else if (mode==='bunker') checkpointFor() ? resumeOperator() : showPrep();
+  if (mode==='title' || mode==='bunker') requestDeploy();
   else if (mode==='pause') pause();
   else if (mode==='confirm') cancelConfirm();
   else if (mode==='armory') exitArmory();
   else if (mode==='reward') equipReward();
-  else if (mode==='biome-clear') continuePastGatekeeper();
+  else if (mode==='biome-clear') continuePastGatekeeper(true);
+  else if (mode==='biome-title') openHarborRoutes();
   else if (mode==='dead') {
     if (lastDebrief.daily) startDaily(lastDebrief.seed);
-    else if (lastDebrief.firstDeath) showBunker(true);
     else begin();
   } else if (mode==='debrief') {
     if (lastDebrief.daily) openRecords(true);
@@ -3833,6 +3971,16 @@ $('secondaryThrow').onclick = () => { throwSecondary(); if (mode==='play') canva
 for (const key of Object.keys(consumables)) {
   $('item'+key).onclick = () => { useItem(key); if (mode === 'play') canvas.focus({preventScroll:true}); };
 }
+const fireButton = $('touchFire');
+fireButton.addEventListener('pointerdown',event=>{
+  if (mode!=='play' || run.exit || run.visit) return;
+  event.preventDefault();
+  fireButton.setPointerCapture(event.pointerId);
+  touch.hold = shotQueued = true;
+});
+for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+  fireButton.addEventListener(event,()=>{touch.hold = false;});
+}
 $('touchReload').onclick = () => { const op = run?.squad?.[0]; if (op) op.intent = {...(op.intent||blankIntent()), reload:true, reloadEdge:true}; reload(); };
 $('touchDodge').onclick = () => dodge();
 $('touchBarrel').onclick = () => { barrelQueued = true; };
@@ -3865,7 +4013,7 @@ function publishShell() {
   DFNet.send({
     t:'shell', seed:run.seed, wave:run.wave, sector:run.sector, weapon:run.weapon, hero:run.hero,
     owned:[...run.owned], loadout:run.loadout, mag:run.mag, reserve:run.reserve, armor:run.armor, damage:run.damage,
-    visit:run.visit, cards:run.cards,
+    visit:run.visit, cards:run.cards, god:run.god, practice:run.practice,
     squad:run.squad.map(op => ({
       slot:op.slot, hero:op.hero, x:op.p.x, y:op.p.y, hp:op.p.hp, max:op.p.max,
       speed:op.p.speed, angle:op.p.angle, ammo:op.ammo, dead:op.dead, down:op.down
@@ -3880,8 +4028,8 @@ function publishMotion() {
   DFNet.lastSnap = now;
   DFNet.send({
     t:'motion', seed:run.seed, wave:run.wave, weapon:run.weapon, reserve:run.reserve,
-    left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
-    radio:currentRadio(), visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
+    shots:run.fightStats?.shots, left:run.left, armor:run.armor, unsecuredCount:run.unsecured?.length || 0, elapsed:run.elapsed, roomStartedAt:run.roomStartedAt, meter:run.meter, overload:run.overload, overloadTime:run.overloadTime, streak:run.streak, score:run.score || 0, cleared:run.cleared || 0,
+    radio:currentRadio(), spawnWarning:run.spawnWarning, visit:run.visit, exit:run.exit, mag:run.mag, heat:run.heat, heatLock:run.heatLock,
     squad:run.squad.map(op => ({
       x:Math.round(op.p.x), y:Math.round(op.p.y), hp:op.p.hp, angle:op.p.angle,
       ammo:op.ammo, reload:op.reload, dead:op.dead, down:op.down, flash:op.flash, invuln:op.invuln, powers:op.powers
@@ -3894,7 +4042,7 @@ function publishMotion() {
       holes:enemy.holes || [], flayed:!!enemy.flayed, lost:enemy.lost || null, bleed:enemy.bleed || 0
     })),
     combatCues:run.combatCues || [],
-    dropsIncoming:run.dropsIncoming || [], airdropNotice:run.airdropNotice,
+    dropsIncoming:run.dropsIncoming || [], airdropNotice:run.airdropNotice, cacheReceiptUntil:run.cacheReceiptUntil, cacheCredits:run.route.cache,
     fuses:(run.fuses || []).map(({x,y,fuse,duration,radius})=>({x,y,fuse,duration,radius})),
     bullets:run.bullets.slice(0, 60).map(bullet => ({x:Math.round(bullet.x), y:Math.round(bullet.y), dx:bullet.dx, dy:bullet.dy, color:bullet.color, style:bullet.style || 'slug'})),
     acid:run.acid.slice(0, 40).map(shot => ({x:Math.round(shot.x), y:Math.round(shot.y), dx:shot.dx, dy:shot.dy, boss:!!shot.boss, electric:!!shot.electric, radial:!!shot.radial})),
@@ -3918,7 +4066,7 @@ function ghostFromShell(msg) {
     return op;
   });
   run = {
-    hero:msg.hero, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
+    hero:msg.hero, god:!!msg.god, practice:!!msg.practice, weapon:msg.weapon, owned:new Set(msg.owned), loadout:msg.loadout,
     stock:{z:0,x:0,c:0}, spent:0, tripSpent:0, duoClears:0,
     armor:msg.armor, cleared:0, bestStreak:0, seed:msg.seed,
     secondary:'grenade', throwStock:{grenade:0,molotov:0,brick:0,stink:0},
@@ -3958,6 +4106,7 @@ function applyMotion(msg) {
   run.heatLock = msg.heatLock;
   run.exit = msg.exit || null;
   run.left = msg.left;
+  run.fightStats = {...run.fightStats,shots:msg.shots};
   run.armor = msg.armor ?? run.armor;
   run.unsecuredCount = msg.unsecuredCount ?? 0;
   run.streak = msg.streak;
@@ -3966,6 +4115,7 @@ function applyMotion(msg) {
   run.meter = msg.meter;
   run.overload = msg.overload;
   run.overloadTime = msg.overloadTime;
+  run.spawnWarning = msg.spawnWarning || null;
   run.visit = msg.visit || null;
   if (msg.score != null) run.score = msg.score;
   if (msg.cleared != null) run.cleared = msg.cleared;
@@ -3982,6 +4132,8 @@ function applyMotion(msg) {
   run.combatCues = msg.combatCues || [];
   run.dropsIncoming = msg.dropsIncoming || [];
   run.airdropNotice = msg.airdropNotice || null;
+  run.cacheReceiptUntil = msg.cacheReceiptUntil || 0;
+  run.route = {...run.route,cache:msg.cacheCredits};
   run.fuses = msg.fuses || [];
   run.bullets = msg.bullets;
   run.acid = msg.acid;
@@ -4000,12 +4152,12 @@ function publishGuestInput() {
   DFNet.send({
     t:'input',
     move:x || y ? [x/len, y/len] : [0, 0],
-    fire:keys.has('Space'),
+    fire:keys.has('Space') || touch.hold,
     reload:keys.has('KeyR'),
     dodge:keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    barrel:keys.has('KeyF'),
+    barrel:!run?.visit && !run?.exit && keys.has('KeyF'),
     melee:keys.has('KeyV'),
-    interact:keys.has('KeyE')
+    interact:!!run?.visit && keys.has('KeyF')
   });
 }
 
@@ -4076,6 +4228,7 @@ DFNet.onPhase = msg => {
     return;
   }
   if (run) run.radioCall = msg.radio || null;
+  if (msg.mode === 'final-hit') { screen('final-hit'); paintRadio(); return; }
   showLinked(msg.label, msg.detail, msg.mode === 'dead' || msg.mode === 'debrief');
   paintRadio();
 };

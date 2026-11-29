@@ -69,6 +69,7 @@ const economy = {
 creditsPerKill:[1.2, .9, .6, .45, .22], // by act; enemy counts grow about 7x across the run, so pay per kill falls
 streakBonusPerKill:.25, // average of the +5 every 5-kill streak
 specialBonus:6, wardenBonus:15, eliteMult:3,
+openingClear:22,
 waveClear:[8, 10, 12, 14, 16], // by act
 bossBonus:35,
 persistent:true // credits are career wealth; spent on the run belt, airdrops and the armory
@@ -93,7 +94,7 @@ const acts = [
 const W = (o) => Object.assign({specials:0, eliteChance:0, eliteTypes:[], interior:0, guaranteed:[], intro:null, boss:null}, o);
 const waves = [
 // Act 1: Jungle. One edge, then two, then three. One new type per wave.
-W({wave:1, act:1, budget:12, maxAlive:8, interval:.55, edges:1, mix:{drifter:1}, intro:'drifter'}),
+W({wave:1, act:1, budget:8, maxAlive:3, interval:1.45, firstSpawn:2.1, speedMult:.82, damageMult:.40, edges:1, mix:{drifter:1}, intro:'drifter'}),
 W({wave:2, act:1, budget:18, maxAlive:10, interval:.5, edges:2, mix:{drifter:3, runner:2}, intro:'runner'}),
 W({wave:3, act:1, budget:24, maxAlive:12, interval:.46, edges:2, mix:{drifter:3, runner:2, cleaver:2}, intro:'cleaver'}),
 W({wave:4, act:1, budget:30, maxAlive:14, interval:.42, edges:3, mix:{drifter:3, runner:2, cleaver:1, spitter:2}, intro:'spitter'}),

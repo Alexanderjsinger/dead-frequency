@@ -15,7 +15,7 @@ Data lives in `data/waves.js`. This file explains intent. A run is endless: thes
 
 | Wave | Budget | New | Mix | Notes |
 |---|---|---|---|---|
-| 1 | 12 | Drifter | drifters | One edge. Learn moving and shooting |
+| 1 | 8 | Drifter | drifters | North edge, three alive at most. The first enemy spawns after 2.1s. Slower enemies deal less contact damage. |
 | 2 | 18 | Runner | drifters, runners | Two edges |
 | 3 | 24 | Cleaver Zombie | drifters, runners, cleavers | Sidestep the lunge and punish the recovery |
 | 4 | 30 | Spitter | + spitters | Three edges. First ranged threat |

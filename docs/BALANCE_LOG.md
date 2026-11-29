@@ -14,6 +14,12 @@ Result: <kept / reverted / needs another pass>
 
 ---
 
+## 2026-11-29 · First-session polish RC1
+
+Wave 1 uses eight Drifters, at most three alive, with north-edge entrances. The first arrives at 2.1 seconds. Opening enemies move at 82% speed and deal 40% contact damage. A first-profile rescue holds at 1 HP once. Clearing the opening pays 22 credits plus kill earnings and funds the 30-credit SMG rental. The seeded Chrome pilot scored its first kill at 2.6 seconds. An idle operator survived 20 seconds.
+
+Expired streaks and room transitions reset both combo counters. Thirty average-policy simulations with normal combat had median wave 7 and earned 383 credits before purchases. The median non-starter gun or blade costs 260. Low, mid and high curve checks passed. The model assumes half of income goes toward supplies. See [the acceptance report](QA_FIRST_SESSION_POLISH.md) for the limits of the economy comparison.
+
 ## 2026-11-29 · Market Expansion RC2
 
 The Service pistol has unlimited reserve with its original reload timing. Shared wave grants are 18–26 rounds across the five acts, field pickups give 20 rounds or 12 under Scarcity, and a resupply delivers 60 rounds for 25 credits. The low, mid and high curve checks passed. See [RC2 verification](QA_MARKET_EXPANSION_RC2.md) for the progression and browser sweep.

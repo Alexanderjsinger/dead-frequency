@@ -31,6 +31,7 @@ const DFSessionStore = {
         doc.operators[id] = {record:DF.hydrate(slot?.record), checkpoint:this.validCheckpoint(slot?.checkpoint,id)};
       }
       doc.dailyScores = Array.isArray(source.dailyScores) ? source.dailyScores.slice(0,10) : [];
+      doc.relayRescued = source.relayRescued === true;
       doc.firstDeathSeen = source.firstDeathSeen === true;
       doc.careerMenuUnlocked = source.careerMenuUnlocked === true;
       return doc;
@@ -69,6 +70,7 @@ const DFSessionStore = {
       const current = JSON.parse(storage.getItem(this.key));
       if (current?.version === this.version && current.operators) {
         return {...current,
+          relayRescued:current.relayRescued || doc.relayRescued,
           firstDeathSeen:current.firstDeathSeen || doc.firstDeathSeen,
           careerMenuUnlocked:current.careerMenuUnlocked || doc.careerMenuUnlocked};
       }

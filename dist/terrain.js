@@ -380,7 +380,7 @@ function paintHospital(random) {
   scenery.getContext('2d').drawImage(canvas,0,0);
 }
 
-function drawFieldExit({x,y}) {
+function drawFieldExit({x,y,remaining=portalSeconds}) {
   const steady = record.career.reducedMotion;
   const pulse = steady ? 0 : Math.sin(animation*3)*3;
   ctx.save();
@@ -408,6 +408,13 @@ function drawFieldExit({x,y}) {
   ctx.font = 'bold 16px monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#e6ffeb';
-  ctx.fillText('EXIT',0,-56);
+  ctx.fillText(`PORTAL · ${Math.ceil(remaining)}s`,0,-56);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = '#ffe0a0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x,y,36,-Math.PI/2,-Math.PI/2+TAU*(remaining/portalSeconds));
+  ctx.stroke();
   ctx.restore();
 }

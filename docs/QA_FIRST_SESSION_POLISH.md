@@ -1,0 +1,35 @@
+# First-session polish RC1 acceptance report
+
+This candidate applies the numbered critique to Market Expansion RC2. The owner’s [critique](MVP_CRITIQUE.md), [screen blueprint](UX_BLUEPRINT.md) and [operator tree designs](SIGNATURE_TREES.md) accompany the source. The table distinguishes observed behavior from outcomes that require a person trying the game for the first time.
+
+| # | Criterion | RC1 evidence | Still to verify |
+|---|---|---|---|
+| 1 | A hesitant operator survives 20 seconds and can kill within 20 seconds | Seed 48291, stationary, 61 HP at 12 seconds and 1 HP at 20. A separate fresh run holding Fire killed at 2.6 seconds. Regression covers the north entrance and three-enemy cap. | Time a novice’s first unaided kill. |
+| 2 | God mode survives all 25 waves | Chrome loaded the real god flag. The stationary operator faced live enemies, took zero damage and reached wave 26. The harness cleared enemy health to advance rooms. Separate tests applied contact and pit damage and checked armor. Practice did not write a career. | Covered by automation. |
+| 3 | First death gives a goal and a direct return | The first card names the attack, gives a tip and a goal, and focuses Go again. Bunker shows an attainable or upcoming purchase. Clear income was present in storage before entering the portal. Reload went to the Outpost without paying twice. | Ask a first-time player what they kept and what they will work toward. |
+| 4 | The opening teaches movement and fire | Fresh controls strip contains movement and firing. The short in-arena hint changes after firing. Touch shows Fire before Dodge. The full guide is available in Pause. | The reveal uses wave and best depth. The build has no independent per-key discovery history. |
+| 5 | F means use and E selects throwables | Keyboard E left the cache and trader untouched. F opened both and entered the portal. A linked guest used F to trade. Controller X uses and LB reloads. | Physical-controller comfort. |
+| 6 | Rental and ownership have clear prices | Field kit and Throwables are the two Armory tabs. Each stop offers at most one trial. The opening SMG card shows 30 for the run and 120 to own. The Bunker describes permanent ownership and field rental. | Ask a new buyer to explain both prices before paying. |
+| 7 | Ammunition uses consistent counts | The Service pistol shows loaded rounds and infinite reserve. Finite weapons read the shared reserve. The HUD and station use the same values. | Check whether a player understands why the pistol still reloads. |
+| 8 | Boss clear gives a short, actionable reward and a Harbor introduction | Chrome exercised equip now, keep current and extract. Equip opens a skippable two-second Harbor title. Extraction opens the secured receipt. | Check a first-time player’s explanation of the tradeoff and permanent haul. |
+| 9 | Treasure gives a payoff and returns to the map | The operator lands within F range. Coins burst from the chest and the map shows +36 credits, Continue and optional Armory. Reload preserves the receipt and wallet. Continuing opens the scheduled fight. | Try the two-input path with a first-time player. |
+| 10 | Returning players deploy in two presses or fewer | Fresh deploy and retry go directly to play. Shop navigation sits below the offers. The loadout band opens the editor. Merchant resumes at its purchase screen. | A shared bottom action bar now serves shops, pause, run endings and boss choices. Title retains Play Solo beside the roster and the map uses its own navigation. |
+| 11 | End-of-run copy reads correctly | Removed the empty earnings claim, fixed singular artifact counts and trailing punctuation. The ledger names the operator, earned credits and bank balance. | A player should be able to explain the ledger without prompting. |
+| 12 | Every visible enemy can be found within half a second on a 390-pixel screen | Jungle ambient lighting, visible ground outlines and a high-contrast spawn marker are in the build. Captured a grayscale phone frame. Intentional cloaking and cover still apply. | Timed half-second human recognition is unmeasured. |
+| 13 | Portal transfers after 11 seconds with loot | Countdown ring and seconds are visible. Pausing froze the clock. Waiting collected drops and advanced once. Direct entry also collects drops. | Covered by regression and Chrome. |
+| 14 | A median run funds roughly one permanent unlock | Thirty seeded, unforced average-policy simulations earned a median 383 credits over a 150-second observation window, with median depth 7. A median non-starter gun or blade costs 260. Low, mid and high progression models passed. | Measure actual spending and completed human runs. The simulator buys no supplies, and some observations end with the operator still alive. |
+| 15 | All five cycle-one biomes have route artwork | Chrome checked illustrated backgrounds on Jungle, Harbor, Hospital, Tundra and Relay Yard maps. The new survey images derive from the game’s rendered rooms. | Compare icon contrast with first-time phone players. |
+| 16 | Death dialogue clears on retry | Chrome observed the death card, retried through the Bunker and checked that the radio panel was hidden and its previous line empty. | Covered on the tested retry path. |
+| 17 | The operator stays on the safe-room floor | A regression attempted movement beyond all four painted walls in both Signal Cache and Trading Post. The clamp includes the operator radius. | Covered by automated movement checks. |
+
+## Additional checks
+
+All 47 automated tests passed. The candidate passed the low, mid and high balance checks. Two headless runs with seed 48291 reproduced 74 kills, wave 5 and 100 HP.
+
+Chrome ran at 1280 × 800 and 390 × 844 with keyboard and emulated touch. A first shot registered in under one second with scripted input at both widths. The default audio context unlocked and all three gun samples loaded. An actual two-client link verified a guest entering trade, both clients returning to the scheduled fight and the portal timer synchronizing. Legacy career migration, a non-Trainer checkpoint, Daily isolation, ordinary quit, retry, and boss reward choices were exercised.
+
+The 25-wave sweep tests damage protection and screen transitions. Its forced clears are excluded from economy and accuracy figures. The Chrome keyboard economy pilot used regular firing and movement. Through wave 3, the same policy and seed yielded 345 credits on RC2 and 161 here. On the candidate it left one opponent alive at the wave-4 observation limit. The wave-6 RC2 result is not a matched comparison with that run.
+
+## Subsequent releases
+
+The four signature trees are approved designs. RC1 contains the specifications. Playable tree nodes and signature weapons belong to the following release. The three-layer progression redesign, expanded enemy and dialogue systems, objectives, mimic caches and the broader screen blueprint also extend beyond the numbered first-session candidate. Independent first-time playtests remain outstanding.

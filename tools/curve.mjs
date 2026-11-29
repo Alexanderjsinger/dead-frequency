@@ -96,8 +96,9 @@ const wardens = entry.guaranteed.filter(t => t === 'warden').length;
 const bossCount = entry.boss ? (entry.boss.partner ? 2 : 1) : 0;
 const E = D.economy;
 const perKill = E.creditsPerKill[entry.act - 1];
+const clearPay = w===1 ? E.openingClear : E.waveClear[entry.act - 1];
 const credits = Math.round((count * (perKill + E.streakBonusPerKill) + E.specialBonus + wardens * (E.wardenBonus - perKill)
-+ eliteChance * count * perKill * (E.eliteMult - 1) + E.waveClear[entry.act - 1] + bossCount * E.bossBonus) * cyc(w, C.creditMult));
++ eliteChance * count * perKill * (E.eliteMult - 1) + clearPay + bossCount * E.bossBonus) * cyc(w, C.creditMult));
 return {
 wave: w, cycle, act: entry.act, budget, count, credits,
 playerDamage: playerDamage(w),

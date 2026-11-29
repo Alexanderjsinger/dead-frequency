@@ -20,16 +20,16 @@ Every debug option in one place. Flags only work when `?debug` is also in the UR
 | `route=<key>` | `?autostart&debug&wave=7&route=dark` | Forces a route modifier on the next wave | Phase 8 | yes |
 | `nohazard` | `?autostart&debug&wave=11&nohazard` | Disables arena hazards | Phase 9 | yes |
 | `spike=<id>` | `?autostart&debug&spike=U-01` | Turns on a spike experiment from `docs/UNKNOWNS.md` | when the spike lands | no |
-| `cycle=<n>` | `?autostart&debug&cycle=2` | Starts at cycle n, wave 1 | Phase 13 | no |
+| `cycle=<n>` | `?autostart&debug&cycle=2` | Starts at cycle n, wave 1 in practice | Phase 13 | yes |
 | `room=<id>` | `?autostart&debug&room=harbor-03` | Forces a room template | Phase 16 | no |
 | `map=<id>` | `?autostart&debug&wave=4&map=harbor-yard` | Forces a scrolling map template | Phase 16b | no |
 | `resume` | `?debug&resume` | Shows the saved-run snapshot in the console and offers Continue even on an old version | Phase 13b | no |
 | `credits=<n>` | `?autostart&debug&credits=5000` | Sets credits for testing the armory and airdrops; blocks score saving | Phase 17 | no |
 | `ranks=<n>` | `?autostart&debug&ranks=10` | Sets every vital track to rank n for testing; blocks score saving | Phase 17b | no |
 | `cards=<ids>` | `?autostart&debug&cards=boom,abr,goodboy` | Equips these cards regardless of slots or ownership; blocks score saving | Phase 17b | no |
-| `god` | `?autostart&debug&god` | Operators take no damage (for checking long waves and bosses quickly; QA never uses it for pass or fail on difficulty) | Phase 2 | no |
+| `god` | `?autostart&debug&god` | Operators and armor take no damage. Opens a temporary practice run, marked in the HUD. | First-session polish | yes |
 
 ## Rules
-- Debug code never runs without `?debug`. It must not change balance numbers or saves (except `god`, which also blocks the run from saving a score).
+- Debug options require `?debug`. The `god`, `wave`, `boss`, `elite`, `cycle`, `route` and `nohazard` options open a temporary practice run. It never writes career progress, scores or a checkpoint. `seed` alone keeps the normal save flow for reproducible tests.
 - The HUD overlay is the first stop for performance questions: if a frame is slow, it shows whether update or draw is the cause before anyone optimizes.
 - Keep flags combinable. `?autostart&debug&seed=7&wave=19&hud&hitbox` should just work.
